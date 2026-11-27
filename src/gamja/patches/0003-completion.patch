@@ -1,0 +1,73 @@
+Argument completion, generic enough to offer upstream.
+- Tab completes a command's arguments when the command says how: the composer passes the line before the word, and a command may offer candidates for its next argument.
+- A candidate that already ends in a space is used as is, not given a nick's colon.
+- /join completes the configured channels as well as the open ones.
+
+--- a/commands.js
++++ b/commands.js
+@@ -56,6 +56,19 @@
+ 	name: "join",
+ 	usage: "<name> [password]",
+ 	description: "Join a channel",
++	complete: (app, args) => {
++		if (args.length > 0) {
++			return [];
++		}
++		let listed = (app.config && app.config.server && app.config.server.autojoin) || [];
++		let names = new Set([].concat(listed));
++		for (let buf of app.state.buffers.values()) {
++			if (buf.type === BufferType.CHANNEL) {
++				names.add(buf.name);
++			}
++		}
++		return [...names];
++	},
+ 	execute: (app, args) => {
+ 		let channel = args[0];
+ 		if (!channel) {
+--- a/components/app.js
++++ b/components/app.js
+@@ -1710,7 +1710,7 @@
+ 		this.dismissDialog();
+ 	}
+
+-	autocomplete(prefix) {
++	autocomplete(prefix, before = "") {
+ 		function fromList(l, prefix) {
+ 			prefix = prefix.toLowerCase();
+ 			let repl = [];
+@@ -1720,6 +1720,14 @@
+ 				}
+ 			}
+ 			return repl;
++		}
++
++		let words = before.split(" ").filter(Boolean);
++		if (words.length > 0 && words[0].startsWith("/")) {
++			let cmd = commands.get(words[0].slice(1).toLowerCase());
++			if (cmd && cmd.complete) {
++				return fromList(cmd.complete(this, words.slice(1)), prefix);
++			}
+ 		}
+
+ 		if (prefix.startsWith("/")) {
+--- a/components/composer.js
++++ b/components/composer.js
+@@ -86,7 +86,7 @@
+ 				return;
+ 			}
+
+-			let replacements = this.props.autocomplete(word);
++			let replacements = this.props.autocomplete(word, text.slice(0, wordStart));
+ 			if (replacements.length === 0) {
+ 				return;
+ 			}
+@@ -113,7 +113,7 @@
+ 		if (!autocomplete.prefix && !autocomplete.suffix) {
+ 			if (repl.startsWith("/")) {
+ 				repl += " ";
+-			} else {
++			} else if (!repl.endsWith(" ")) {
+ 				repl += ": ";
+ 			}
+ 		}

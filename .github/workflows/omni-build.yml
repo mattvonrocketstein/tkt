@@ -11,7 +11,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      # Every input, the amk release among them, is pinned by digest in omni/Makefile, so that file is the cache key; the fallback shares the toolchain across its edits.
+      # Every input is pinned by digest in omni/Makefile, so that file is the cache key; the fallback shares the toolchain across its edits. The amk pin is fetched by omni-pack.yml, which needs it.
       - name: Cache downloads and toolchain
         uses: actions/cache@v6
         with:

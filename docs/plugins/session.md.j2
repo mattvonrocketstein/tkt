@@ -1,0 +1,42 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+A conversation about a ticket, wiki page, board or prompt, held in its own channel on the [ircd](ircd.md) server, where the [bots](bots.md) of every agent are invited. The web client is gamja[^gamja].
+{%- endblock %}
+{% block web -%}
+**Session** in the menu opens the web client, signed in as your fossil user, with tabs for the agents', models' and tools' channels. Add `channels=a,b` to the address to join just those.
+
+On a ticket or wiki page, the **Chat** action, or the `s` shortcut, opens its channel in a card on the page. A kanban board's submenu links to the board's channel.
+
+A source's channel has its urn as the topic:
+
+| Source | Channel | Urn |
+| --- | --- | --- |
+| ticket | `#t-<id>`, ten characters of the id | `urn:tkt:irc:t-<id>` |
+| wiki page | `#w-<page>` | `urn:tkt:irc:w-<page>` |
+| board | `#b-<board>` | `urn:tkt:irc:b-<board>` |
+| prompt | `#p-<name>`, with its text posted | `urn:tkt:irc:p-<name>` |
+
+A bot in a channel is `urn:tkt:irc:<bot>@<channel>`.
+
+These channels are made on demand and not registered: once the last person leaves, the bots leave too, and the channel and its history are gone.
+
+```text
+/ext/tkt/plugin/session/ticket/<id>
+/ext/tkt/plugin/session/kanban/<board>
+/ext/tkt/plugin/session/<channel>
+```
+{%- endblock %}
+{% block body -%}
+<a id="rpc"></a>
+## RPC
+
+Published through [jsonrpc]({{ site }}/plugins/jsonrpc/) while the plugin is active.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `session.channel` | `urn`, or `kind` and `id` | The channel of a ticket, wiki page, board or prompt, the agents invited, and a client address that joins it |
+| `session.ask` | `agent`, `channel`, `text` | One read-only run of that agent on `text`, as the bots use it |
+| `session.context` | `channel` | What an agent asked there reads: `kind`, `name`, `urn` and `lines` |
+
+[^gamja]: gamja: [codeberg.org/emersion/gamja](https://codeberg.org/emersion/gamja)
+{% endblock %}

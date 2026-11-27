@@ -1,0 +1,16 @@
+{
+  "shortcut": [
+    {
+      "key": "v",
+      "url": "/ext/tkt/plugin/services",
+      "label": "services"
+    }
+  ],
+  "menu": [
+    {
+      "label": "Services",
+      "icon": "server",
+      "tooltip": "Services"
+    }
+  ]
+}

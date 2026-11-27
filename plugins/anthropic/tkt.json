@@ -1,0 +1,22 @@
+{
+  "description": "Anthropic's Claude as agents and a classifier for the harness, each run through the `claude` command line. It names no default agent.",
+  "classifiers": {
+    "haiku": "claude -p {prompt} --model haiku --tools '' --system-prompt 'Answer only through the schema.' --strict-mcp-config --no-chrome --setting-sources '' --no-session-persistence --output-format json --json-schema {schema}"
+  },
+  "agents": {
+    "opus": {
+      "backend": "cli",
+      "tags": [
+        "claude"
+      ],
+      "cmd": "claude -p {prompt} --model opus --strict-mcp-config --no-chrome --permission-mode dontAsk --allowedTools 'Bash(tkt:*)' 'Bash(git status:*)' 'Bash(git diff:*)' 'Bash(git log:*)' 'Bash(git show:*)' Read Grep Glob \"Edit(./.tkt/jobs/$TKT_JOB/**)\""
+    },
+    "haiku": {
+      "backend": "cli",
+      "tags": [
+        "claude"
+      ],
+      "cmd": "claude -p {prompt} --model haiku --strict-mcp-config --no-chrome --permission-mode dontAsk --allowedTools 'Bash(tkt:*)' Read Grep Glob"
+    }
+  }
+}

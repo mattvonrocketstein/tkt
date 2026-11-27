@@ -1,0 +1,32 @@
+{
+  "core": true,
+  "menu": [
+    {
+      "label": "Sockets",
+      "icon": "plug-connected",
+      "group": "lab",
+      "shy": true
+    }
+  ],
+  "websocket": {
+    "description": "The hub's own socket: with echo it answers each line in upper case, with clock it sends the time and takes an interval in ms.",
+    "args": [
+      "echo",
+      "clock"
+    ]
+  },
+  "services": {
+    "hub": {
+      "label": "Hub",
+      "description": "websocketd in a container: one websocket per page, carrying each plugin's websocket.js as a named socket.",
+      "enabled": true,
+      "type": "managed",
+      "port": "{port}+9016",
+      "cmd": [
+        "tkt",
+        "hub",
+        "up"
+      ]
+    }
+  }
+}

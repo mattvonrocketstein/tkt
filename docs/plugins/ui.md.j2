@@ -1,0 +1,94 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Reusable page pieces for every tkt page: fossil's own pages and the pages plugins serve. There's no command. It has a `web/` folder that the skin loads everywhere, a page that shows its components, and an `init` that adds demo tickets on `tkt init --demo`.
+{%- endblock %}
+{% block web -%}
+**UI Components**, a shy entry in the menu's lab group, opens `/ext/tkt/plugin/ui`. It shows the [API](#api) live: toasts, progress, a modal, the thinking logo and pulse, icons and copy buttons, and a tabbed card. It also has a [gamja](#gamja) console and notebook.
+
+Beyond that page, its CSS and scripts style and drive every other page; see [How it loads](#how-it-loads) and [Look and feel](#look-and-feel).
+{%- endblock %}
+{% block body -%}
+
+## How it loads
+
+The skin loads `ui.css` and `ui.js` on every page, fossil's and plugins' alike, before a page's own scripts, so a plugin's script can call `tkt.ui` directly.
+
+## API
+
+Both `tkt.ui` and `tktUi` name the same object.
+
+- `tkt.ui.modal(className)` returns a `<dialog>` that is already in the page and closes when you click its backdrop. Fill it with `replaceChildren`, then open it with `showModal()`. The kanban ticket preview uses it.
+- `tkt.ui.react()` loads the shared React on first call and resolves to `{React, ReactDOM, createRoot, jsxRuntime, html}`, where `html` is htm bound to React, so pages need no JSX build. Nothing is fetched until a page calls it, so pages without React pay nothing. A plugin bundle that imports React should use this copy, so the page has only one React.
+- `tkt.ui.thinking(on)` swaps the site logo, the octahedron left of the page title, for a pulsing icosahedron while a page works. `thinking(false)` puts it back, `thinking(true)` forces it on, and calling it with no argument flips it. It returns whether it's now on.
+- `tkt.ui.pulse(id, on)` makes the element with that id pulse gently, in opacity and scale. The arguments work as for `thinking`, and it returns whether the element now pulses. With reduced motion, it fades only.
+- Tabbed cards need only markup; ui.js wires them on every page.
+  - Put `<span class="tkt-tabs" role="tablist">` in the card's label, holding one `<a href="#name" class="tkt-tab" role="tab" data-tab="name">` per tab. Mark the tab shown by default with `data-tab-default`, and with `tkt-tab-active` and `aria-selected="true"`.
+  - In the card's body, give each tab a `<div class="tkt-tab-panel" data-tab="name">`. Render every panel but the default one `hidden`, so nothing flashes before the script runs.
+  - Anything else in the card with `data-tab-for="name"`, such as a control in the label, shows only while that tab is active. Hide it at first too unless it belongs to the default tab.
+  - Clicking a tab shows it and puts its name in the URL hash, or clears the hash for the default tab. A hash naming a tab opens it on load and on `hashchange`, so a plain `#name` link reaches it.
+  - `tkt.ui.tab(card, name)` shows a tab from script, where `card` is the card, an element in it, or an id. With no `name` it shows the default. It returns the name of the tab now shown, and the card fires a bubbling `tkt-tab` event with `detail.tab`.
+  - A tab without `data-tab` is a plain link to another page, styled as a tab and left alone by the script. Mark the current page's one `tkt-tab-active`. Kanban's board tabs work this way.
+  - A tab row with `data-more="url"` hides the tabs that don't fit the label, keeping the active one, and ends with a `( More )` link to `url`. It refits on resize, and `tkt.ui.fitTabs()` refits it from script.
+  - The card's copy control copies only the shown panel, since it copies the body's visible text.
+- `tkt.ui.script(src)` adds a script to the page once per `src` and resolves when it has run.
+- `tkt.ui.poll(url, onTick, opts)` fetches JSON from `url` every `opts.interval` milliseconds (2000 by default) and passes each reply to `onTick`.
+  - It stops when `opts.until(data)` returns true, when `onTick` returns `false`, or when you call `stop()`. By default `until` stops once the reply's `running` field is `false`, which fits the actions plugin's job status.
+  - A fetch that fails, or replies with an HTTP error, is tried again, waiting twice as long after each failure in a row. After `opts.tries` failures in a row (5 by default) it gives up.
+  - It returns `{stop, done}`. `done` is a promise that resolves to the last reply, or rejects with the last error if it gave up.
+- `tkt.ui.modalHeader(dialog, title, opts)` returns a modal's header row: the nodes in `opts.lead`, then the `title` element filling the row, then an external-link icon to `opts.href` (labelled `opts.hrefLabel`) when given, then a close button. The kanban preview builds its header with it.
+- `tkt.ui.iconButton(name, label, href)` returns a borderless button showing one icon, with `label` as its tooltip. With `href` it's a link instead. It resets the skin's button box so it lines up with text.
+- `tkt.ui.icon(name)` returns a `<span>` that draws a Tabler outline icon in the text colour, so it follows the theme.
+- `tkt.ui.copy(text)` copies text and resolves to `true` once it's on the clipboard. Call it from a click.
+- `tkt.ui.copyButton(text, label)` returns a clipboard button that copies `text` and shows a check for a moment. `text` can be a function, called at click time. A failed copy shows a `danger` toast. The kanban preview uses it for the ticket id.
+- `tkt.ui.progress(value, max, opts)` returns `{el, set}`: a slim rounded bar whose fill shows `value` out of `max`, with the count (`3 / 7`) centred inside. Call `set(value, max)` to update it; `max` may be left out. `opts.label(value, max)` formats the count, `opts.title` labels it for screen readers, and `opts.className` adds a class. The fill turns green when full; set `--tkt-progress-accent` to change its colour.
+- `tkt.ui.toast(msg, config, duration)` shows a notice in a stack, by default at the bottom right. `msg` is text, or an element such as one holding a link.
+  - `config` is a variant name (`info`, `success`, `warning` or `danger`), or an object with `variant`, `duration` and `position`.
+  - `position` is `top-` or `bottom-` followed by `left`, `center` or `right`. Each position keeps its own stack, with the newest toast nearest the edge.
+  - `duration` is in milliseconds and defaults to 4000. A duration of 0 keeps the toast up until its close button is clicked. Hovering over a toast pauses its timer.
+  - It returns `{el, dismiss}`.
+  - The card follows the page theme and is slightly see-through. Its variant shows only as a muted colour on its left edge and on its Tabler icon.
+- On a ticket list, a report or a kanban board, pressing `n` outside a text field opens the new-ticket page, for anyone allowed to file one.
+- Elements classed `shy` stay hidden until the period key is pressed outside a text field, which shows them for the rest of the browser tab's visit; pressing it again hides them. `tkt.ui.toggleShy()` does the same. A plugin's menu entry with `"shy": true` is shy, as is a dropdown of shy entries alone.
+
+<a id="gamja"></a>
+
+## gamja
+
+Consoles, notebooks and chat frames are all gamja[^gamja], an IRC web client, patched and built from `src/gamja` into `web/vendor/gamja`. It can be stripped down to a bare stream of lines or a nav list, or stacked up into a console the page answers, a markdown notebook, or a full client on the irc plugin's server[^ergo].
+
+```js
+tkt.irc.console({ into: card, channel: '#echo', handle: line => line.toUpperCase() });
+tkt.ui.notebook({ into: card, branches: [...] });
+tkt.ui.chat('#tkt', { irc: '/ext/tkt/plugin/session', nick: 'guest' });
+```
+
+{% set img = "../../docs/img/shots/" if target == "github" else "docs/img/shots/" -%}
+<table align=center>
+<tr><td align="center"><a href="{{ img }}console-light.png"><img src="{{ img }}console-light.png" width="390" alt="Console"></a><br><sub>Console</sub></td><td align="center"><a href="{{ img }}notebook-dark.png"><img src="{{ img }}notebook-dark.png" width="390" alt="Notebook, dark"></a><br><sub>Notebook, dark</sub></td></tr>
+</table>
+
+## Demo content
+
+`tkt init --demo` adds three demo tickets, tagged `demo`, that show how a ticket page renders diagrams: a pikchr diagram, a pikchr state diagram, and a mermaid mindmap. Each says it isn't real work. They start in WIP, Review and Open, so they spread over [kanban]({{ site }}/plugins/kanban/)'s Demo board. They're added on every `--demo` run and never by a plain `tkt init`. The text is in [templates/](templates/).
+
+{% set img = "../../docs/img/shots/" if target == "github" else "docs/img/shots/" -%}
+<table align=center>
+<tr><td align="center"><a href="{{ img }}detail-pikchr-light.png"><img src="{{ img }}detail-pikchr-light.png" width="260" alt="Pikchr diagram"></a><br><sub>Pikchr diagram</sub></td><td align="center"><a href="{{ img }}detail-mermaid-light.png"><img src="{{ img }}detail-mermaid-light.png" width="260" alt="Mermaid mindmap"></a><br><sub>Mermaid mindmap</sub></td><td align="center"><a href="{{ img }}detail-mermaid-state-dark.png"><img src="{{ img }}detail-mermaid-state-dark.png" width="260" alt="Mermaid state diagram"></a><br><sub>Mermaid state diagram</sub></td></tr>
+</table>
+
+## Look and feel
+
+> **Screenshots:** every page in the [Gallery]({{ site }}/gallery/) is drawn with this skin and these components, in light and dark.
+
+tkt does not use Bootstrap. The base is fossil's **Blitz** skin, which James Moger styled after Gitblit. Blitz in turn is built from:
+
+- Normalize.css[^normalize] 3.0.2, unmodified
+- half of a heavily modified Skeleton[^skeleton], without Skeleton's responsive rules
+
+tkt's own skin css sits on top of Blitz. Skeleton has no modal or toast, so these components are written here. They borrow Bootstrap's vocabulary only: the variant names and colours, and the top-right toast stack. They follow tkt's light and dark themes through `html[data-theme]`.
+
+[^normalize]: [necolas.github.io/normalize.css](https://necolas.github.io/normalize.css/)
+[^skeleton]: [getskeleton.com](http://getskeleton.com)
+[^gamja]: gamja: [codeberg.org/emersion/gamja](https://codeberg.org/emersion/gamja)
+[^ergo]: Ergo: [ergo.chat](https://ergo.chat)
+{% endblock %}

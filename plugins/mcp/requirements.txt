@@ -1,0 +1,2 @@
+# Packages for the mcp plugin's prompt server: zeromcp, pure python with no dependencies of its own.
+zeromcp==1.10.3

@@ -1,0 +1,1132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tkt.schema.json",
+  "title": "tkt config",
+  "description": "A tracker's tkt.json, or a folder of plugins' one; a plugin's own tkt.json is #/$defs/plugin. The plugins/schema wiki page explains each key.",
+  "$ref": "#/$defs/config",
+  "$defs": {
+    "config": {
+      "title": "tkt config",
+      "type": "object",
+      "additionalProperties": false,
+      "x-defaultProperties": [
+        "agent",
+        "classifier",
+        "actions"
+      ],
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/agentChoice",
+          "title": "Agent",
+          "description": "The agent skill and prompt actions run by default: a name from agents, or a command holding {prompt}."
+        },
+        "classifier": {
+          "$ref": "#/$defs/classifierChoice",
+          "title": "Classifier",
+          "description": "The classifier actions with verdicts run by default: a name from classifiers, or a command holding {prompt} and {schema}. Without one, they run the agent."
+        },
+        "actions": {
+          "$ref": "#/$defs/actions"
+        },
+        "statuses": {
+          "$ref": "#/$defs/statuses"
+        },
+        "subsystems": {
+          "$ref": "#/$defs/statuses"
+        },
+        "types": {
+          "$ref": "#/$defs/statuses"
+        },
+        "priorities": {
+          "$ref": "#/$defs/statuses"
+        },
+        "severities": {
+          "$ref": "#/$defs/statuses"
+        },
+        "resolutions": {
+          "$ref": "#/$defs/statuses"
+        },
+        "services": {
+          "$ref": "#/$defs/services"
+        },
+        "plugins": {
+          "title": "Plugins",
+          "description": "What each plugin adds, by plugin name.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z0-9_\\-]+$"
+          },
+          "properties": {
+            "kanban": {
+              "$ref": "#/$defs/plugin-kanban"
+            },
+            "irc": {
+              "$ref": "#/$defs/plugin-irc"
+            },
+            "ircd": {
+              "$ref": "#/$defs/plugin-ircd"
+            },
+            "bots": {
+              "$ref": "#/$defs/plugin-bots"
+            },
+            "ui": {
+              "$ref": "#/$defs/plugin-ui"
+            },
+            "jsonrpc": {
+              "$ref": "#/$defs/plugin-jsonrpc"
+            },
+            "harness": {
+              "$ref": "#/$defs/plugin-harness"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/plugin"
+          }
+        }
+      }
+    },
+    "enabled": {
+      "title": "Enabled",
+      "description": "false drops this record after the layers merge, so a nearer file can remove an inherited one.",
+      "type": "boolean",
+      "default": true
+    },
+    "icon": {
+      "title": "Icon",
+      "description": "A tabler icon name, as tabler.io/icons shows them.",
+      "type": "string",
+      "pattern": "^[a-z0-9\\-]+$"
+    },
+    "argv": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "agentName": {
+      "type": "string",
+      "pattern": "^[a-z0-9_\\-]+$"
+    },
+    "agentCommand": {
+      "title": "Agent command",
+      "description": "A coding agent run with {prompt}: a line of bash, or a list of arguments run without a shell. {schema}, when present, gets a JSON Schema of the action's verdicts; without it, the prompt asks for a VERDICT line instead.",
+      "x-switcherInput": "select-inline",
+      "anyOf": [
+        {
+          "title": "Agent command",
+          "x-switcherTitle": "Bash",
+          "type": "string",
+          "pattern": "\\{prompt\\}",
+          "x-format": "textarea"
+        },
+        {
+          "title": "Agent command",
+          "x-switcherTitle": "Arguments",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "contains": {
+            "type": "string",
+            "pattern": "\\{prompt\\}"
+          }
+        }
+      ]
+    },
+    "agents": {
+      "title": "Agents",
+      "description": "Agent commands by name, for agent and an action's agent to pick from; each gets a bot of its own in the bots plugin. Every enabled plugin's are gathered under the harness plugin's, whose own win.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/agentName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/agentCommand"
+      }
+    },
+    "agentChoice": {
+      "x-switcherInput": "select-inline",
+      "anyOf": [
+        {
+          "title": "Agent",
+          "x-switcherTitle": "Name",
+          "$ref": "#/$defs/agentName"
+        },
+        {
+          "title": "Agent",
+          "x-switcherTitle": "Command",
+          "$ref": "#/$defs/agentCommand"
+        }
+      ]
+    },
+    "classifierCommand": {
+      "title": "Classifier command",
+      "description": "A model run with {prompt} that answers only through {schema}, a JSON Schema of the action's verdicts: a line of bash, or a list of arguments run without a shell.",
+      "x-switcherInput": "select-inline",
+      "anyOf": [
+        {
+          "title": "Classifier command",
+          "x-switcherTitle": "Bash",
+          "type": "string",
+          "allOf": [
+            {
+              "pattern": "\\{prompt\\}"
+            },
+            {
+              "pattern": "\\{schema\\}"
+            }
+          ],
+          "x-format": "textarea"
+        },
+        {
+          "title": "Classifier command",
+          "x-switcherTitle": "Arguments",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "allOf": [
+            {
+              "contains": {
+                "type": "string",
+                "pattern": "\\{prompt\\}"
+              }
+            },
+            {
+              "contains": {
+                "type": "string",
+                "pattern": "\\{schema\\}"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "classifiers": {
+      "title": "Classifiers",
+      "description": "Classifier commands by name, for classifier and an action's classifier to pick from. Every enabled plugin's are gathered under the harness plugin's, whose own win.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/agentName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/classifierCommand"
+      }
+    },
+    "classifierChoice": {
+      "x-switcherInput": "select-inline",
+      "anyOf": [
+        {
+          "title": "Classifier",
+          "x-switcherTitle": "Name",
+          "$ref": "#/$defs/agentName"
+        },
+        {
+          "title": "Classifier",
+          "x-switcherTitle": "Command",
+          "$ref": "#/$defs/classifierCommand"
+        }
+      ]
+    },
+    "actions": {
+      "title": "Actions",
+      "description": "Buttons in the web ui that run commands on the server.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/action"
+      }
+    },
+    "action": {
+      "title": "Action",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "x-defaultProperties": [
+        "name",
+        "label",
+        "icon"
+      ],
+      "x-switcherInput": "select-inline",
+      "oneOf": [
+        {
+          "title": "Action",
+          "x-switcherTitle": "Command",
+          "required": [
+            "command"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "skill"
+                ]
+              },
+              {
+                "required": [
+                  "prompt"
+                ]
+              },
+              {
+                "required": [
+                  "script"
+                ]
+              },
+              {
+                "required": [
+                  "each"
+                ]
+              }
+            ]
+          },
+          "default": {
+            "name": "new-action",
+            "label": "New action",
+            "command": "true"
+          }
+        },
+        {
+          "title": "Action",
+          "x-switcherTitle": "Skill",
+          "required": [
+            "skill"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "prompt"
+                ]
+              },
+              {
+                "required": [
+                  "script"
+                ]
+              },
+              {
+                "required": [
+                  "each"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "title": "Action",
+          "x-switcherTitle": "Prompt",
+          "required": [
+            "prompt"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "skill"
+                ]
+              },
+              {
+                "required": [
+                  "script"
+                ]
+              },
+              {
+                "required": [
+                  "each"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "title": "Action",
+          "x-switcherTitle": "Script",
+          "required": [
+            "script"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "skill"
+                ]
+              },
+              {
+                "required": [
+                  "prompt"
+                ]
+              },
+              {
+                "required": [
+                  "each"
+                ]
+              },
+              {
+                "required": [
+                  "comment"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "title": "Action",
+          "x-switcherTitle": "Batch",
+          "required": [
+            "each"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "skill"
+                ]
+              },
+              {
+                "required": [
+                  "prompt"
+                ]
+              },
+              {
+                "required": [
+                  "script"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "title": "Action",
+          "x-switcherTitle": "Disabled",
+          "properties": {
+            "enabled": {
+              "const": false
+            }
+          },
+          "required": [
+            "enabled"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "skill"
+                ]
+              },
+              {
+                "required": [
+                  "prompt"
+                ]
+              },
+              {
+                "required": [
+                  "script"
+                ]
+              },
+              {
+                "required": [
+                  "each"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "name": {
+          "title": "Name",
+          "description": "Lowercase letters, digits and dashes; part of the url.",
+          "type": "string",
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "label": {
+          "title": "Label",
+          "description": "The button text; defaults to the name.",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "description": "A line of bash, or a list of arguments run without a shell. {ticket}, {repo} and {tkt} are filled in; one using {ticket} makes a ticket action.",
+          "x-switcherInput": "select-inline",
+          "anyOf": [
+            {
+              "title": "Command",
+              "x-switcherTitle": "Bash",
+              "type": "string",
+              "minLength": 1,
+              "x-format": "textarea"
+            },
+            {
+              "title": "Command",
+              "x-switcherTitle": "Arguments",
+              "$ref": "#/$defs/argv"
+            }
+          ]
+        },
+        "skill": {
+          "$ref": "#/$defs/argv",
+          "title": "Skill",
+          "description": "Instead of a command: the words after /tkt {ticket}, run by the agent."
+        },
+        "prompt": {
+          "title": "Prompt",
+          "description": "Instead of a command: a prompt for the agent, given whole as its {prompt}. {ticket}, {repo}, {tkt} and a plugin's context are filled in; one using {ticket} makes a ticket action.",
+          "type": "string",
+          "minLength": 1,
+          "x-format": "textarea"
+        },
+        "script": {
+          "title": "Script",
+          "description": "Instead of a command: the body of an async javascript function run in the browser, needing the jsonrpc plugin. It is given tkt (the tkt methods, such as tkt.set({id, status})), rpc (window.tktRpc), ticket (the ticket id or an empty string) and ctx (a plugin's context, such as ctx.board). A string it returns is shown as a toast.",
+          "type": "string",
+          "minLength": 1,
+          "x-format": "textarea"
+        },
+        "scope": {
+          "title": "Scope",
+          "description": "Where the action belongs: ticket needs a ticket id and shows on ticket pages; project shows on the actions page; plugin is shown by the plugin that defines it, which passes its own context, such as {board}; auto is ticket when the command uses {ticket}, the script uses ticket, or the action is a skill, else project.",
+          "type": "string",
+          "enum": [
+            "auto",
+            "ticket",
+            "project",
+            "plugin",
+            "wiki",
+            "template",
+            "instance"
+          ],
+          "default": "auto"
+        },
+        "comment": {
+          "title": "Comment",
+          "description": "Post the exit code and the end of the log to the ticket the run started from.",
+          "type": "boolean",
+          "default": false
+        },
+        "agent": {
+          "$ref": "#/$defs/agentName",
+          "title": "Agent",
+          "description": "For a skill or prompt: the agent to run it, by name from agents, instead of the default."
+        },
+        "classifier": {
+          "$ref": "#/$defs/agentName",
+          "title": "Classifier",
+          "description": "For a skill or prompt with verdicts: the classifier to run it, by name from classifiers, instead of the default."
+        },
+        "input": {
+          "title": "Input",
+          "description": "For a skill or prompt: a line of bash whose output the agent reads on stdin, such as tkt show {ticket}.",
+          "type": "string",
+          "minLength": 1
+        },
+        "verdicts": {
+          "title": "Verdicts",
+          "description": "For a skill or prompt: the words it may answer with. It runs with the classifier when one resolves, else the agent; the answer is held to them, and the run reports which one it gave.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^\\S+$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "rpc": {
+          "title": "RPC",
+          "description": "Instead of a command: a plugin's json-rpc method, as plugin.method, called with the context as its params. What it writes to stderr is the job's log; its reply is the job's result.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*\\.[A-Za-z_][\\w.]*$"
+        },
+        "timeout": {
+          "title": "Timeout",
+          "description": "Seconds a job may run before it is ended, with everything it started.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "shy": {
+          "title": "Shy",
+          "description": "Its button stays hidden until the period key shows shy elements.",
+          "type": "boolean"
+        },
+        "each": {
+          "title": "Each",
+          "description": "Instead of a command: a ticket action, by name, to run for each of the tickets given as context tickets. The batch is a project or plugin action.",
+          "type": "string",
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "parallel": {
+          "title": "Parallel",
+          "description": "For a batch: how many tickets run at a time.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 1
+        },
+        "lane": {
+          "title": "Lane",
+          "description": "For a batch shown by kanban: the lane whose tickets it takes. The button shows only on boards with that lane.",
+          "type": "string",
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "moves": {
+          "title": "Moves",
+          "description": "For a batch shown by kanban: a verdict word to the lane the board moves those tickets to when the batch ends.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-z0-9\\-]+$"
+          }
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "enabled": {
+          "$ref": "#/$defs/enabled"
+        }
+      }
+    },
+    "shortcut": {
+      "title": "Shortcut",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "url"
+          ]
+        },
+        {
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "required": [
+            "group"
+          ]
+        }
+      ],
+      "x-defaultProperties": [
+        "key",
+        "url",
+        "label"
+      ],
+      "properties": {
+        "key": {
+          "title": "Key",
+          "description": "The key as the browser names it, such as k, ? or /.",
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "title": "URL",
+          "description": "Clicks the page's link whose path, and query when given, ends with this; the key does nothing on a page without one.",
+          "type": "string",
+          "minLength": 1
+        },
+        "call": {
+          "title": "Call",
+          "description": "A function to run: a bare name is a tkt.ui function, a dotted one a path under tkt, such as session.open.",
+          "type": "string",
+          "minLength": 1
+        },
+        "group": {
+          "title": "Group",
+          "description": "A main menu group to open, by its key, with the focus on its first entry; a group of one entry has its link focused.",
+          "type": "string",
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "label": {
+          "title": "Label",
+          "description": "A word or two for the footer and the toast; the link's label, or else the url or call, when left out.",
+          "type": "string"
+        },
+        "hint": {
+          "title": "Hint",
+          "description": "A line under the label in the key reference.",
+          "type": "string"
+        }
+      }
+    },
+    "menuEntry": {
+      "title": "Menu entry",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label"
+      ],
+      "x-defaultProperties": [
+        "label",
+        "icon",
+        "tooltip",
+        "url",
+        "group"
+      ],
+      "properties": {
+        "label": {
+          "title": "Label",
+          "description": "The entry's name; shown as text when there is no icon.",
+          "type": "string"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "tooltip": {
+          "title": "Tooltip",
+          "description": "The hover text; defaults to the label.",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "description": "Where it goes; defaults to the plugin's own page. One starting with / is under the tracker's root.",
+          "type": "string"
+        },
+        "cap": {
+          "title": "Capabilities",
+          "description": "Fossil capability letters; any one of them shows the entry.",
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9]*$"
+        },
+        "group": {
+          "title": "Group",
+          "description": "Entries sharing a group, from any plugin, go under one dropdown button once there are two of them; new is the built-in group of New Ticket.",
+          "type": "string",
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "section": {
+          "title": "Section",
+          "description": "Instead of a section of the plugin's own: one of tkt's, which the entry leads.",
+          "type": "string",
+          "enum": [
+            "tickets",
+            "view",
+            "site"
+          ]
+        },
+        "shy": {
+          "title": "Shy",
+          "description": "Hidden until the period key shows shy elements, for lab and debugging entries; a dropdown of shy entries alone is shy too.",
+          "type": "boolean"
+        },
+        "enabled": {
+          "$ref": "#/$defs/enabled"
+        }
+      }
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\/\\-]*$",
+      "not": {
+        "pattern": "\\.\\."
+      }
+    },
+    "skinEntry": {
+      "title": "Skin",
+      "description": "Files added to fossil's built-in pages. A plugin's own pages link their files themselves.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pages"
+      ],
+      "properties": {
+        "pages": {
+          "title": "Pages",
+          "description": "Fossil page names, such as chat, or * for every page. Never ext, where plugins' own pages live.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "anyOf": [
+              {
+                "title": "Page",
+                "pattern": "^[a-z0-9_\\-]+$",
+                "not": {
+                  "const": "ext"
+                }
+              },
+              {
+                "title": "Every page",
+                "const": "*"
+              }
+            ]
+          }
+        },
+        "css": {
+          "title": "Stylesheets",
+          "description": "Paths under the plugin's web folder.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "js": {
+          "title": "Scripts",
+          "description": "Paths under the plugin's web folder, loaded deferred.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "enabled": {
+          "$ref": "#/$defs/enabled"
+        }
+      }
+    },
+    "statuses": {
+      "title": "Statuses",
+      "description": "Ticket statuses to add to the ticket form's choices; tkt init puts any missing ones at the top. Removing one here leaves it on the form. The keys subsystems, types, priorities, severities and resolutions do the same for their fields.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+      }
+    },
+    "requires": {
+      "title": "Requires",
+      "description": "What an enabled plugin needs from the host, checked by its command, tkt init and tkt start.",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "strict": {
+          "title": "Strict",
+          "description": "Fail when a requirement is unmet, rather than warn.",
+          "type": "boolean",
+          "default": false
+        },
+        "tools": {
+          "title": "Tools",
+          "description": "Commands that must be on PATH.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "assert": {
+          "title": "Asserts",
+          "description": "Shell commands that must succeed, run from the tracker's folder.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "plugin": {
+      "title": "Plugin",
+      "type": "object",
+      "additionalProperties": true,
+      "x-defaultProperties": [
+        "enabled",
+        "menu",
+        "actions",
+        "skin"
+      ],
+      "properties": {
+        "description": {
+          "title": "Description",
+          "description": "What the plugin is for, in markdown; its page in plugman shows it.",
+          "type": "string",
+          "format": "textarea"
+        },
+        "main": {
+          "title": "Main view",
+          "description": "The url of the plugin's main view, which its docs link to; defaults to its own page when a menu entry has no url, else its first menu url.",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "description": "Whether the plugin is in use on this tracker.",
+          "type": "boolean",
+          "default": true
+        },
+        "core": {
+          "title": "Core",
+          "description": "A core plugin cannot be disabled; enabled false is ignored.",
+          "type": "boolean",
+          "default": false
+        },
+        "requires": {
+          "$ref": "#/$defs/requires"
+        },
+        "cli_name": {
+          "title": "Command name",
+          "description": "The word after tkt that runs this plugin's command; defaults to the plugin's folder name.",
+          "type": "string",
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "kind": {
+          "title": "Kind",
+          "description": "The kind its urns name, as in urn:tkt:<kind>:<id>; defaults to the plugin's folder name.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9\\-]*$"
+        },
+        "urn_browser": {
+          "title": "In the urn browser",
+          "description": "Whether its kind is a branch of the urn browser.",
+          "type": "boolean",
+          "default": false
+        },
+        "menu": {
+          "title": "Menu",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/menuEntry"
+          }
+        },
+        "shortcut": {
+          "title": "Shortcuts",
+          "description": "Keys this plugin owns on every page; tkt init gathers them from all plugins, the first to claim a key winning.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/shortcut"
+          }
+        },
+        "menu_groups": {
+          "title": "Menu groups",
+          "description": "Dropdowns of the main menu, by the key menu entries name as their group; the first plugin to declare a key wins.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "additionalProperties": {
+            "title": "Menu group",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "title": "Label",
+                "description": "Defaults to the key, capitalized.",
+                "type": "string"
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "members": {
+                "title": "Members",
+                "description": "Fossil's own menu entries this group takes in, by label.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "actions": {
+          "$ref": "#/$defs/actions"
+        },
+        "agents": {
+          "$ref": "#/$defs/agents"
+        },
+        "agent": {
+          "$ref": "#/$defs/agentChoice",
+          "title": "Agent",
+          "description": "This plugin's default agent for its skill and prompt actions, over the project's."
+        },
+        "classifiers": {
+          "$ref": "#/$defs/classifiers"
+        },
+        "classifier": {
+          "$ref": "#/$defs/classifierChoice",
+          "title": "Classifier",
+          "description": "This plugin's default classifier for its actions with verdicts, over the project's."
+        },
+        "skin": {
+          "title": "Skin",
+          "description": "Stylesheets and scripts for fossil's built-in pages.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/skinEntry"
+          }
+        },
+        "statuses": {
+          "$ref": "#/$defs/statuses"
+        },
+        "subsystems": {
+          "$ref": "#/$defs/statuses"
+        },
+        "types": {
+          "$ref": "#/$defs/statuses"
+        },
+        "priorities": {
+          "$ref": "#/$defs/statuses"
+        },
+        "severities": {
+          "$ref": "#/$defs/statuses"
+        },
+        "resolutions": {
+          "$ref": "#/$defs/statuses"
+        },
+        "services": {
+          "$ref": "#/$defs/services"
+        },
+        "websocket": {
+          "title": "Websocket",
+          "description": "What the hub shows of this plugin's websocket.js, its socket on the hub; any other key is the socket's own config, which it reads from TKT_SOCKET_CONFIG.",
+          "type": "object",
+          "properties": {
+            "description": {
+              "title": "Description",
+              "type": "string"
+            },
+            "args": {
+              "title": "Example args",
+              "description": "Args the hub's demo opens the socket with, one card each; an empty one opens it with none.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "mcp": {
+          "title": "MCP",
+          "description": "What this plugin gives the mcp plugin's gateway; read only while the mcp plugin is enabled.",
+          "type": "object",
+          "properties": {
+            "prompts": {
+              "title": "Prompts",
+              "description": "Prompts the gateway serves as <plugin>.<name>, each an @ reference: a file, its {plugin_dir} filled in and a relative path taken from the plugin's folder, or a src urn such as @github:owner/repo[@hash]:path for a public file, cached by tkt init and read from the cache after that. Without a hash the default branch is read.",
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^@"
+              }
+            }
+          }
+        }
+      }
+    },
+    "services": {
+      "title": "Services",
+      "description": "Processes tkt starts or watches beside its server, by name; every plugin's services merge into one set.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z0-9_\\-]+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/service"
+      }
+    },
+    "service": {
+      "title": "Service",
+      "type": "object",
+      "additionalProperties": true,
+      "x-defaultProperties": [
+        "label",
+        "type",
+        "port",
+        "cmd"
+      ],
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "description": "Markdown.",
+          "type": "string",
+          "x-format": "textarea"
+        },
+        "enabled": {
+          "$ref": "#/$defs/enabled"
+        },
+        "type": {
+          "title": "Type",
+          "description": "managed: tkt starts and stops it with its cmd. monitored: tkt only checks it. Defaults to managed when cmd is set.",
+          "enum": [
+            "managed",
+            "monitored"
+          ]
+        },
+        "port": {
+          "title": "Port",
+          "description": "A port, or {port}+N for an offset from tkt's own port.",
+          "oneOf": [
+            {"type": "integer", "minimum": 1, "maximum": 65535},
+            {"type": "string", "pattern": "^\\{port\\}\\+[0-9]+$"}
+          ]
+        },
+        "cmd": {
+          "$ref": "#/$defs/argv",
+          "title": "Command",
+          "description": "The command a managed service runs."
+        },
+        "env": {
+          "title": "Environment",
+          "description": "Set for its command; {port} is filled in.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "health": {
+          "title": "Health path",
+          "description": "An http path on its port that answers while it is up.",
+          "type": "string"
+        }
+      }
+    },
+    "plugin-kanban": {
+      "$ref": "../kanban/tkt.schema.json"
+    },
+    "plugin-irc": {
+      "$ref": "../irc/tkt.schema.json"
+    },
+    "plugin-ircd": {
+      "$ref": "../ircd/tkt.schema.json"
+    },
+    "plugin-bots": {
+      "$ref": "../bots/tkt.schema.json"
+    },
+    "plugin-ui": {
+      "$ref": "../ui/tkt.schema.json"
+    },
+    "plugin-jsonrpc": {
+      "$ref": "../jsonrpc/tkt.schema.json"
+    },
+    "plugin-harness": {
+      "$ref": "../harness/tkt.schema.json"
+    },
+    "plugin-hub": {
+      "$ref": "../hub/tkt.schema.json"
+    }
+  }
+}

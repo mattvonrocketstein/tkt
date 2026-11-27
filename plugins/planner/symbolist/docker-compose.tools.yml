@@ -1,0 +1,22 @@
+# symbolist's tools, one-shot over a read-only mount: docker compose -f docker-compose.tools.yml run --rm ctags|sg ...
+name: tkt-planner-tools
+
+x-tool: &tool
+  image: tkt-planner-symbolist:latest
+  build: .
+  profiles: [tools]
+  network_mode: none
+  read_only: true
+  tmpfs: [/tmp]
+  volumes:
+    - ${TKT_SYMBOLIST_SRC:-.}:/src:ro
+  labels:
+    tkt.role: tool
+
+services:
+  ctags:
+    <<: *tool
+    entrypoint: [ctags]
+  sg:
+    <<: *tool
+    entrypoint: [ast-grep]

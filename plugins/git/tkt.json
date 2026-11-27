@@ -1,0 +1,57 @@
+{
+  "shortcut": [
+    {
+      "key": "g",
+      "url": "/ext/tkt/plugin/git",
+      "label": "tree"
+    },
+    {
+      "key": "p",
+      "group": "project",
+      "label": "project menu"
+    }
+  ],
+  "menu_groups": {
+    "project": {
+      "label": "Project",
+      "icon": "folder"
+    }
+  },
+  "menu": [
+    {
+      "label": "Tree",
+      "icon": "git-branch",
+      "tooltip": "Tree",
+      "group": "project"
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "*"
+      ],
+      "js": [
+        "ui.js"
+      ]
+    }
+  ],
+  "requires": {
+    "tools": [
+      "docker",
+      "git"
+    ]
+  },
+  "services": {
+    "git": {
+      "label": "Git browser",
+      "description": "[cgit](https://git.zx2c4.com/cgit/about/) over the project's git repo, read-only, served by the hub's ingress under `/git/`.",
+      "enabled": true,
+      "type": "managed",
+      "cmd": [
+        "tkt",
+        "git",
+        "up"
+      ]
+    }
+  }
+}

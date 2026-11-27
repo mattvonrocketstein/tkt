@@ -1,0 +1,18 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Restyles fossil's `/chat` with the skin and adds it to the menu. See also [forum]({{ site }}/plugins/forum/).
+{%- endblock %}
+{% block web -%}
+**Chat** in the menu opens fossil's `/chat`, drawn with the tkt skin. It's shown to users with fossil's chat capability.
+
+{% set img = "../../docs/img/shots/" if target == "github" else "docs/img/shots/" -%}
+<table align=center>
+<tr><td align="center"><a href="{{ img }}chat-light.png"><img src="{{ img }}chat-light.png" width="260" alt="Chat"></a><br><sub>Chat</sub></td><td align="center"><a href="{{ img }}chat-dark.png"><img src="{{ img }}chat-dark.png" width="260" alt="Chat, dark"></a><br><sub>Chat, dark</sub></td></tr>
+</table>
+{%- endblock %}
+{% block body -%}
+
+## Demo content
+
+`tkt init --demo` posts a demo message as the tracker's first admin. It's posted on every `--demo` run and never by a plain `tkt init`. The text is in [templates/](templates/).
+{% endblock %}

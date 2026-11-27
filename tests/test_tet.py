@@ -1,15 +1,18 @@
-"""Interface tests for tet, the proposals companion to tkt, each against a fresh tracker copied from one template."""
+"""Interface tests for tet, the proposals plugin for tkt, each against a fresh tracker copied from one template."""
 
 import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 import pytest
 
 from test_tkt import BASH, PLUGINS, TKT as TKT_ARGV, Tracker, install_plugins, run
+
+pytestmark = pytest.mark.integration
 
 TKT = Path(__file__).resolve().parent.parent / "tkt"
 
@@ -28,6 +31,8 @@ def tet_argv(db):
 
 def tet(*args, db, input="", cwd=None, extra=None, stdin=None):
     env = {k: v for k, v in os.environ.items() if k not in ("TKT_DB", "TET_RUN")}
+    # the wiki plugin imports libtkt, which make init installs into the venv running the tests
+    env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
     env.update(TKT_DB=str(db), TKT_CDN="file:///nonexistent/tkt-cdn", **(extra or {}))
     return subprocess.run([*tet_argv(db), *args], input=input, capture_output=True, text=True, env=env, cwd=cwd)
 
@@ -64,11 +69,11 @@ def row(tkt, pid, cols):
     return tkt.sql(f"select {cols} from fx_proposal where id={pid};")
 
 
-def cgi(tkt, path="", body="", method=None, referer="http://localhost:1/ext/tet/main.sh"):
+def cgi(tkt, path="", body="", method=None, referer="http://localhost:1/ext/tet/web.sh"):
     env = {
         "GATEWAY_INTERFACE": "CGI/1.0",
         "FOSSIL_REPOSITORY": tkt.db.name,
-        "SCRIPT_NAME": "/ext/tet/main.sh",
+        "SCRIPT_NAME": "/ext/tet/web.sh",
         "PATH_INFO": path,
         "QUERY_STRING": "",
         "REQUEST_METHOD": method or ("POST" if body else "GET"),
@@ -80,7 +85,14 @@ def cgi(tkt, path="", body="", method=None, referer="http://localhost:1/ext/tet/
         "FOSSIL_USER": os.environ.get("USER", ""),
         "FOSSIL_NONCE": "n0nce",
     }
-    r = subprocess.run([BASH, str(tet_main(tkt.db))], input=body, capture_output=True, text=True, env=env, cwd=tkt.db.parent)
+    r = subprocess.run(
+        [BASH, str(tet_main(tkt.db).with_name("web.sh"))],
+        input=body,
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=tkt.db.parent,
+    )
     head, _, page = r.stdout.replace("\r\n", "\n").partition("\n\n")
     return dict(line.split(": ", 1) for line in head.splitlines()), page
 
@@ -129,23 +141,32 @@ class TestPropose:
         before = tkt.show(t)
         pid = propose(tkt, "edit", t[:6], input="new body\n", flags=("--why", "clearer"))
         assert tkt.show(t) == before
-        assert row(tkt, pid, "verb, argv, target, status, run, why") == f'edit|["edit","{t[:6]}"]|{t}|pending|r1|clearer'
+        assert (
+            row(tkt, pid, "verb, argv, target, status, run, why") == f'edit|["edit","{t[:6]}"]|{t}|pending|r1|clearer'
+        )
         assert row(tkt, pid, "body") == "new body"
 
-    @pytest.mark.parametrize("args,stdin,writes", [
-        (["comment", "{t}"], "a note", 1),
-        (["tag", "{t}", "a", "b"], "", 1),
-        (["set", "{t}", "severity", "Minor"], "", 1),
-        (["close", "{t}", "resolution=Duplicate"], "dupe of x", 2),
-        (["block", "{t}", "{o}"], "", 1),
-        (["parent", "{t}", "{o}"], "", 1),
-    ])
+    @pytest.mark.parametrize(
+        "args,stdin,writes",
+        [
+            (["comment", "{t}"], "a note", 1),
+            (["tag", "{t}", "a", "b"], "", 1),
+            (["set", "{t}", "severity", "Minor"], "", 1),
+            (["close", "{t}", "resolution=Duplicate"], "dupe of x", 2),
+            (["block", "{t}", "{o}"], "", 1),
+            (["parent", "{t}", "{o}"], "", 1),
+        ],
+    )
     def test_each_ticket_verb_records_its_writes_and_base(self, tkt, args, stdin, writes):
         t, o = tkt.new("target"), tkt.new("other")
         before = tkt.sql("select count(*) from ticketchng;")
         pid = propose(tkt, *[a.format(t=t, o=o) for a in args], input=stdin)
         assert tkt.sql("select count(*) from ticketchng;") == before
-        n, target, base, mtime = row(tkt, pid, "json_array_length(writes), target, base, (select tkt_mtime from ticket where substr(tkt_uuid,1,10)=target)").split("|")
+        n, target, base, mtime = row(
+            tkt,
+            pid,
+            "json_array_length(writes), target, base, (select tkt_mtime from ticket where substr(tkt_uuid,1,10)=target)",
+        ).split("|")
         assert int(n) == writes and target == t and base == mtime
 
     def test_new_has_no_target(self, tkt):
@@ -197,8 +218,14 @@ class TestPropose:
         t = tkt.new("x")
         env = {k: v for k, v in os.environ.items() if k != "TKT_DB"}
         env["TKT_DB"] = str(tkt.db)
-        p = subprocess.Popen([*tet_argv(tkt.db), "propose", "tag", t, "a"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, text=True, env=env)
+        p = subprocess.Popen(
+            [*tet_argv(tkt.db), "propose", "tag", t, "a"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
         try:
             out = p.stdout.read()
             p.wait(timeout=20)
@@ -211,8 +238,17 @@ class TestPropose:
         t = tkt.new("busy")
         env = {k: v for k, v in os.environ.items() if k != "TKT_DB"}
         env.update(TKT_DB=str(tkt.db), TET_RUN="par")
-        procs = [subprocess.Popen([*tet_argv(tkt.db), "propose", "comment", t], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE, text=True, env=env) for _ in range(12)]
+        procs = [
+            subprocess.Popen(
+                [*tet_argv(tkt.db), "propose", "comment", t],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=env,
+            )
+            for _ in range(12)
+        ]
         results = [p.communicate(f"note {i}") for i, p in enumerate(procs)]
         assert all(p.returncode == 0 for p in procs), [e for _, e in results]
         assert tkt.sql("select count(*) from fx_proposal where run='par';") == "12"
@@ -222,6 +258,7 @@ class TestApply:
     def outcome(self, tkt, pid):
         return row(tkt, pid, "status, result")
 
+    @pytest.mark.smoke
     def test_accepted_edit_lands(self, tkt):
         t = tkt.new("x", "old body")
         pid = propose(tkt, "edit", t, input="new body with 'quotes' and\nlines")
@@ -277,7 +314,9 @@ class TestApply:
     def test_a_tampered_write_is_refused(self, tkt):
         t = tkt.new("x")
         pid = propose(tkt, "close", t)
-        tkt.sql(f"update fx_proposal set writes=json_array(json_object('argv',json_array('sql','select 1;'))) where id={pid};")
+        tkt.sql(
+            f"update fx_proposal set writes=json_array(json_object('argv',json_array('sql','select 1;'))) where id={pid};"
+        )
         tet("accept", str(pid), db=tkt.db)
         assert self.outcome(tkt, pid) == "failed|refused write: sql select 1;"
 
@@ -305,8 +344,8 @@ class TestPage:
         assert "target &lt;b&gt;" in page and "a &amp; b" in page
         assert f'href="/tktview/{t}"' in pending
         # the page's script and styles are the plugin's own files, served beside its main
-        assert '<script src="/ext/tkt/ext/tet/js/tet.js"></script>' in page
-        assert '<link rel="stylesheet" href="/ext/tkt/ext/tet/css/tet.css">' in page
+        assert '<script src="/ext/tkt/plugin/tet/js/tet.js"></script>' in page
+        assert '<link rel="stylesheet" href="/ext/tkt/plugin/tet/css/tet.css">' in page
 
     def test_empty_queue_says_so(self, tkt):
         _, page = cgi(tkt)
@@ -315,7 +354,7 @@ class TestPage:
     def test_decide_records_applies_and_redirects_back(self, tkt):
         t = tkt.new("x")
         a, b, c = (propose(tkt, "comment", t, input=f"n{i}") for i in range(3))
-        back = "http://localhost:1/ext/tet/main.sh"
+        back = "http://localhost:1/ext/tet/web.sh"
         h, _ = cgi(tkt, "/decide", body=f"d={a}%3Aaccept&d={b}%3Areject", referer=back)
         assert h["Status"] == "303 See Other" and h["Location"] == back
         me = os.environ.get("USER", "")

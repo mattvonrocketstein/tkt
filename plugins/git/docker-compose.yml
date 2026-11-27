@@ -1,0 +1,248 @@
+# cgit over the project's own repo, read-only, run as the git service; the hub's ingress serves it under /git/
+name: tkt-git
+
+configs:
+  cgitrc:
+    content: |
+      root-title=${TKT_GIT_TITLE:-project}
+      root-desc=history, trees and diffs of the working repo
+      virtual-root=/git/
+      css=/git/cgit.css
+      logo=
+      favicon=
+      enable-index-links=1
+      enable-index-owner=0
+      enable-commit-graph=1
+      enable-log-filecount=1
+      enable-log-linecount=1
+      enable-blame=1
+      enable-follow-links=1
+      enable-subject-links=1
+      enable-tree-linenumbers=1
+      enable-git-config=0
+      enable-http-clone=0
+      side-by-side-diffs=0
+      max-stats=year
+      max-commit-count=100
+      max-message-length=120
+      branch-sort=age
+      local-time=1
+      snapshots=
+      cache-size=0
+      cache-root-ttl=0
+      cache-repo-ttl=0
+      cache-dynamic-ttl=0
+      head-include=/etc/cgit/tkt-head.html
+      source-filter=/etc/cgit/highlight.py
+      about-filter=/usr/lib/cgit/filters/about-formatting.sh
+      readme=:README.md
+      readme=:readme.md
+      mimetype-file=/etc/mime.types
+      repo.url=${TKT_GIT_TITLE:-project}
+      repo.path=/opt/project/.git
+      repo.desc=the project tkt runs in
+
+  lighttpd_conf:
+    content: |
+      server.port = 8080
+      server.document-root = "/usr/share/webapps/cgit"
+      server.modules = ("mod_cgi", "mod_rewrite", "mod_setenv")
+      include "/etc/lighttpd/mime-types.conf"
+      url.rewrite-once = ("^/git/(cgit\.(css|png)|tkt\.css)$" => "/$1", "^/git/(.*)$" => "/cgit.cgi/$1")
+      cgi.assign = (".cgi" => "")
+      setenv.add-environment = ("CGIT_CONFIG" => "/etc/cgitrc", "HOME" => "/tmp")
+
+  gitconfig:
+    content: |
+      [safe]
+        directory = *
+
+  # the theme a tkt page posts to its frame, kept for the frame's next page; bare, cgit follows the system's
+  head_include:
+    content: |
+      <link rel='stylesheet' type='text/css' href='/git/tkt.css'/>
+      <script>
+      (function () {
+        var root = document.documentElement, key = 'tkt-theme', got = null;
+        try { got = sessionStorage.getItem(key); } catch (e) {}
+        root.setAttribute('data-theme', got || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+        if (window.parent !== window) {
+          root.setAttribute('data-tkt-framed', '');
+          addEventListener('DOMContentLoaded', function () {
+            var on = document.querySelector('table.tabs a.active'), h = new URLSearchParams(location.search).get('h');
+            var gen = document.querySelector('meta[name=generator]'), v = gen && /v(\S+)/.exec(gen.content), err = document.querySelector('.content > .error');
+            window.parent.postMessage({ tkt: 'cgit', page: on ? on.textContent.trim() : '', branch: h || '', href: location.href, version: v ? v[1] : '', error: err ? err.textContent.trim() : '' }, '*');
+          });
+        }
+        addEventListener('message', function (e) {
+          if (!e.data || e.data.tkt !== 'theme' || !/^(light|dark)$$/.test(e.data.theme)) return;
+          root.setAttribute('data-theme', e.data.theme);
+          root.toggleAttribute('data-tkt-path', !!e.data.path);
+          try { sessionStorage.setItem(key, e.data.theme); sessionStorage.setItem('tkt-path', e.data.path ? '1' : ''); } catch (x) {}
+        });
+        try { if (sessionStorage.getItem('tkt-path')) root.setAttribute('data-tkt-path', ''); } catch (x) {}
+      })();
+      </script>
+
+  # cgit's own syntax filter, with a palette for each theme instead of one
+  highlight:
+    content: |
+      #!/usr/bin/env python3
+      import io
+      import sys
+      from pygments import highlight
+      from pygments.formatters import HtmlFormatter
+      from pygments.lexers import TextLexer, guess_lexer, guess_lexer_for_filename
+      from pygments.util import ClassNotFound
+      sys.stdin = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
+      sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+      data = sys.stdin.read()
+      try:
+          lexer = guess_lexer_for_filename(sys.argv[1], data)
+      except ClassNotFound:
+          lexer = guess_lexer(data) if data[:2] == "#!" else TextLexer()
+      except TypeError:
+          lexer = TextLexer()
+      light = HtmlFormatter(style="friendly", nobackground=True)
+      dark = HtmlFormatter(style="github-dark", nobackground=True)
+      sys.stdout.write("<style>")
+      sys.stdout.write(light.get_style_defs("html[data-theme=light] .highlight"))
+      sys.stdout.write(dark.get_style_defs("html[data-theme=dark] .highlight"))
+      sys.stdout.write("</style>")
+      sys.stdout.write(highlight(data, lexer, light))
+
+  # tkt's palette and type on cgit, from the ui plugin's gamja.css; framed in a card, cgit's header and footer go
+  tkt_css:
+    content: |
+      html[data-theme=light] {
+        --bg: #fff; --fg: #24292f; --side: #f3f5f7; --rule: #d8dde2; --gray: #6a737d; --accent: #3b5c6b; --active: #e3e8ec;
+        --add: #3b7a57; --add-bg: rgba(59, 122, 87, .1); --del: #a8575a; --del-bg: rgba(168, 87, 90, .1);
+        color-scheme: light;
+      }
+      html[data-theme=dark] {
+        --bg: #1b1f24; --fg: #d4d8de; --side: #22272e; --rule: #30363d; --gray: #8b949e; --accent: #79b8d6; --active: #2a3038;
+        --add: #7aa58b; --add-bg: rgba(122, 165, 139, .12); --del: #c28284; --del-bg: rgba(194, 130, 132, .12);
+        color-scheme: dark;
+      }
+      html { scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+      body { background: var(--bg); color: var(--fg); margin: 0; padding: 8px 12px;
+        font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      a, a:visited, div#cgit a { color: var(--accent); text-decoration: none; }
+      a:hover, div#cgit a:hover { text-decoration: underline; }
+      div#cgit { font: inherit; color: var(--fg); background: var(--bg); }
+      div#cgit table.list tr, div#cgit table.list tr:nth-child(odd), div#cgit table.list tr.nohover,
+      div#cgit table.list tr.nohover:hover, div#cgit table.list tr.nohover-highlight:hover:nth-child(odd),
+      div#cgit table.blame div.alt:nth-child(odd) { background: none; }
+      div#cgit table.blame div.alt:nth-child(even) { background: var(--side); }
+      div#cgit :is(table.stats th, table.vgraph th, table.hgraph th, table#downloads th, table.ssdiff td.lineno, div.notes) { background: var(--side); color: var(--fg); }
+      div#cgit :is(table.vgraph div.bar, table.hgraph div.bar) { background: var(--accent); }
+      div#cgit table#header td.main { color: var(--fg); font-size: 1.4em; }
+      div#cgit table#header td.sub { color: var(--gray); border-color: var(--rule); }
+      html[data-tkt-framed] div#cgit table#header, html[data-tkt-framed] div#cgit div.footer { display: none; }
+      html[data-tkt-framed] div#cgit table.tabs td:not(.form) { display: none; }
+      html[data-tkt-framed] div#cgit table.tabs { border-bottom: 0; }
+      html[data-tkt-framed]:not([data-tkt-path]) div#cgit div.path { display: none; }
+      div#cgit div.footer { color: var(--gray); }
+      div#cgit table.tabs { border-bottom: 1px solid var(--rule); margin-top: 0; }
+      div#cgit table.tabs td a { color: var(--gray); padding: 4px 10px; border-radius: 6px 6px 0 0; }
+      div#cgit table.tabs td a.active { color: var(--fg); background: var(--active); font-weight: 600; }
+      div#cgit table.tabs td a:hover { text-decoration: none; color: var(--fg); }
+      div#cgit :is(input, select) { background: var(--bg); color: var(--fg); border: 1px solid var(--rule); border-radius: 6px; font: inherit; padding: 2px 6px; }
+      div#cgit div.path { background: var(--side); color: var(--gray); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px; margin: 8px 0; }
+      div#cgit div.content { border-bottom: 0; padding: 0; }
+      div#cgit table.list { width: 100%; border-collapse: collapse; margin-top: 4px; }
+      div#cgit table.list tr, div#cgit table.list tr:nth-child(even), div#cgit table.list tr.logheader { background: none; }
+      div#cgit table.list tr:hover, div#cgit table.list tr:nth-child(even):hover,
+      div#cgit table.list tr.nohover-highlight:hover:nth-child(even) { background: var(--active); }
+      div#cgit table.list tr.nohover:hover { background: none; }
+      div#cgit table.list th { color: var(--gray); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
+        text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+      div#cgit table.list td { padding: 4px 8px; border: 0; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+      div#cgit table.list tr:last-child td { border-bottom: 0; }
+      div#cgit table.list td a, div#cgit table.list td a:hover { color: var(--fg); }
+      div#cgit table.list td a.ls-dir, div#cgit table.list td a.ls-dir:hover { color: var(--accent); font-weight: 600; }
+      div#cgit table.list td :is(a.ls-blob, a.ls-dir, .ls-mod) { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      div#cgit table.list :is(td.ls-mode, td.ls-size) { color: var(--gray); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      div#cgit table.list td.logsubject { font-weight: 600; font-family: inherit; }
+      div#cgit table.list td.logmsg { color: var(--gray); }
+      div#cgit table.list td.reposection { color: var(--gray); }
+      div#cgit table.list td.commitgraph { color: var(--gray); }
+      div#cgit table.list td.commitgraph :is(.column1, .column2, .column3, .column4, .column5, .column6) { color: var(--accent); }
+      div#cgit table.list td a.button, div#cgit a.button { display: inline-block; font-size: 11px; line-height: 1.6; padding: 0 .55em; margin-right: 4px;
+        border: 1px solid var(--rule); border-radius: 4px; color: var(--gray); background: var(--bg); }
+      div#cgit table.list td a.button:hover, div#cgit a.button:hover { color: var(--fg); background: var(--active); text-decoration: none; }
+      div#cgit table.list td.commitgraph, div#cgit table.blob, div#cgit table.blob pre, div#cgit table.diff, div#cgit pre, div#cgit code {
+        font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      div#cgit table.blob { border-top: 1px solid var(--rule); }
+      div#cgit table.blob td.linenumbers { border-right: 1px solid var(--rule); }
+      div#cgit table.blob td.linenumbers a, div#cgit table.ssdiff td.lineno a { color: var(--gray); }
+      div#cgit table.blob td.linenumbers a:target { color: var(--accent); background: var(--active); }
+      div#cgit table.blob td.lines { color: var(--fg); }
+      div#cgit :is(table.commit-info, table.diffstat) { border-color: var(--rule); }
+      div#cgit table.commit-info th { color: var(--gray); }
+      div#cgit div.commit-subject { color: var(--fg); }
+      div#cgit div.commit-msg { color: var(--fg); }
+      div#cgit table.diffstat { background: var(--side); border: 1px solid var(--rule); border-radius: 6px; }
+      div#cgit table.diffstat td { border-color: var(--rule); }
+      div#cgit table.diffstat td[class] a { color: var(--accent); }
+      div#cgit table.diffstat td.add a { color: var(--add); }
+      div#cgit table.diffstat td.del a { color: var(--del); }
+      div#cgit table.diffstat td.graph td.add { background: var(--add); }
+      div#cgit table.diffstat td.graph td.rem { background: var(--del); }
+      div#cgit table.diff td div.head { color: var(--fg); font-weight: 600; border-top: 1px solid var(--rule); margin-top: 1em; padding-top: .5em; }
+      div#cgit table.diff td div.hunk { color: var(--accent); background: var(--side); }
+      div#cgit table.diff td div.add { color: var(--add); background: var(--add-bg); }
+      div#cgit table.diff td div.del { color: var(--del); background: var(--del-bg); }
+      div#cgit span:is(.age-mins, .age-hours) { color: var(--add); }
+      div#cgit span.age-days { color: var(--accent); }
+      div#cgit span:is(.age-weeks, .age-months, .age-years) { color: var(--gray); }
+      div#cgit span.insertions { color: var(--add); }
+      div#cgit span.deletions { color: var(--del); }
+      div#cgit div.cgit-panel table { background: var(--side); border-color: var(--rule); }
+      div#cgit :is(a.branch-deco, a.tag-deco, a.tag-annotated-deco, a.remote-deco, a.deco) {
+        border-radius: 4px; border: 1px solid var(--rule); background: var(--active); color: var(--fg); padding: 0 .4em; }
+      div#cgit a.branch-deco { border-color: var(--add); color: var(--add); background: var(--add-bg); }
+      div#cgit div#summary { background: var(--bg); }
+      div#cgit div#summary :is(h1, h2, h3) { border-bottom: 1px solid var(--rule); padding-bottom: .2em; }
+      div#cgit div#summary pre { background: var(--side); border: 1px solid var(--rule); border-radius: 6px; padding: 8px; }
+      div#cgit div.error { margin: 1em 0; padding: 8px 12px; border: 1px solid var(--del); border-radius: 6px;
+        color: var(--del); background: var(--del-bg); font-weight: 600; }
+
+services:
+  git:
+    image: tkt-git/cgit:spike
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM alpine:3.21
+        RUN apk add --no-cache cgit lighttpd git py3-markdown py3-pygments py3-docutils groff
+        USER nobody
+        EXPOSE 8080
+        CMD ["lighttpd", "-D", "-f", "/etc/lighttpd/cgit.conf"]
+    configs:
+      - source: cgitrc
+        target: /etc/cgitrc
+      - source: lighttpd_conf
+        target: /etc/lighttpd/cgit.conf
+      - source: gitconfig
+        target: /etc/gitconfig
+      - source: head_include
+        target: /etc/cgit/tkt-head.html
+      - source: highlight
+        target: /etc/cgit/highlight.py
+        mode: 0555
+      - source: tkt_css
+        target: /usr/share/webapps/cgit/tkt.css
+    volumes:
+      - ${TKT_GIT_DIR:?the project's git folder}:/opt/project/.git:ro
+    init: true
+    networks:
+      default:
+        aliases: [git.git.tkt]
+    restart: unless-stopped
+
+# the tracker's one network, shared with its other services' stacks so they reach each other by service name
+networks:
+  default:
+    name: ${TKT_NETWORK:?the tracker's docker network}
+    external: true

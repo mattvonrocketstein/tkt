@@ -1,0 +1,109 @@
+{#- base for docs/plugins/<name>.md.j2, rendered to the site and to plugins/<name>/README.md -#}
+{% if target == "github" %}<!-- generated from docs/plugins/{{ name }}.md.j2 by make docs; edit that file instead -->
+{% endif %}# {% block title %}{{ name }}{% endblock %}
+
+{% if target != "github" %}<div class="plugin-intro" data-plugin="{{ name }}" markdown="1">
+{% endif %}
+{% block intro %}{% endblock %}
+{% if target != "github" %}
+</div>
+{% endif %}
+
+## CLI
+
+{% block cli %}{% set h = plugin_help(name) or {} %}{% set p = prog | default("tkt " ~ h.get("name", name)) %}{% set cmds = (h.get("commands") or []) | rejectattr("name", "eq", "help") | list %}
+{%- if not cmds %}This plugin does not contribute a CLI.
+{%- elif target == "github" %}| Command | Effect |
+| --- | --- |{% for c in cmds %}{% set s = c.get("summary") or "" %}
+| `{{ ([p, c.name, c.get("args")] | select | join(" ")).replace("|", "\\|") }}` | {{ s[:1] | upper }}{{ s[1:] }} |{% endfor %}
+{%- else %}<table class="quickref tkt-cli">
+<thead><tr><th>Command</th><th>Args</th><th>Effect</th></tr></thead>
+<tbody>
+{% for c in cmds %}{% set s = c.get("summary") or "" %}<tr><td><code>{{ p | e }} <b>{{ c.name | e }}</b></code></td><td>{% if c.get("args") %}<code>{{ c.args | e }}</code>{% endif %}</td><td>{{ s[:1] | upper | e }}{{ s[1:] | e }}</td></tr>
+{% endfor %}</tbody>
+</table>
+{%- endif %}
+{%- for note in h.get("notes") or [] %}
+
+{{ note }}
+{%- endfor %}
+{%- block cli_notes %}{% endblock %}{% endblock %}
+
+## Web UI
+
+{% block web %}This plugin does not contribute a Web UI.{% endblock %}
+
+<a id="roles"></a>
+## Roles
+
+{% block roles %}{% set roles = plugin_roles(name) %}
+{%- if not roles %}This plugin does not contribute roles.
+{%- else %}| Role | File |
+| --- | --- |{% for r in roles %}
+| {{ r.title }} | [{{ r.path }}]({{ r.path }}) |{% endfor %}
+{%- endif %}{% endblock %}
+
+<a id="tools"></a>
+## Tools
+
+{% block tools %}{% set tools = plugin_tools(name) %}
+{%- if not tools %}This plugin does not contribute tools.
+{%- else %}| Tool | Effect |
+| --- | --- |{% for t in tools %}
+| `{{ t.name }}` | {{ t.summary.replace("|", "\\|") }} |{% endfor %}
+{%- endif %}{% endblock %}
+
+<a id="config"></a>
+## Config
+
+{% block config %}The plugin's defaults, from [tkt.json](tkt.json):
+
+{{ self.defaults() }}{% endblock %}
+{% set schema = read("plugins/" ~ name ~ "/tkt.schema.json") %}
+<a id="schema"></a>
+## Schema
+
+{% if not schema %}This plugin does not have a config schema.
+{% else %}The plugin's config schema[^schema]:
+
+{% if target == "github" %}
+<details><summary>Schema reference</summary>
+
+{{ schema_doc(name) }}
+
+<details><summary>tkt.schema.json</summary>
+
+```json
+{{ schema }}
+```
+
+</details>
+</details>
+{% else %}
+??? schema "Schema reference"
+
+{{ schema_doc(name) | indent(4, first=true) }}
+
+    ??? schema "tkt.schema.json"
+
+        ```json
+{{ schema | indent(8, first=true) }}
+        ```
+{% endif %}
+[^schema]: [plugins/{{ name }}/tkt.schema.json]({{ config.repo_url }}/blob/main/plugins/{{ name }}/tkt.schema.json)
+{% endif %}
+
+{% block body %}{% endblock %}
+{#- footnotes render at the end of the page, so they land under this section; without any, it stays hidden around the hook -#}
+{% set refs = schema or "[^" in (self.intro() ~ self.cli_notes() ~ self.web() ~ self.config() ~ self.body()) %}
+{% if refs or target != "github" %}
+<a id="references"></a>
+{% if refs %}## References
+{% else %}<h2 class="references" hidden>References</h2>
+{% endif %}{% if target != "github" %}
+<div class="plugin-live" data-plugin="{{ name }}" hidden></div>
+{% endif %}{% endif %}
+{#- the plugin's own tkt.json in a json fence; a page placing its own config text calls self.defaults() -#}
+{% if false %}{% block defaults %}```json
+{{ read("plugins/" ~ name ~ "/tkt.json") }}
+```{% endblock %}{% endif %}

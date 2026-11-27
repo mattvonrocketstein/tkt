@@ -1,0 +1,33 @@
+# Distribution
+
+The [minimal distribution](#) of tkt is a shell script that wraps and configures/reskins fossil[^fossil], adding support for structured plugins.  It requires fossil and jq.
+
+The [omnibus distribution](#) ships the minimal one, plus 
+
+* Fossil itself as an APE.
+* A polyglot runtime,[^amk] with support for cpython/javascript/lua and more.
+* [Many interesting plugins](#), which turn the rest of the base into a *context-engineering* platform.
+
+See the sections below for more details, see also the [installation docs](#) and see `tkt status` and `tkt version` to figure out the details of your platform.
+
+## Minimal
+
+The script alone, for a host that already has fossil, bash and jq. Download it or run `make install.slim` from a clone; see [Install]({{ site }}/#install).  If you're trying to support project-specific plugins by curating `.tkt/`.. you'll probably want a python stack and a venv.
+
+## Omnibus
+
+One portable executable. See [dev docs](#) for details about building from source, see amk docs[^amk] for full details about the batteries included.  An overview:
+
+- the tkt script and what it installs in `.tkt`
+- Fossil built with cosmocc[^cosmo], so the one file runs on Linux, macOS and Windows
+- Standard shell (bash, jq, platform-agnostic tools like sed)
+- Python stack with Microdot and other [requirements](#)
+
+Things you might need that omnibus doesn't bundle depend on the plugins you want to use, but for [agent harnesses](plugins/harness), [mcp](plugins/mcp), and events and chat via [ircd](plugins/ircd), [bots](plugins/bots) and [session](plugins/session) you'll want docker available.  
+
+<a id="references"></a>
+## References
+
+[^microdot]: [microdot.readthedocs.io](https://microdot.readthedocs.io)
+[^amk]: [github.com/Robot-Wranglers/ape-make](https://github.com/Robot-Wranglers/ape-make)
+[^cosmo]: [cosmo.zip](https://cosmo.zip)

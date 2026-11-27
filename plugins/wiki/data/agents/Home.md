@@ -8,7 +8,6 @@ knowledge in the pages it links to.
 | Page | What it holds | Kept current by |
 | --- | --- | --- |
 | [System Diagrams](/wiki?name=templates/SystemDiagrams) | how the system is built: parts, control flow, data flow, lifecycles | whoever changes what it draws |
-| [Mapping](/wiki?name=templates/Mapping) | working notes from exploring the code, rough and partly unverified, feeding System Diagrams | anyone exploring; promote what settles |
 | [Lexicon](/wiki?name=templates/Lexicon) | the project's vocabulary: domain and system terms, abbreviations, words to avoid | whoever introduces or renames a term |
 | [Style](/wiki?name=templates/Style) | how code, tests, commits, and prose are written here | whoever changes the practice or its tools |
 | [Workflows](/wiki?name=templates/Workflows) | the commands for setup, build, run, test, release, and recovery | whoever changes a command |

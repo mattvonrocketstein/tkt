@@ -1,0 +1,48 @@
+# installs the tkt script, run by the tkt command, and libtkt; from the repository only, never pypi
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tkt"
+version = "0.0.0"
+description = "A ticket tracker over fossil, and libtkt, the library its python plugins are written on"
+requires-python = ">=3.9"
+dependencies = ["pluggy==1.6.0"]
+
+# what working on tkt needs, each a group the Makefiles install by name: pip install -e '.[docs]'
+[project.optional-dependencies]
+test = ["pytest==9.2.0"]
+format = ["ruff==0.16.3", "mdformat==1.0.0", "mdformat-gfm==1.0.0", "mdformat-footnote==0.1.3"]
+docs = [
+    "mkdocs==1.6.1",
+    "jinja2==3.1.6",
+    "pyyaml==6.0.3",
+    "pymdown-extensions==13.1",
+    "json-schema-for-humans==1.5.1",
+    "fonttools==4.68.0",
+]
+dev = ["tkt[test,format,docs]"]
+
+[project.scripts]
+tkt = "libtkt.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["libtkt", "libtkt.plugins"]
+
+[tool.setuptools.package-data]
+libtkt = ["tkt"]
+
+# the levels of the suite in tests/, each run by a make target of its name: make test.unit
+[tool.pytest.ini_options]
+addopts = "--strict-markers"
+markers = [
+    "unit: runs in this python, with no tkt process, tracker or server",
+    "integration: runs the tkt under test as a process against a scratch tracker",
+    "smoke: the few integration tests that show tkt comes up at all",
+]
+
+# make normalize formats with these
+[tool.ruff]
+line-length = 120

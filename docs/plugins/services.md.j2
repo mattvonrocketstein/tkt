@@ -1,0 +1,24 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+A page that shows every service tkt runs and whether each is up.
+{%- endblock %}
+{% block cli_notes %}
+
+A started service logs to `.tkt/<name>.log`. A monitored service's log is the file its stdout goes to, when it is a file. The project's `.tkt/tkt.json` is the config `enable` and `disable` write, and it wins over a plugin's own setting.
+
+These use tkt's own service handling, so a service started here is one `tkt status` reports and `tkt stop` ends, except a monitored one, which `tkt stop` leaves running.
+{%- endblock %}
+{% block web -%}
+**Services** in the admin menu lists each service under its label and description: its name, the plugin that adds it, type, state, whether it is enabled, pid, port, command and log. The plugin links to its plugman page, and the log has a copy button. tkt's own server comes first, and services the config turns off are shown too. The page refreshes itself every few seconds.
+
+The Enabled switch beside each managed service's state turns it on or off in the project's `.tkt/tkt.json`, as `tkt services enable` and `disable` do, and takes admin. Turning a managed service on starts it, and turning a running one off stops it first. A disabled managed service still has its Start button, which runs it once without enabling it, so `tkt start` will not bring it back; `tkt stop` stops it with the rest.
+
+Each enabled managed service other than tkt's own has a start button while it's down and a stop button while it's up. Starting or stopping a service takes admin. A monitored service has no switch. It has a start button while it's down if it has a `cmd`, as `ollama` does, and a stop button while it's up only if tkt started it.
+{%- endblock %}
+{% block config -%}
+The plugin's defaults, from [tkt.json](tkt.json), are just its menu entry.
+
+{{ self.defaults() }}
+
+It adds no services of its own; the [inference](inference.md) plugin adds `ollama`, `llama` and `localai`. Services themselves, and how `tkt serve` runs them, are covered under [Services]({{ site }}/config/#services) on the Config page.
+{% endblock %}

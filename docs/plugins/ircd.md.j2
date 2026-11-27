@@ -1,0 +1,37 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+An IRC server[^ergo] for the tracker, run in docker as the `ircd` service. The [bots](bots.md) plugin's bots talk on it, and the [session](session.md) plugin's web client joins it. tkt's events are posted to it too.
+{%- endblock %}
+{% block cli_notes %}
+
+The `ircd` service runs `tkt ircd up`, so it starts and stops with the rest:
+
+```bash
+tkt services start ircd
+```
+{%- endblock %}
+{% block config -%}
+The plugin's defaults, from [tkt.json](tkt.json):
+
+{{ self.defaults() }}
+
+Actions starting and finishing are posted to `events.channel`, and every libtkt command and rpc to `events.all`:
+
+```json
+{"plugins": {"ircd": {"events": {"channel": "#events", "all": "#events-all"}}}}
+```
+
+The `websocket` entry is a socket on the [hub](hub.md): raw IRC lines to and from the server, or with a channel as its arg, only that channel's messages.
+{%- endblock %}
+{% block body -%}
+<a id="rpc"></a>
+## RPC
+
+Published through [jsonrpc]({{ site }}/plugins/jsonrpc/) while the plugin is active.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `ircd.clear` | `channel` | Wipes the channel's history on the server, for everyone |
+
+[^ergo]: Ergo: [ergo.chat](https://ergo.chat), and its [manual](https://github.com/ergochat/ergo/blob/master/docs/MANUAL.md)
+{% endblock %}

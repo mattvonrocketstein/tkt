@@ -1,0 +1,161 @@
+{
+  "description": "A **kanban board** of the tracker's tickets: one column per status, cards dragged between columns to change it. Boards are set under `boards`.",
+  "shortcut": [
+    {
+      "key": "k",
+      "url": "/ext/tkt/plugin/kanban",
+      "label": "kanban"
+    }
+  ],
+  "menu": [
+    {
+      "label": "Kanban",
+      "icon": "layout-kanban"
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "rptview",
+        "ticket"
+      ],
+      "css": [
+        "submenu.css"
+      ],
+      "js": [
+        "submenu.js"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "name": "groom-board",
+      "label": "Groom Board",
+      "icon": "wand",
+      "scope": "plugin",
+      "each": "ticket-elaborate",
+      "steps": [
+        "status"
+      ],
+      "parallel": 4,
+      "lane": "open",
+      "moves": {
+        "wip": "wip"
+      }
+    }
+  ],
+  "boards": {
+    "default": {
+      "label": "Working",
+      "lanes": [
+        {
+          "name": "open",
+          "label": "Open",
+          "set": {
+            "status": "Open"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where status in ('Open', 'Verified') order by tkt_mtime desc limit 20"
+        },
+        {
+          "name": "wip",
+          "label": "WIP",
+          "set": {
+            "status": "WIP"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where status = 'WIP' order by tkt_mtime desc limit 20"
+        },
+        {
+          "name": "review",
+          "label": "Review",
+          "set": {
+            "status": "Review"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where status = 'Review' order by tkt_mtime desc limit 20"
+        },
+        {
+          "name": "done",
+          "label": "Done",
+          "set": {
+            "status": "Closed"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where status in ('Fixed', 'Tested', 'Closed') order by tkt_mtime desc limit 20"
+        }
+      ]
+    },
+    "demo": {
+      "label": "Demo",
+      "when": "select 1 from ticket where ' ' || tags || ' ' like '% demo %' limit 1",
+      "lanes": [
+        {
+          "name": "open",
+          "label": "Open",
+          "set": {
+            "status": "Open"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where ' ' || tags || ' ' like '% demo %' and status in ('Open', 'Verified') order by tkt_mtime desc limit 20"
+        },
+        {
+          "name": "wip",
+          "label": "WIP",
+          "set": {
+            "status": "WIP"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where ' ' || tags || ' ' like '% demo %' and status = 'WIP' order by tkt_mtime desc limit 20"
+        },
+        {
+          "name": "review",
+          "label": "Review",
+          "set": {
+            "status": "Review"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where ' ' || tags || ' ' like '% demo %' and status = 'Review' order by tkt_mtime desc limit 20"
+        },
+        {
+          "name": "done",
+          "label": "Done",
+          "set": {
+            "status": "Closed"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where ' ' || tags || ' ' like '% demo %' and status in ('Fixed', 'Tested', 'Closed') order by tkt_mtime desc limit 20"
+        }
+      ]
+    },
+    "planning": {
+      "label": "Planning",
+      "lanes": [
+        {
+          "name": "backlog",
+          "label": "Backlog",
+          "set": {
+            "status": "Backlog"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where status = 'Backlog' order by tkt_mtime desc limit 20"
+        },
+        {
+          "name": "elaboration",
+          "label": "Elaboration",
+          "set": {
+            "status": "Elaboration"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where status = 'Elaboration' order by tkt_mtime desc limit 20"
+        },
+        {
+          "name": "grooming",
+          "label": "Grooming",
+          "set": {
+            "status": "Grooming"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where status = 'Grooming' order by tkt_mtime desc limit 20"
+        },
+        {
+          "name": "ready",
+          "label": "Ready",
+          "set": {
+            "status": "Open"
+          },
+          "query": "select tkt_uuid, title, tags from ticket where status = 'Open' order by tkt_mtime desc limit 20"
+        }
+      ]
+    }
+  }
+}

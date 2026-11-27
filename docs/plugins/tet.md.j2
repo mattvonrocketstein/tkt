@@ -1,0 +1,12 @@
+{% extends "includes/plugin.md.j2" %}
+{% set prog = "tet" %}
+{% block intro -%}
+Proposals: any tkt write can be proposed instead of made, then accepted or rejected by a human on a review page.
+{%- endblock %}
+{% block cli_notes %}
+
+tet is its own command, `tet`; tkt itself never runs it.
+{%- endblock %}
+{% block web -%}
+**Proposals** in the menu opens the review page at `/ext/tkt/plugin/tet`, where pending proposals are accepted or rejected.
+{%- endblock %}

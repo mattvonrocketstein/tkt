@@ -1,0 +1,37 @@
+# mcpjungle as the mcp service, with the host's own tkt binary mounted in for its stdio servers to run
+name: tkt-mcp
+
+services:
+  gateway:
+    image: tkt-mcp/gateway:spike
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM mcpjungle/mcpjungle:latest AS jungle
+        FROM debian:bookworm-slim
+        COPY --from=jungle /mcpjungle /usr/local/bin/mcpjungle
+        RUN mkdir -p /opt/tkt/bin \
+         && for t in tkt python3 cpython micropython jq sqlite3 awk; do ln -s /opt/tkt/tkt /opt/tkt/bin/$$t; done
+        ENV HOME=/tmp PATH=/opt/tkt/bin:/usr/local/bin:/usr/bin:/bin
+        EXPOSE 8080
+        CMD ["mcpjungle", "start", "--port", "8080", "--sqlite-db-path", "/tmp/mcpjungle.db"]
+    volumes:
+      - ${TKT_BIN:?the host tkt binary}:/opt/tkt/tkt:ro
+      - ${MCPJ_STATE:?the plugin state folder}:/state:ro
+    # the tkt server's proxy tools post to the tracker's jsonrpc endpoint on the host
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      default:
+        aliases: [gateway.mcp.tkt]
+    healthcheck:
+      test: ["CMD", "mcpjungle", "--registry", "http://127.0.0.1:8080", "list", "servers"]
+      interval: 1s
+      retries: 30
+    init: true
+
+# the tracker's one network, shared with its other services' stacks so they reach each other by service name
+networks:
+  default:
+    name: ${TKT_NETWORK:?the tracker's docker network}
+    external: true

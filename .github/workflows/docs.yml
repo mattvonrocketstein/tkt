@@ -1,0 +1,38 @@
+# A push to main that touches the docs or a plugin, or a manual run on any branch (make docs.release), publishes the mkdocs site to gh-pages; a pull request only builds it.
+name: Docs
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths: [ 'docs/**', 'plugins/**', 'pyproject.toml', '.github/workflows/docs.yml' ]
+  push:
+    branches: [ "main" ]
+    paths: [ 'docs/**', 'plugins/**', 'pyproject.toml', '.github/workflows/docs.yml' ]
+permissions:
+  contents: write
+concurrency:
+  group: docs
+  cancel-in-progress: false
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: make init
+      - run: make docs.test
+      - run: make docs.check
+      - run: make -C docs build
+
+      - name: Publish to gh-pages
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          make -C docs deploy

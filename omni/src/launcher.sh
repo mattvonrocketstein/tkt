@@ -1,7 +1,7 @@
 #!/bin/sh
 # tkt, as a file a host can execute: runs the tkt binary, or hands the tkt library to a plugin that sources it.
 if [ -n "${BASH_SOURCE:-}" ] && [ "${BASH_SOURCE:-}" != "$0" ]; then
-  source /zip/libexec/tkt
+  source /zip/lib/python3.12/site-packages/libtkt/tkt
   return
 fi
 # fossil clears the environment for a CGI program; serve left the one to restore beside the tracker

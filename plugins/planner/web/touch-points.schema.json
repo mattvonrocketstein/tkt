@@ -1,0 +1,76 @@
+{
+  "type": "array",
+  "title": "Touch Points",
+  "items": {
+    "type": "object",
+    "properties": {
+      "source": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "the primary source's urn"
+          },
+          "span": {
+            "type": "string",
+            "description": "the span of its text this point answers"
+          }
+        },
+        "required": [
+          "ref"
+        ]
+      },
+      "at": {
+        "type": "string",
+        "description": "where it meets the world"
+      },
+      "line": {
+        "type": "string",
+        "description": "a line, or a range of lines, within at: 12 or 12-20",
+        "pattern": "^[1-9][0-9]*(-[1-9][0-9]*)?$"
+      },
+      "site": {
+        "type": "string",
+        "description": "a looser hint within at: a class, function or module name"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "change",
+          "caller",
+          "contract",
+          "deploy",
+          "test",
+          "doc",
+          "reference"
+        ],
+        "description": "change (what the text is about); caller (what uses what changes); contract (what others depend on); deploy (what the change needs to show up); test (what pins the behavior); doc (what shows the behavior); reference (what the text leans on)"
+      },
+      "via": {
+        "type": "string",
+        "description": "the command, query or role output that found it, as run"
+      },
+      "as_of": {
+        "type": "string",
+        "description": "the version it was read at"
+      },
+      "confidence": {
+        "type": "string",
+        "enum": [
+          "confirmed",
+          "likely",
+          "guess"
+        ]
+      },
+      "note": {
+        "type": "string",
+        "description": "what touches and why it matters"
+      }
+    },
+    "required": [
+      "source",
+      "at",
+      "kind"
+    ]
+  }
+}

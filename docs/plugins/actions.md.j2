@@ -1,0 +1,65 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Buttons that run project commands on the server: tests, a build, a deploy check. They show on every ticket and on the plugin's page at `/ext/tkt/plugin/actions`, and `tkt actions run` runs the same ones from the command line. Turning the plugin off removes them all. Needs jq[^jq].
+{%- endblock %}
+{% block web -%}
+**Project Actions** in the menu opens `/ext/tkt/plugin/actions`, with a button per project action and the recent jobs; **New Action** opens its config form. Ticket actions show as buttons on every ticket page. Wiki actions show in an **Actions…** menu on wiki pages. Each job has a page that follows its log. See [Serving](#serving) for what the pages need.
+
+{% set img = "../../docs/img/shots/" if target == "github" else "docs/img/shots/" -%}
+<table align=center>
+<tr><td align="center"><a href="{{ img }}actions-light.png"><img src="{{ img }}actions-light.png" width="260" alt="Project actions"></a><br><sub>Project actions</sub></td><td align="center"><a href="{{ img }}actions-dark.png"><img src="{{ img }}actions-dark.png" width="260" alt="Project actions, dark"></a><br><sub>Project actions, dark</sub></td><td align="center"><a href="{{ img }}job-log.png"><img src="{{ img }}job-log.png" width="260" alt="Job log"></a><br><sub>Job log</sub></td></tr>
+</table>
+{%- endblock %}
+{% block config -%}
+The plugin's defaults, from [tkt.json](tkt.json): its menu entries, a `clean-jobs` action, and the pages its css and js load on.
+
+{{ self.defaults() }}
+
+Actions live under the `actions` key of `.tkt/tkt.json`, and of each enabled plugin's `tkt.json`. Layers merge nearer over farther, records matched by `name`, and `"enabled": false` drops an inherited one; see [Config layers]({{ site }}/config/#layers) for the full rule. The tracker's actions come first, then each plugin's, and the first of a name wins.
+
+```json
+{
+  "actions": [
+    {"name": "test", "label": "Run tests", "icon": "player-play", "command": "make test"},
+    {"name": "grep", "label": "Find mentions", "comment": true, "command": ["git", "grep", "-n", "{ticket}"]}
+  ]
+}
+```
+
+A command that uses `{ticket}` is a *ticket action*: its button shows only on tickets, and `tkt actions run` needs an id. Anything else is a *project action*, shown on the actions page and on every ticket; run from a ticket, it records that ticket and can comment there.
+
+A command that uses `{wiki_page}` is a *wiki action*: it shows on wiki pages, and `tkt actions run` needs a page name. A *template action* is a wiki action with `"scope": "template"`, shown only on `templates/*` pages.
+
+```bash
+tkt actions list
+tkt actions run test
+tkt actions run grep 1f3a9c
+```
+{%- endblock %}
+{% block body -%}
+## Agent actions
+
+`skill` hands the ticket to an agent: its words follow `/tkt {ticket}` to make a [tkt skill]({{ site }}/#skill) prompt, which fills `{prompt}` in the top-level `agent` command. Skill actions are always ticket actions, and are skipped while no `agent` is set. `agent` may instead name an entry of `plugins.harness.agents`; only `cli` agents run as actions. Inside a job, `TKT_JOB` and `TKT_ACTION` are set, so the skill posts its result as a comment.
+
+```json
+{
+  "agent": "claude -p {prompt} --permission-mode dontAsk --allowedTools 'Bash(tkt:*)' 'Bash(git status:*)' 'Bash(git diff:*)' 'Bash(git log:*)' 'Bash(git show:*)' Read Grep Glob",
+  "actions": [
+    {"name": "groom", "label": "Groom", "icon": "wand", "skill": ["groom"]},
+    {"name": "review", "label": "Review", "icon": "eye-check", "skill": ["review"]}
+  ]
+}
+```
+
+## Jobs
+
+Each run is a job in `.tkt/jobs/`, with its command, log and exit code. A button starts it in the background and opens its page, which follows the log. A job already running isn't started twice: once per project action, once per ticket for a ticket action, once per page for a wiki action. **Clean Jobs**, or `tkt actions clean [--keep <n>]`, moves finished jobs to the temp dir rather than deleting them.
+
+Actions run with the server user's `HOME`, and a `PATH` that starts with the running tkt, then `~/.local/bin`. Give anything else by full path.
+
+## Serving
+
+Actions need the server that `tkt serve` starts. Under plain `fossil ui` there are no actions, and tickets show no buttons.
+
+[^jq]: [jqlang.org](https://jqlang.org)
+{% endblock %}

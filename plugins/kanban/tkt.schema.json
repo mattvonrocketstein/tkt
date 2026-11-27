@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kanban plugin",
+  "description": "The kanban plugin's part of tkt config: plugins.kanban, over the plugin schema all plugins share.",
+  "$ref": "../plugman/tkt.schema.json#/$defs/plugin",
+  "x-defaultProperties": [
+    "enabled",
+    "menu",
+    "boards"
+  ],
+  "properties": {
+    "boards": {
+      "title": "Boards",
+      "description": "Kanban boards, by name; each is a row of lanes.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z0-9\\-]+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/board"
+      }
+    }
+  },
+  "$defs": {
+    "board": {
+      "title": "Board",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lanes"
+      ],
+      "x-defaultProperties": [
+        "label",
+        "lanes"
+      ],
+      "properties": {
+        "label": {
+          "title": "Label",
+          "description": "The board's heading; defaults to the name.",
+          "type": "string"
+        },
+        "when": {
+          "title": "When",
+          "description": "A read-only sql select on the tracker; the board shows only while it finds a row.",
+          "type": "string",
+          "pattern": "^\\s*([Ss][Ee][Ll][Ee][Cc][Tt]|[Ww][Ii][Tt][Hh])\\s",
+          "x-format": "textarea"
+        },
+        "lanes": {
+          "title": "Lanes",
+          "description": "Left to right.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lane"
+          }
+        }
+      }
+    },
+    "lane": {
+      "title": "Lane",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "x-defaultProperties": [
+        "name",
+        "label"
+      ],
+      "x-switcherInput": "select-inline",
+      "oneOf": [
+        {
+          "title": "Lane",
+          "x-switcherTitle": "Status",
+          "required": [
+            "status"
+          ],
+          "not": {
+            "required": [
+              "query"
+            ]
+          },
+          "default": {
+            "name": "new-lane",
+            "label": "New lane",
+            "status": [
+              "Open"
+            ]
+          }
+        },
+        {
+          "title": "Lane",
+          "x-switcherTitle": "Query",
+          "required": [
+            "query"
+          ],
+          "not": {
+            "required": [
+              "status"
+            ]
+          }
+        },
+        {
+          "title": "Lane",
+          "x-switcherTitle": "Disabled",
+          "properties": {
+            "enabled": {
+              "const": false
+            }
+          },
+          "required": [
+            "enabled"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "query"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "name": {
+          "title": "Name",
+          "description": "Lowercase letters, digits and dashes; unique in its board.",
+          "type": "string",
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "label": {
+          "title": "Label",
+          "description": "The lane's heading; defaults to the name.",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "description": "Tickets with any of these statuses show in the lane; a card dropped here takes the first.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "query": {
+          "title": "Query",
+          "description": "Instead of statuses: a read-only sql select on the tracker, as tkt sql --json runs it: one row per card, with a tkt_uuid column; its other columns become the card's fields.",
+          "type": "string",
+          "pattern": "^\\s*([Ss][Ee][Ll][Ee][Cc][Tt]|[Ww][Ii][Tt][Hh])\\s",
+          "x-format": "textarea"
+        },
+        "set": {
+          "title": "Set on drop",
+          "description": "The fields a card dropped here takes, each written as tkt set writes it; a lane of statuses defaults to its first status, and a lane that sets nothing refuses drops.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z_]+$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "tags": {
+          "title": "Tags on drop",
+          "description": "For a board whose lanes are tags: the tags a card dropped here gains and the ones it loses, usually the other lanes' tags. The ticket's other tags are kept, and the result is written as tkt tag writes it.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "add": {
+              "title": "Add",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+$"
+              }
+            },
+            "remove": {
+              "title": "Remove",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+$"
+              }
+            }
+          }
+        },
+        "enabled": {
+          "$ref": "../plugman/tkt.schema.json#/$defs/enabled"
+        }
+      }
+    }
+  }
+}

@@ -12,7 +12,7 @@ concurrency:
   group: release
   cancel-in-progress: false
 jobs:
-  # No one names a version: it is the highest v-tag with its last number raised by one, counted from the script's own version while there is no tag, and the tag is made only when the release is.
+  # No one names a version: it is the highest v-tag with its last number raised by one, and the tag is made only when the release is.
   version:
     name: Next version
     runs-on: ubuntu-24.04
@@ -21,17 +21,15 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
       - name: Choose the next version
         id: next
         run: |
           last="$(gh api "repos/${GITHUB_REPOSITORY}/tags" --paginate --jq '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
-          base="${last#v}"
-          [ -n "$base" ] || base="$(bash ./tkt version | cut -d' ' -f2)"
+          base="${last:-v0.0.0}"
+          base="${base#v}"
           next="${base%.*}.$(( ${base##*.} + 1 ))"
           echo "version=${next}" >> "$GITHUB_OUTPUT"
-          echo "counting from ${last:-the script at $base}, releasing v${next}"
+          echo "highest tag ${last:-none}, releasing v${next}"
 
   build:
     uses: ./.github/workflows/omni-build.yml

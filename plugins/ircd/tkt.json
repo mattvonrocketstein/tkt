@@ -1,0 +1,26 @@
+{
+  "websocket": {
+    "description": "Raw IRC lines to and from Ergo; with a channel as its arg, only that channel's messages, and a line sent is said there.",
+    "args": [
+      "",
+      "#events-all"
+    ]
+  },
+  "events": {
+    "channel": "#events",
+    "all": "#events-all"
+  },
+  "services": {
+    "ircd": {
+      "label": "IRC server",
+      "description": "An [Ergo](https://ergo.chat) IRC server, which the bots plugin's bots and the irc plugin's web client use. See the [Ergo manual](https://github.com/ergochat/ergo/blob/master/docs/MANUAL.md).",
+      "enabled": true,
+      "type": "managed",
+      "cmd": [
+        "tkt",
+        "ircd",
+        "up"
+      ]
+    }
+  }
+}

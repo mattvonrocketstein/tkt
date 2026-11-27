@@ -1,0 +1,5 @@
+body { font: 15px/1.5 system-ui, sans-serif; margin: 1.5em; color: #2e3440; background: #eceff4; }
+h1 { display: flex; gap: .4em; align-items: center; font-size: 1.4em; }
+a { color: #5e81ac; }
+#served { font-family: ui-monospace, monospace; font-size: .9em; }
+@media (prefers-color-scheme: dark) { body { color: #d8dee9; background: #2e3440; } a { color: #88c0d0; } }

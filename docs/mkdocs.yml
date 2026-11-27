@@ -1,0 +1,68 @@
+site_name: tkt
+site_url: https://mattvonrocketstein.github.io/tkt
+repo_url: https://github.com/mattvonrocketstein/tkt
+remote_branch: gh-pages
+# the Makefile renders *.md.j2 and stages pages + img here; mkdocs won't use its own folder as docs_dir
+docs_dir: .stage
+site_dir: site
+# index.md includes it, so the site lands on the overview without a second copy
+exclude_docs: overview.md
+theme:
+  name: readthedocs
+  custom_dir: theme
+  logo: img/icon.svg
+  highlightjs: false
+  navigation_depth: 3
+extra:
+  nav_expanded: []
+nav:
+  - Overview:
+    - Introduction: index.md
+  - Distros:
+    - Distribution: distro.md
+  - Gallery:
+    - Gallery: gallery.md
+  - Plugins:
+    - Plugins: plugins/index.md
+    - actions: plugins/actions.md
+    - bots: plugins/bots.md
+    - chat: plugins/chat.md
+    - forum: plugins/forum.md
+    - harness: plugins/harness.md
+    - hub: plugins/hub.md
+    - inference: plugins/inference.md
+    - ircd: plugins/ircd.md
+    - jsonrpc: plugins/jsonrpc.md
+    - kanban: plugins/kanban.md
+    - mcp: plugins/mcp.md
+    - planner: plugins/planner.md
+    - plugman: plugins/plugman.md
+    - services: plugins/services.md
+    - session: plugins/session.md
+    - static: plugins/static.md
+    - tet: plugins/tet.md
+    - ui: plugins/ui.md
+    - wiki: plugins/wiki.md
+  - Config:
+    - Config: config.md
+  - Development:
+    - Development: dev.md
+  - Why:
+    - Why: but-why.md
+markdown_extensions:
+  - footnotes
+  - admonition
+  - pymdownx.details
+  - pymdownx.highlight:
+      use_pygments: false
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_div_format
+  - abbr
+  - def_list
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true

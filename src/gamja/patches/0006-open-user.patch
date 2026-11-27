@@ -1,0 +1,15 @@
+open=irc:///<nick>,isuser opens a DM with that nick, where gamja would offer to join it as a channel;
+the DM keeps the focus, which the autojoin's first channel would otherwise take when it joins
+
+--- a/components/app.js
++++ b/components/app.js
+@@ -1435,6 +1435,9 @@
+ 		let buf = State.getBuffer(this.state, { server: serverID, name: url.entity || SERVER_BUFFER });
+ 		if (buf) {
+ 			this.switchBuffer(buf.id);
++		} else if (url.enttype === "user") {
++			this.switchToChannel = null;
++			this.open(url.entity, serverID);
+ 		} else {
+ 			this.openDialog("join", { server: serverID, channel: url.entity });
+ 		}

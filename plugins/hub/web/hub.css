@@ -1,0 +1,10 @@
+#tkt-hub .tkt-card { margin-bottom: 1em; }
+#tkt-hub .tkt-hub-sock-state, #tkt-hub-state { font-size: 0.8em; opacity: 0.7; margin-left: 0.5em; }
+#tkt-hub .tkt-hub-about { margin: 0 0 0.5em; }
+#tkt-hub .tkt-hub-row { display: flex; gap: 0.4em; flex-wrap: wrap; }
+#tkt-hub .tkt-hub-row input { flex: 1; min-width: 10em; }
+#tkt-hub .tkt-hub-log { max-height: 14em; overflow: auto; margin: 0.5em 0 0; padding: 0.4em; font-size: 0.85em; white-space: pre-wrap; }
+#tkt-hub .tkt-hub-out { opacity: 0.6; }
+#tkt-hub .tkt-hub-err { color: #c33; }
+#tkt-hub .tkt-hub-kv th, #tkt-hub .tkt-hub-socks th { text-align: left; padding-right: 1em; white-space: nowrap; }
+#tkt-hub .tkt-hub-kv td, #tkt-hub .tkt-hub-socks td { padding: 0.15em 1em 0.15em 0; vertical-align: top; }

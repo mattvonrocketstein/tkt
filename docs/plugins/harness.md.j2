@@ -1,0 +1,22 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+The agents and classifiers other plugins run by name, and one run of an agent. An agent given MCP prompts, resources or tools takes its turn through pydantic-ai, in [uvx/ail.py](uvx/ail.py).
+
+```json
+{
+  "agent": "opus",
+  "classifier": "haiku",
+  "plugins": {"harness": {
+    "agents": {
+      "opus": "claude -p {prompt} --model opus",
+      "qwen3": {"backend": "ollama", "model": "qwen3:latest"}
+    },
+    "classifiers": {
+      "haiku": "claude -p {prompt} --model haiku --output-format json --json-schema {schema}"
+    }
+  }}
+}
+```
+
+Used by [bots](bots.md), [session](session.md), [actions](actions.md), aql and [inference](inference.md).
+{%- endblock %}

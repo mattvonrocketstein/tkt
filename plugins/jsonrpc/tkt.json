@@ -1,0 +1,29 @@
+{
+  "core": true,
+  "menu": [
+    {
+      "label": "JSON-RPC",
+      "icon": "terminal-2",
+      "tooltip": "JSON-RPC",
+      "group": "coordination"
+    }
+  ],
+  "methods": [
+    "tkt.set",
+    "tkt.tag",
+    "tkt.edit",
+    "tkt.show",
+    "tkt.sql",
+    "tkt.config"
+  ],
+  "skin": [
+    {
+      "pages": [
+        "*"
+      ],
+      "js": [
+        "rpc.js"
+      ]
+    }
+  ]
+}

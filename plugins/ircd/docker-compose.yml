@@ -1,0 +1,146 @@
+# Ergo for the tracker, run as the ircd service: raw on 127.0.0.1:16667, and as ircd.irc.tkt on the tracker's network
+name: tkt-ircd
+
+configs:
+  ergo_conf:
+    content: |
+      network:
+        name: tkt
+      server:
+        name: irc.tkt.local
+        listeners:
+          ":6667": {}
+          ":8097":
+            websocket: true
+        casemapping: ascii
+        enforce-utf8: true
+        lookup-hostnames: false
+        check-ident: false
+        max-sendq: 4M
+        relaymsg:
+          enabled: true
+          separators: "/"
+          available-to-chanops: true
+        ip-limits:
+          count: false
+          throttle: false
+        ip-cloaking:
+          enabled: false
+        motd: ""
+      accounts:
+        authentication-enabled: true
+        registration:
+          enabled: true
+          allow-before-connect: true
+          bcrypt-cost: 4
+          throttling:
+            enabled: false
+          email-verification:
+            enabled: false
+        login-throttling:
+          enabled: false
+        nick-reservation:
+          enabled: false
+        multiclient:
+          enabled: true
+          allowed-by-default: true
+          always-on: opt-in
+      channels:
+        default-modes: +nt
+        registration:
+          enabled: true
+          max-channels-per-account: 100000
+      oper-classes:
+        seeder:
+          title: tkt seeder
+          capabilities: ["samode"]
+      opers:
+        tkt:
+          class: seeder
+          password: "$$2a$$04$$dJRCVg2d9PIuwsGHt1G29O9ViWxoGoV./T9Mzm4bAWYlikJN.T8ya"
+      limits:
+        nicklen: 32
+        identlen: 20
+        channellen: 64
+        awaylen: 390
+        kicklen: 390
+        topiclen: 390
+        monitor-entries: 100
+        whowas-entries: 100
+        chan-list-modes: 100
+        registration-messages: 1024
+        multiline:
+          max-bytes: 16384
+          max-lines: 200
+      fakelag:
+        enabled: false
+      history:
+        enabled: true
+        channel-length: 4096
+        client-length: 256
+        autoresize-window: 3d
+        autoreplay-on-join: 0
+        chathistory-maxmessages: 1000
+        znc-maxmessages: 2048
+        restrictions:
+          expire-time: 1w
+          query-cutoff: none
+          grace-period: 1h
+        persistent:
+          enabled: false
+        retention:
+          allow-individual-delete: false
+          enable-account-indexing: false
+        tagmsg-storage:
+          default: false
+          whitelist:
+            - "+draft/react"
+            - "+react"
+      datastore:
+        path: /var/lib/ergo/ircd.db
+        autoupgrade: true
+      lock-file: /var/lib/ergo/ircd.lock
+      languages:
+        enabled: false
+      logging:
+        - method: stderr
+          type: "* -userinput -useroutput"
+          level: info
+
+services:
+  ircd:
+    image: tkt-irc/ergo:spike
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM alpine:3.21
+        RUN apk add --no-cache ergo \
+         && mkdir -p /var/lib/ergo \
+         && chown nobody:nobody /var/lib/ergo
+        USER nobody
+        EXPOSE 6667 8097
+        CMD ["ergo", "run", "--conf", "/etc/ergo/ircd.yaml"]
+    configs:
+      - source: ergo_conf
+        target: /etc/ergo/ircd.yaml
+    volumes:
+      - ergo_data:/var/lib/ergo
+    ports:
+      - "127.0.0.1:16667:6667"
+    networks:
+      default:
+        aliases: [ircd.irc.tkt]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "6667"]
+      interval: 1s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  ergo_data:
+
+# the tracker's one network, shared with its other services' stacks so they reach each other by service name
+networks:
+  default:
+    name: ${TKT_NETWORK:?the tracker's docker network}
+    external: true

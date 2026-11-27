@@ -1,0 +1,89 @@
+/* the Touch Points section drawn from its json: one line per point under each kind's heading */
+.tkt-card-touch-points .tkt-card-body > pre { margin: 0; }
+.tkt-touch-points .tkt-touch-points-kind { font-weight: 600; margin: .6em 0 .2em; }
+.tkt-touch-points .tkt-touch-points-kind:first-child { margin-top: 0; }
+.tkt-touch-points fieldset { border: 0; padding: 0; margin: 0; }
+.tkt-touch-points legend, .tkt-touch-points thead, .tkt-touch-points .jedi-label,
+.tkt-touch-points .jedi-description, .tkt-touch-points .jedi-messages-slot, .tkt-touch-points .jedi-switcher-slot { display: none; }
+.tkt-touch-points table { width: 100%; border-collapse: collapse; }
+.tkt-touch-points td { padding: .1em .8em .1em 0 !important; vertical-align: baseline; white-space: nowrap !important; }
+.tkt-touch-points td:last-child { white-space: normal !important; width: 100%; }
+.tkt-touch-points td [data-type="string"] { display: block; margin: 0; }
+.tkt-touch-points .jedi-actions-slot { display: none; }
+.tkt-touch-points .tkt-touch-points-value { overflow-wrap: anywhere; }
+/* the card's json switch at the far right of its head, lit while the json shows */
+/* the head: the title, its count in figures, then the kind tabs as keywords, each with its count */
+.tkt-card-touch-points > .tkt-card-label { align-items: baseline; }
+.tkt-touch-points-title { font-weight: 600; letter-spacing: -.005em; }
+.tkt-touch-points-count, .tkt-card-touch-points .tkt-tab .tkt-card-meta {
+  font: 500 .78em/1 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; opacity: .55; }
+.tkt-touch-points-count { margin-left: .3em; }
+.tkt-touch-points-count { margin-right: .4em; }
+.tkt-touch-points-colon { font-family: inherit; }
+.tkt-card-touch-points .tkt-tabs { display: inline-flex; align-items: baseline; gap: 1.1em; margin-left: 0; }
+.tkt-card-touch-points .tkt-tab { font: .82em/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .01em; padding: 0; margin: 0; }
+.tkt-card-touch-points .tkt-tab .tkt-card-meta { margin-left: .35em; font-size: .85em; }
+.tkt-card-touch-points .tkt-tab-active { font-weight: 600; }
+.tkt-card-touch-points .tkt-tab-active .tkt-card-meta { opacity: .8; }
+.tkt-card-ctl > .tkt-touch-points-toggle { align-self: center; padding: 0 2px; }
+.tkt-card-symbolist .tkt-symbolist-chip { margin-bottom: .6em; }
+.tkt-card-symbolist .tkt-symbolist-json pre { margin: 0; }
+.tkt-card-ctl > .tkt-touch-points-toggle .tkt-ui-icon { width: 13px; height: 13px; }
+.tkt-card-ctl > a.tkt-touch-points-toggle[aria-pressed="true"] { color: #88c0d0; opacity: 1; border-radius: 3px;
+  background: color-mix(in srgb, #88c0d0 22%, transparent); }
+/* a touch point's chip: the urn chip, then a dot colored by its confidence */
+.tkt-touch-point-chip .tkt-touch-point-dot { width: .55em; height: .55em; border-radius: 50%; margin-left: .4em; align-self: center;
+  flex: none; background: currentColor; opacity: .35; }
+.tkt-touch-point-chip { display: inline-flex; align-items: baseline; white-space: nowrap; max-width: 100%; min-width: 0; }
+.tkt-touch-point-chip > * { flex: none; }
+/* its note, last: cut short by default, as a ticket chip's title is; a roomier container sets the variable */
+.tkt-touch-point-chip .tkt-touch-point-note { flex: 0 1 auto; min-width: 0; max-width: var(--tkt-touch-point-note, 40em); margin-left: .6em;
+  overflow: hidden; text-overflow: ellipsis; opacity: .85; }
+.tkt-touch-point-chip .tkt-touch-point-site-box { display: inline-flex; align-items: center; margin-left: .4em; }
+.tkt-touch-point-chip .tkt-touch-point-site-box::before { content: ""; width: .8em; height: .8em; margin-right: .2em; flex: none;
+  background: currentColor; opacity: .6; -webkit-mask: url("../../../../uv/plugin/planner/icons/at.svg") center / contain no-repeat;
+  mask: url("../../../../uv/plugin/planner/icons/at.svg") center / contain no-repeat; }
+.tkt-touch-point-chip .tkt-touch-point-site { opacity: .75; color: inherit; text-decoration: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; }
+.tkt-touch-point-chip a.tkt-touch-point-site:hover { text-decoration: underline; }
+.tkt-touch-point-confirmed .tkt-touch-point-dot { background: #a3be8c; opacity: 1; }
+.tkt-touch-point-likely .tkt-touch-point-dot { background: #c9a227; opacity: 1; }
+html[data-theme=dark] .tkt-touch-point-likely .tkt-touch-point-dot { background: #ebcb8b; }
+.tkt-touch-point-guess .tkt-touch-point-dot { background: transparent; box-shadow: inset 0 0 0 1.5px #9aa3b5; opacity: 1; }
+/* its kind, first: an outlined tag, its hue by kind, bold for what is changed or depended on, italic for context */
+.tkt-touch-point-chip .tkt-touch-point-kind { margin-right: .5em; padding: 0 .45em; border: 1px solid currentColor; border-radius: .7em;
+  font: .72em/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; align-self: center; color: #4c566a;
+  min-width: 9ch; text-align: center; box-sizing: content-box; }
+.tkt-touch-point-kind[data-kind="change"] { color: #b0747b; font-weight: 700; }
+.tkt-touch-point-kind[data-kind="contract"] { color: #b48ead; font-weight: 700; }
+.tkt-touch-point-kind[data-kind="caller"] { color: #88a0b8; }
+.tkt-touch-point-kind[data-kind="test"] { color: #6f9e9d; }
+.tkt-touch-point-kind[data-kind="doc"] { color: #7d8fb3; }
+.tkt-touch-point-kind[data-kind="deploy"] { color: #d08770; font-style: italic; }
+.tkt-touch-point-kind[data-kind="reference"] { color: #7b8394; font-style: italic; }
+.tkt-touch-point-kind:not([data-kind="change"]):not([data-kind="contract"]):not([data-kind="caller"]):not([data-kind="test"]):not([data-kind="doc"]):not([data-kind="deploy"]):not([data-kind="reference"]) { border-style: dashed; }
+.tkt-symbolist-effort { display: inline-flex; align-items: center; margin-right: 0.6em; font-size: 0.72em; vertical-align: middle; opacity: 0.65; }
+.tkt-symbolist-effort:hover, .tkt-symbolist-effort:focus-within { opacity: 1; }
+.tkt-symbolist-effort .tkt-symbolist-stop { position: relative; display: inline-flex; align-items: center; gap: 0.25em; height: auto; min-height: 0; margin: 0; padding: 0.05em 0.3em; border: 0; box-shadow: none; background: none; color: inherit; font: inherit; text-transform: none; letter-spacing: normal; line-height: 1.3; cursor: pointer; opacity: 0.6; }
+.tkt-symbolist-effort-off { opacity: 0.25; }
+.tkt-symbolist-effort-off .tkt-symbolist-stop { cursor: not-allowed; }
+.tkt-symbolist-stop::before { content: ''; width: 6px; height: 6px; border-radius: 50%; border: 1px solid currentColor; box-sizing: border-box; }
+.tkt-symbolist-stop + .tkt-symbolist-stop { margin-left: 0.7em; }
+.tkt-symbolist-stop + .tkt-symbolist-stop::after { content: ''; position: absolute; left: -0.8em; top: 50%; width: 0.9em; border-top: 1px solid currentColor; opacity: 0.5; }
+.tkt-symbolist-stop.tkt-symbolist-reached::before { background: var(--tkt-accent, currentColor); border-color: var(--tkt-accent, currentColor); }
+.tkt-symbolist-stop[aria-checked="true"] { opacity: 1; font-weight: 600; }
+.tkt-symbolist-stop:hover { opacity: 1; }
+.tkt-symbolist-stop:focus-visible { outline: 1px solid var(--tkt-accent, currentColor); outline-offset: 1px; border-radius: 3px; }
+.tkt-symbolist-log { margin: 0.8em 0 0.4em; padding-left: 0.5em; border-left: 2px solid transparent; font-size: 0.8em; }
+.tkt-symbolist-log-head { opacity: 0.7; }
+.tkt-symbolist-log pre { max-height: 16em; overflow: auto; margin: 0.3em 0 0; font-size: 0.95em; outline: none; }
+.tkt-symbolist-dir { opacity: 0.45; font-family: var(--tkt-mono, monospace); font-size: 0.85em; }
+.tkt-symbolist-running { border-left-color: var(--tkt-accent, #88c0d0); }
+.tkt-symbolist-running .tkt-symbolist-log-head { animation: tkt-symbolist-pulse 1s ease-in-out infinite alternate; }
+.tkt-symbolist-ok { border-left-color: #a3be8c; }
+.tkt-symbolist-failed { border-left-color: #bf616a; }
+@keyframes tkt-symbolist-pulse { from { opacity: 0.3; } to { opacity: 1; } }
+.tkt-symbolist-results-head { margin: 0.6em 0 0.3em; font-weight: 600; }
+.tkt-symbolist-xref { margin: 0; padding-left: 1.2em; }
+.tkt-symbolist-xref-meta { margin-left: 0.5em; font-size: 0.85em; opacity: 0.7; }
+.tkt-symbolist-xref-meta > span { margin-left: 0.5em; }
+.tkt-symbolist-defines { color: #a3be8c; }

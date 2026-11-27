@@ -1,0 +1,513 @@
+/* the modal dialog from tktUi.modal */
+.tkt-modal { width: min(46rem, 92vw); max-height: 82vh; padding: 1rem 1.25rem; border: 1px solid rgba(127, 127, 127, 0.4); border-radius: 8px; color: inherit; background: Canvas; }
+html[data-theme=dark] .tkt-modal { background: #22272e; color: #c0c6cf; }
+.tkt-modal::backdrop { background: rgba(0, 0, 0, 0.5); }
+.tkt-modal-head { display: flex; align-items: center; gap: 0.5rem; }
+.tkt-modal-head .tkt-modal-title { flex: 1; margin: 0; font-size: 1.3rem; }
+.tkt-modal-head .tkt-ui-iconbtn:not(.tkt-ui-copy) .tkt-ui-icon { width: 20px; height: 20px; }
+.tkt-modal.tkt-modal-card { padding: 0; overflow: hidden; }
+.tkt-ui-console-modal { width: min(60rem, 94vw); }
+.tkt-spa { box-sizing: border-box; display: flex; flex-direction: column; height: var(--tkt-spa-h, 80vh); padding: 0.5rem 0; }
+.tkt-spa > :last-child { flex: 1; min-height: 0; }
+:is(.tkt-spa-card, .tkt-modal-card) > .tkt-card { display: flex; flex-direction: column; margin: 0; }
+:is(.tkt-spa-card, .tkt-modal-card) > .tkt-card > .tkt-card-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tkt-ui-console-modal > .tkt-card { height: 75vh; border: 0; }
+.tkt-ui-console-modal.tkt-quake-modal > .tkt-card { height: auto; }
+.tkt-quake-modal > .tkt-card > .tkt-card-label { display: none; }
+iframe.tkt-frame.tkt-quake-frame, .tkt-quake-modal > .tkt-card > .tkt-card-body > iframe.tkt-frame.tkt-quake-frame { flex: none; height: var(--tkt-quake-h, 0) !important; min-height: 0; max-height: 75vh; }
+.tkt-spa-card > .tkt-card > .tkt-card-label { display: none; }
+.submenu > .tkt-card-tools { display: inline-flex; align-items: center; gap: 4px; }
+html[data-tkt-spa-frame] .middle > .container > .submenu { padding: 4px 8px; }
+html[data-tkt-spa] body > footer { padding-top: 4px; padding-bottom: 4px; }
+html[data-tkt-spa] body { overflow-y: hidden; }
+html[data-tkt-spa-nofooter] body > footer { display: none; }
+html[data-tkt-spa] .middle > .container { width: auto; margin-left: 0; margin-right: 0; max-width: none; padding: 0 8px; }
+html[data-tkt-spa] .middle { padding-bottom: 0; }
+html[data-tkt-spa] .middle .content { padding: 0; }
+/* a spa's card is the page's own surface: no gutters, one rule under the submenu, and no padding but its content's */
+html[data-tkt-spa] .tkt-spa-card { padding: 0; }
+html[data-tkt-spa] .tkt-spa-card > .tkt-card { border-width: 1px 0 0; border-radius: 0; }
+html[data-tkt-spa] .tkt-spa-card > .tkt-card > .tkt-card-body { padding: 0; border-radius: 0; }
+html .middle > .container > .submenu { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 0; font-size: 13px; line-height: 20px; }
+html .middle > .container > .submenu :is(a, button) { padding: 2px 8px; border-radius: 4px; font-size: inherit; line-height: inherit; }
+html .middle > .container > .submenu a:hover { background-color: rgba(127, 127, 127, 0.1); border-color: transparent; text-decoration: none; }
+html .middle > .container > .submenu .tkt-card-meta { font-size: 11px; opacity: .7; }
+.submenu > .tkt-submenu-rhs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: auto; }
+/* a ticket's or wiki page's own links sit right from the first paint, where they stay once its actions fill the left */
+html :is(body.cpage-tktview, body.cpage-wiki) .submenu:not(:has(> .tkt-submenu-rhs)) { justify-content: flex-end; text-align: right; }
+/* a right side too wide for the line is a dropdown under the More button, each entry a row with its icon */
+html .middle > .container > .submenu.tkt-submenu-folded { position: relative; flex-wrap: nowrap; }
+.submenu > .tkt-submenu-more { display: inline-flex; align-items: center; margin-left: auto; cursor: pointer; }
+.submenu.tkt-submenu-folded > .tkt-submenu-rhs { display: none; }
+.submenu.tkt-submenu-folded.tkt-submenu-open > .tkt-submenu-rhs { position: absolute; right: 0; top: 100%; z-index: 30; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; min-width: 12em; margin: 2px 0 0; padding: 4px 0; border: 1px solid #d0d7de; border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(140, 149, 159, .25); }
+html .middle > .container > .submenu.tkt-submenu-open > .tkt-submenu-rhs > :is(a, button):not(a.sml-new-ticket, a.sml-new:not(.tkt-wikinew)) { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; border-radius: 0; text-align: left; white-space: nowrap; }
+.submenu.tkt-submenu-open > .tkt-submenu-rhs > .tkt-submenu-divider { align-self: auto; width: auto; height: 1px; margin: 4px 0; }
+html[data-theme=dark] .submenu.tkt-submenu-open > .tkt-submenu-rhs { border-color: #30363d; background: #22272e; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+.submenu .tkt-submenu-divider { align-self: stretch; width: 1px; margin: 2px 6px; background: rgba(127, 127, 127, 0.35); }
+html .submenu > label.tkt-submenu-preamble { display: inline; margin: 0 4px 0 0; padding: 2px 8px 2px 0; font-weight: 600; opacity: .75; }
+html .submenu a.tkt-submenu-active { border-color: transparent; background-color: rgba(127, 127, 127, 0.12); }
+:is(.tkt-spa-card, .tkt-modal-card) > .tkt-card > .tkt-card-body > iframe.tkt-frame { flex: 1; height: auto !important; }
+/* a selector is a notebook's tree alone, drawn as gamja draws its channel list */
+.tkt-selector { min-height: 12rem; max-height: 70vh; overflow-y: auto; outline: none; }
+.tkt-modal-card .tkt-selector { width: min(36rem, 92vw); }
+:is(.tkt-spa-card, .tkt-modal-card) .tkt-selector { flex: 1; max-height: none; }
+.tkt-selector ul { list-style: none; margin: 0; padding: 4px; }
+.tkt-selector li a { display: block; padding: 3px 10px; border-radius: 5px; cursor: pointer; text-decoration: none; }
+.tkt-selector li.type-server a { color: gray; font-size: .85em; text-transform: uppercase; letter-spacing: .04em; }
+.tkt-selector li a:hover, .tkt-selector li.active a { background: rgba(127, 127, 127, .12); }
+.tkt-selector li a.tkt-irc-chan-chip { display: flex; margin: 2px 0 2px 14px; padding: .05em .45em; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; font: .9em/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.tkt-selector li.active a.tkt-irc-chan-chip { background: rgba(127, 127, 127, .2); font-weight: 600; }
+.tkt-selector:focus-visible li.active a { outline: 1px solid rgba(var(--tkt-nav-rgb), .8); }
+.tkt-keys-help { width: min(34rem, 92vw); }
+.tkt-keys-help h3 { margin: 1em 0 .4em; font-size: 1rem; opacity: .8; }
+.tkt-keys-help table { border-collapse: collapse; width: 100%; }
+.tkt-keys-help td { padding: 3px 8px 3px 0; vertical-align: top; }
+.tkt-keys-help td:first-child { width: 7.5em; white-space: nowrap; }
+.tkt-keys-help kbd { display: inline-block; min-width: 1.2em; margin-right: 3px; padding: 0 .35em; text-align: center; font-size: .85em; border: 1px solid currentColor; border-radius: 3px; }
+.tkt-keys-help tr.tkt-keys-off { opacity: .45; }
+.tkt-keys-help .tkt-keys-hint { font-size: .85em; opacity: .7; }
+.tkt-search input { box-sizing: border-box; width: 100%; margin-top: 0.75rem; padding: 0.5rem; font-size: 1.1rem; }
+.tkt-modal-tools { display: flex; flex: none; align-items: center; gap: 0.25rem; }
+
+/* the toasts from tktUi.toast: translucent cards in the page's own theme, tinted only at the edge and icon; sized in px and em since the skin's root font is 10px */
+.tkt-toasts { position: fixed; z-index: 10000; display: flex; flex-direction: column; gap: 8px; width: min(460px, calc(100vw - 32px)); font-size: 12px; pointer-events: none; }
+.tkt-toasts-top-left, .tkt-toasts-top-center, .tkt-toasts-top-right { top: 16px; }
+.tkt-toasts-bottom-left, .tkt-toasts-bottom-center, .tkt-toasts-bottom-right { bottom: 16px; }
+.tkt-toasts-top-left, .tkt-toasts-bottom-left { left: 16px; }
+.tkt-toasts-top-right, .tkt-toasts-bottom-right { right: 16px; }
+.tkt-toasts-top-center, .tkt-toasts-bottom-center { left: 50%; translate: -50% 0; }
+/* a floating surface: frosted and raised, eased in by tkt-float-show; an accented one is tinted at its left edge by its tone */
+.tkt-float { --tkt-float-shift: 0, 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.86); -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4); color: #1f2329; border: 1px solid rgba(0, 0, 0, 0.1); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08); opacity: 0; transform: translate(var(--tkt-float-shift)) scale(0.97); transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2), border-color 0.3s; }
+html[data-theme=dark] .tkt-float { background: rgba(34, 39, 46, 0.86); color: #d4d8de; border-color: #30363d; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+.tkt-float.tkt-float-show { opacity: 1; transform: none; }
+html .tkt-float.tkt-float-accent { border-left: 3px solid var(--tkt-accent); }
+.tkt-tone-info { --tkt-accent: #5b7896; }
+.tkt-tone-success { --tkt-accent: #4f8566; }
+.tkt-tone-warning { --tkt-accent: #9a7b3a; }
+.tkt-tone-danger { --tkt-accent: #a8575a; }
+html[data-theme=dark] .tkt-tone-info { --tkt-accent: #7f97ae; }
+html[data-theme=dark] .tkt-tone-success { --tkt-accent: #7aa58b; }
+html[data-theme=dark] .tkt-tone-warning { --tkt-accent: #b89d63; }
+html[data-theme=dark] .tkt-tone-danger { --tkt-accent: #c28284; }
+.tkt-toast { pointer-events: auto; display: flex; align-items: center; gap: 0.75em; padding: 0.75em 0.6em 0.75em 0.85em; line-height: 1.4; }
+.tkt-toasts-top-left .tkt-toast, .tkt-toasts-top-center .tkt-toast, .tkt-toasts-top-right .tkt-toast { --tkt-float-shift: 0, -12px; }
+.tkt-toast .tkt-toast-icon { flex: none; width: 18px; height: 18px; color: var(--tkt-accent); }
+.tkt-toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+html .tkt-toast .tkt-toast-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
+.tkt-toast button.tkt-toast-close { all: unset; flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: inherit; opacity: 0.5; cursor: pointer; }
+.tkt-toast button.tkt-toast-close .tkt-ui-icon { width: 14px; height: 14px; }
+.tkt-toast button.tkt-toast-close:hover, .tkt-toast button.tkt-toast-close:focus-visible { opacity: 1; background: rgba(127, 127, 127, 0.25); }
+/* the site logo before the page title: a quiet cube grid in the title's color, sized to its cap height */
+header .logo .tkt-logo-wrap { position: relative; display: inline-flex; flex: none; margin-right: 0.4em; }
+header .logo .tkt-logo { position: relative; display: inline-block; width: 0.8em; height: 0.8em; padding: 0; color: inherit; }
+header .logo .tkt-logo::before, header .logo .tkt-logo::after { content: ""; position: absolute; inset: 0; background-color: currentColor; opacity: 0.55; pointer-events: none;
+  -webkit-mask: var(--tkt-logo, url("../../../../uv/plugin/ui/icons/cube-grid.svg")) center / contain no-repeat; mask: var(--tkt-logo, url("../../../../uv/plugin/ui/icons/cube-grid.svg")) center / contain no-repeat; }
+/* thinking: a spread cube grid always laid over the logo, unseen, so its mask is fetched with the page; the swap only trades opacity */
+header .logo .tkt-logo::before, header .logo .tkt-logo::after { transition: opacity 0.6s ease-in-out; }
+header .logo .tkt-logo::after { opacity: 0;
+  -webkit-mask: var(--tkt-logo-thinking, url("../../../../uv/plugin/ui/icons/cube-grid-spread.svg")) center / contain no-repeat; mask: var(--tkt-logo-thinking, url("../../../../uv/plugin/ui/icons/cube-grid-spread.svg")) center / contain no-repeat; }
+header .logo a.tkt-logo:hover::before { opacity: 0.9; }
+header .logo h1#page-title.tkt-thinking .tkt-logo::before { opacity: 0; }
+header .logo h1#page-title.tkt-thinking .tkt-logo::after { opacity: 0.5; background-color: var(--tkt-thinking-warm); }
+:root { --tkt-thinking-warm: #a8575a; }
+html[data-theme=dark] { --tkt-thinking-warm: #c28284; }
+/* a logo with a group opens its submenu below, from the left */
+header .logo .tkt-logo-wrap nav.tkt-drop { left: 0; right: auto; font-size: 14px; line-height: 21px; font-weight: normal; }
+/* rows as in the main menu's dropdowns, which the header title does not reach */
+header .logo .tkt-logo-wrap nav.tkt-drop a { padding-left: 6px; padding-right: 6px; text-decoration: none; }
+:root { --tkt-nav-rgb: 64, 140, 255; }
+html[data-theme=dark] { --tkt-nav-rgb: 121, 184, 214; }
+@keyframes tkt-nav-pulse { 0%, 100% { outline-color: rgba(var(--tkt-nav-rgb), 0.6); box-shadow: 0 0 4px 1px rgba(var(--tkt-nav-rgb), 0.25); } 50% { outline-color: rgba(var(--tkt-nav-rgb), 0.2); box-shadow: 0 0 1px 0 rgba(var(--tkt-nav-rgb), 0.05); } }
+@keyframes tkt-nav-pulse-soft { 0%, 100% { outline-color: rgba(var(--tkt-nav-rgb), 0.45); } 50% { outline-color: rgba(var(--tkt-nav-rgb), 0.12); } }
+header .logo .tkt-logo:focus-visible, header .mainmenu > ul > li > a:focus-visible, .submenu :is(a, button):focus-visible {
+  outline: 1px solid rgba(var(--tkt-nav-rgb), 0.45); outline-offset: 1px; border-radius: 4px; animation: tkt-nav-pulse-soft 2.4s ease-in-out infinite; }
+@keyframes tkt-nav-pulse-svg { 0%, 100% { stroke-opacity: 0.6; } 50% { stroke-opacity: 0.2; } }
+@keyframes tkt-nav-pulse-row { 0%, 100% { background-color: rgba(64, 140, 255, 0.12); } 50% { background-color: rgba(64, 140, 255, 0.03); } }
+tr.tkt-nav-cursor > td { animation: tkt-nav-pulse-row 2.4s ease-in-out infinite; box-shadow: inset 0 2px 0 rgba(64, 140, 255, 0.5), inset 0 -2px 0 rgba(64, 140, 255, 0.5); }
+tr.tkt-nav-cursor > td:first-child { box-shadow: inset 2px 2px 0 rgba(64, 140, 255, 0.5), inset 0 -2px 0 rgba(64, 140, 255, 0.5); }
+tr.tkt-nav-cursor > td:last-child { box-shadow: inset -2px 2px 0 rgba(64, 140, 255, 0.5), inset 0 -2px 0 rgba(64, 140, 255, 0.5); }
+nav.tkt-drop a:focus-visible { outline: 2px solid rgba(var(--tkt-nav-rgb), 0.8); outline-offset: -2px; }
+tr.tkt-nav-cursor > td.tkt-nav-cell { outline: 2px solid rgba(64, 140, 255, 0.8); outline-offset: -2px; }
+tr.tkt-nav-cursor > td .tkt-nav-cell { outline: 2px solid rgba(64, 140, 255, 0.8); outline-offset: 1px; border-radius: 3px; }
+.tkt-nav-cursor:not(g):not(tr) { outline: 2px solid rgba(var(--tkt-nav-rgb), 0.6); outline-offset: 1px; border-radius: 3px; animation: tkt-nav-pulse 2.4s ease-in-out infinite; }
+g.tkt-nav-cursor > rect.tkt-kanban-svg-card { stroke: rgb(64, 140, 255); stroke-width: 2; filter: drop-shadow(0 0 2px rgba(64, 140, 255, 0.35)); animation: tkt-nav-pulse-svg 2.4s ease-in-out infinite; }
+footer .tkt-footer-right > .tkt-shortcuts { margin-right: 1.5em; opacity: 0.8; display: flex; max-width: 70vw; white-space: nowrap; }
+footer .tkt-shortcuts-rest { overflow: hidden; min-width: 0; margin-left: 1em; }
+footer .tkt-shortcuts-rest > span + span { margin-left: 1em; }
+footer .tkt-shortcuts-more { margin-left: .25em; text-decoration: none; }
+footer .tkt-shortcuts kbd { font-size: 0.85em; padding: 0 0.35em; border: 1px solid currentColor; border-radius: 3px; opacity: 0.9; }
+header .logo .tkt-logo-wrap nav.tkt-drop > hr { border: 0; border-top: 1px solid currentColor; opacity: 0.25; margin: 4px 6px; }
+/* a group inside it opens its own submenu to the right of its row */
+header .logo .tkt-logo-wrap .tkt-subdrop { position: relative; }
+header .logo .tkt-logo-wrap .tkt-subdrop > nav.tkt-drop { left: 100%; top: -2px; background-color: white; }
+/* the outer menu's frost hides the page from a nested one's blur, so a nested menu is opaque */
+html[data-theme=dark] header .logo .tkt-logo-wrap .tkt-subdrop > nav.tkt-drop { background-color: #0d1117; }
+/* on the title the pulse moves to the thinking logo alone, so the name holds still */
+h1#page-title.tkt-pulse { animation: none; }
+h1#page-title.tkt-pulse:not(.tkt-thinking) .tkt-logo::before { animation: tkt-pulse 1.2s ease-in-out infinite; }
+h1#page-title.tkt-pulse.tkt-thinking .tkt-logo::after { animation: tkt-think 2.4s ease-in-out 0.6s infinite; }
+@keyframes tkt-think { 0%, 100% { opacity: 0.5; } 50% { opacity: 0.25; } }
+/* pulse: a slow breath of opacity and scale on any element */
+.tkt-pulse { animation: tkt-pulse 1.2s ease-in-out infinite; }
+/* sprite: icons stacked, faded in turn by ui.js; its color drifts between nord's snow storm and polar night */
+.tkt-ui-sprite { --tkt-sprite-fg: #d8dee9; --tkt-sprite-bg: #4c566a; position: relative; display: inline-block; vertical-align: middle; width: var(--tkt-sprite-size, 24px); height: var(--tkt-sprite-size, 24px); color: var(--tkt-sprite-fg); animation: tkt-sprite-tint calc(var(--tkt-sprite-period, 20s) / 2) ease-in-out infinite alternate; }
+.tkt-ui-sprite .tkt-ui-icon { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+@keyframes tkt-sprite-tint { from { color: var(--tkt-sprite-fg); } to { color: var(--tkt-sprite-bg); } }
+@media (prefers-reduced-motion: reduce) { .tkt-ui-sprite { animation: none; } }
+@keyframes tkt-pulse {0%, 100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes tkt-pulse-fade { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tkt-pulse, h1#page-title.tkt-pulse:not(.tkt-thinking) .tkt-logo::before { animation-name: tkt-pulse-fade; animation-duration: 2.4s; } }
+/* a card's backlink: an arrow before its label, like plugman's link up to all plugins */
+.tkt-card-back { display: inline-flex; vertical-align: middle; margin-right: .4em; color: inherit; opacity: .7; }
+.tkt-card-back:hover { opacity: 1; }
+/* a card's edit pencil, beside its permalink; and the plain in-place editor */
+.tkt-card-ctl > button:is(.tkt-card-edit, .tkt-card-shun) { padding: 0 2px; }
+.tkt-card-ctl > button:is(.tkt-card-edit, .tkt-card-shun) .tkt-ui-icon { width: 15px; height: 15px; }
+.tkt-editor { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.5rem 0; }
+.tkt-editor-text { box-sizing: border-box; width: 100%; min-height: 10rem; resize: vertical; font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.tkt-editor-bar { display: flex; gap: 0.5rem; justify-content: flex-end; }
+/* tabbed cards: the tabs sit in the card's label row, the inactive ones muted, the active one underlined */
+.tkt-card-label:has(> .tkt-tabs) { display: flex; align-items: center; gap: 0.8em; }
+.tkt-card-label:has(> .tkt-tabs) > .tkt-card-meta { margin-left: 0; }
+.tkt-card-label:has(> .tkt-tabs) > .tkt-card-ctl { float: none; margin-left: auto; }
+.tkt-card-label > .tkt-card-tools { display: inline-flex; align-items: center; }
+.tkt-card-tools > .tkt-card-meta { font-size: 11px; margin-right: 8px; }
+.tkt-git-missing > .tkt-card-body { opacity: .4; filter: grayscale(1); }
+/* the row spans the label's padding, so a tab's underline lands on the label's bottom border without growing the label */
+.tkt-tabs { display: inline-flex; align-self: stretch; gap: 1.1em; margin: -6px 0; }
+/* a card's permalink: a small bold hash in nord frost, first among the card's controls at the right of its label */
+.tkt-card-ctl > a.tkt-card-permalink { align-items: center; padding: 0 2px; color: #88c0d0; opacity: .7; }
+.tkt-card-ctl > a.tkt-card-permalink:hover, .tkt-card-ctl > a.tkt-card-permalink:focus-visible { color: #88c0d0; opacity: 1; }
+.tkt-card-ctl > a.tkt-card-permalink .tkt-ui-icon { width: 13px; height: 13px; }
+.tkt-card-label a.tkt-tab, .tkt-card-label a.tkt-tabs-more { display: flex; align-items: center; padding: 6px 0 4px; border-bottom: 2px solid transparent; }
+.tkt-card-label a.tkt-tab { color: inherit; opacity: 0.55; text-decoration: none; }
+.tkt-card-label a.tkt-tab:hover { opacity: 0.85; }
+.tkt-card-label a.tkt-tab.tkt-tab-active { opacity: 1; border-bottom-color: currentColor; }
+.tkt-tab-panel[hidden], [data-tab-for][hidden], .tkt-tabs > [hidden] { display: none !important; }
+.tkt-tabs[data-more] { white-space: nowrap; }
+.tkt-card-label a.tkt-tabs-more { color: inherit; opacity: 0.55; font-weight: normal; text-decoration: none; }
+.tkt-card-label a.tkt-tabs-more:hover { opacity: 0.85; }
+/* a widget is a chip: a dotted box around its label and the marks and icon buttons that go with it; tkt-service and tkt-model build on it */
+.tkt-wgt { display: inline-flex; align-items: center; gap: .35em; vertical-align: middle; padding: .05em .2em .05em .45em;
+  border: 1px dotted rgba(127, 127, 127, .6); border-radius: 4px; background: rgba(127, 127, 127, .08); white-space: nowrap; }
+.tkt-wgt { box-sizing: border-box; min-height: 1.65rem; }
+.tkt-wgt > svg { flex: none; }
+/* the left side takes the free width and clips; the right side keeps its size at the chip's right edge */
+.tkt-wgt-lhs, .tkt-wgt-rhs { display: inline-flex; align-items: center; gap: .35em; }
+.tkt-wgt-lhs { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+/* an aligned chip never runs past its container: it shrinks, and its left side clips with an ellipsis */
+.tkt-wgt { max-width: 100%; }
+.tkt-wgt-lhs > .tkt-wgt-label { flex: none; }
+.tkt-wgt-rhs { flex: none; margin-left: auto; }
+.tkt-wgt.tkt-wgt-solo { padding: 0; border: none; background: none; min-height: 0; }
+/* a chip the server drew and ui.js has yet to build: an empty box the size of a chip, so the page does not shift when it fills */
+.tkt-ui-js :is(span.tkt-service[data-name], span.tkt-plugin[data-name], span.tkt-ticket-chip[data-ticket], span.tkt-job-chip[data-job], span.tkt-wiki-chip[data-wiki], span.tkt-forum-chip[data-forum]):not([data-built]) {
+  display: inline-flex; box-sizing: border-box; vertical-align: middle; min-width: 8em; min-height: 1.65rem; overflow: hidden;
+  border: 1px dotted rgba(127, 127, 127, .6); border-radius: 4px; background: rgba(127, 127, 127, .08); color: transparent; }
+.tkt-ui-js :is(span.tkt-service[data-name], span.tkt-plugin[data-name], span.tkt-ticket-chip[data-ticket], span.tkt-job-chip[data-job], span.tkt-wiki-chip[data-wiki], span.tkt-forum-chip[data-forum]):not([data-built]) * { visibility: hidden; }
+.tkt-wgt-label { font: .9em/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: inherit; text-decoration: none; }
+html .tkt-wgt-label { padding: 0; border: 0; background: none; }
+a.tkt-wgt-label:hover { text-decoration: underline dotted; }
+.tkt-wgt:has(> .tkt-wgt-lhs > a.tkt-wgt-label:hover) { border-color: rgba(127, 127, 127, .9); }
+/* status colors from nord's aurora and polar night, shared by every plugin's status marks */
+:root { --tkt-status-ok: #a3be8c; --tkt-status-bad: #bf616a; --tkt-status-idle: #616e88; }
+.tkt-wgt .tkt-ui-iconbtn { padding: .2rem; }
+html span.tkt-mark.tkt-blocked { width: 14px; margin-right: 5px; color: var(--tkt-status-bad); opacity: 1; cursor: help; }
+html span.tkt-leaf:has(+ .tkt-blocked), html .tkt-marks:has(> .tkt-blocked) > .tkt-leaf { display: none; }
+/* a container of a row's marks, its subtask mark and its blocked one side by side */
+html span.tkt-mark.tkt-marks { width: auto; gap: 3px; opacity: 1; }
+html .tkt-marks > span.tkt-mark { margin-right: 0; }
+html .tkt-marks > span.tkt-parent { opacity: .6; }
+/* one pointer over a mark and everything in it */
+html .tkt-mark, html .tkt-mark * { cursor: help; }
+html span.tkt-mark.tkt-blocked .tkt-ui-icon { width: 10px; height: 10px; }
+/* a table of widgets: rows spaced out so the chips do not crowd each other */
+table.tkt-wgt-table td { padding-top: .55em; padding-bottom: .85em; vertical-align: middle; }
+/* a service: its label links to its row on the services page, then its enabled mark and chat */
+.tkt-service .tkt-wgt-label { font-weight: 600; }
+/* the service chip's parts as ui.js draws them: a state dot, a fixed enabled mark, and the plugin it comes from */
+.tkt-service-state, .tkt-service-enabled, .tkt-service-plugin { display: inline-flex; flex: none; align-items: center; }
+.tkt-service-dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; }
+.tkt-service-up { background: var(--tkt-status-ok); }
+.tkt-service-down { background: var(--tkt-status-bad); }
+.tkt-service-off { background: var(--tkt-status-idle); }
+.tkt-service-mark { display: block; width: 18px; height: 18px; background: var(--tkt-status-bad);
+  -webkit-mask: url("../../../../uv/plugin/ui/icons/square-x.svg") center / contain no-repeat; mask: url("../../../../uv/plugin/ui/icons/square-x.svg") center / contain no-repeat; }
+.tkt-service-mark-on { background: var(--tkt-status-ok); -webkit-mask-image: url("../../../../uv/plugin/ui/icons/square-check.svg"); mask-image: url("../../../../uv/plugin/ui/icons/square-check.svg"); }
+.tkt-service-plugin { opacity: .7; color: inherit; }
+/* a plugin: its label links to its config page, then its enabled mark, the kinds of part it ships, and its docs */
+.tkt-plugin .tkt-wgt-label { font-weight: 600; }
+.tkt-plugin-enabled, .tkt-plugin-parts { display: inline-flex; flex: none; align-items: center; gap: .3em; }
+.tkt-plugin-parts .tkt-ui-icon { opacity: .75; }
+/* a harness prompt: a chip led by a code asterisk, its edge in the accent color */
+.tkt-harness-prompt { gap: .35em; border-left: 2px solid var(--tkt-accent, currentColor); }
+.tkt-harness-prompt::before { content: ""; flex: none; width: .95em; height: .95em; background: currentColor; opacity: .7;
+  -webkit-mask: url("../../../../uv/plugin/ui/icons/code-asterisk.svg") center / contain no-repeat; mask: url("../../../../uv/plugin/ui/icons/code-asterisk.svg") center / contain no-repeat; }
+/* a harness tool: a chip led by a gear, its edge in nord's yellow */
+.tkt-harness-tool { --tkt-tool: #a07c1e; gap: .35em; border-left: 2px solid var(--tkt-tool); }
+html[data-theme=dark] .tkt-harness-tool { --tkt-tool: #ebcb8b; }
+.tkt-harness-tool::before { content: ""; flex: none; width: .95em; height: .95em; background: var(--tkt-tool); opacity: .85;
+  -webkit-mask: url("../../../../uv/plugin/ui/icons/settings.svg") center / contain no-repeat; mask: url("../../../../uv/plugin/ui/icons/settings.svg") center / contain no-repeat; }
+/* a notebook leaf's action buttons sit at its chip's right end */
+.tkt-notebook-act { flex: none; margin-left: auto; padding: 0 .1rem; border: 0; background: none; color: inherit; opacity: .6; cursor: pointer; }
+.tkt-notebook-act + .tkt-notebook-act { margin-left: 0; }
+.tkt-notebook-act:hover { opacity: 1; }
+/* an enabled switch inside a chip: a fixed square, whatever the skin does to inputs */
+.tkt-wgt-toggle { display: inline-flex; flex: none; align-items: center; margin: 0; padding: 0; cursor: pointer; }
+html .tkt-wgt-toggle input { appearance: none; -webkit-appearance: none; box-sizing: border-box; flex: none; display: block;
+  width: 18px; height: 18px; min-width: 18px; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; cursor: pointer;
+  background: var(--tkt-status-bad); -webkit-mask: url("../../../../uv/plugin/ui/icons/square-x.svg") center / contain no-repeat; mask: url("../../../../uv/plugin/ui/icons/square-x.svg") center / contain no-repeat; }
+html .tkt-wgt-toggle input:checked { background: var(--tkt-status-ok); -webkit-mask-image: url("../../../../uv/plugin/ui/icons/square-check.svg"); mask-image: url("../../../../uv/plugin/ui/icons/square-check.svg"); }
+html .tkt-wgt-toggle input:disabled { opacity: .5; cursor: wait; }
+html .tkt-wgt-toggle input:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+/* a model: its id, then a chat with the agent that serves it */
+.tkt-model { border-style: dashed; }
+/* a ticket: its short id and title on the left, its status and severity on the right */
+/* a title is cut short by default; a roomier container sets the variable, or none */
+.tkt-ticket-title { min-width: 0; max-width: var(--tkt-wgt-title, 18em); overflow: hidden; text-overflow: ellipsis; }
+/* a ticket chip ends in text, not an icon button with its own padding, so its right edge matches its left */
+.tkt-ticket-chip { padding-right: .45em; }
+/* a form's row of fields a chip stands in for: the fields stay in the form, hidden */
+.tkt-fields.tkt-chipped > label[hidden], .tkt-form .tkt-field[hidden] { display: none; }
+.tkt-form .tkt-fields .tkt-ticket-chip select.tkt-ticket-field { width: auto; }
+.tkt-fields.tkt-chipped > .tkt-ticket-chip { flex: 1 1 auto; }
+/* each field takes an equal share of the row, the tags one share, as the row it stands in for did */
+.tkt-fields.tkt-chipped > .tkt-ticket-chip > .tkt-wgt-lhs { flex: 4 1 0; }
+.tkt-fields.tkt-chipped > .tkt-ticket-chip > .tkt-wgt-rhs { flex: 1 1 0; min-width: 0; margin-left: 0; }
+.tkt-fields.tkt-chipped > .tkt-ticket-chip > .tkt-wgt-lhs > * { flex: 1 1 0; min-width: 0; }
+html .tkt-fields.tkt-chipped .tkt-ticket-chip input.tkt-ticket-tags-edit { width: 100%; max-width: none; }
+/* a one-field chip in a report cell keeps only its own width */
+table.report td .tkt-ticket-chip { min-width: 0; }
+.middle .content { transition: opacity .12s ease-out; }
+html.tkt-rich-wait .middle .content { opacity: 0; }
+.searchForm input[type=submit] { box-sizing: border-box; height: 33px; padding-top: 0; padding-bottom: 0; line-height: 31px; vertical-align: middle; }
+.tkt-search-groups > .tkt-search-group { margin: .8em 0; }
+.tkt-search-group ol.tkt-search-grouped { margin: 0; }
+li.tkt-search-hit .snippet, li.tkt-search-hit br { display: none; }
+li.tkt-search-hit .tkt-wgt { display: flex; box-sizing: border-box; width: 100%; }
+li.tkt-search-hit .tkt-ticket-title { flex: 1 1 auto; max-width: none; }
+html input.tkt-ticket-tags-edit { field-sizing: content; min-width: 4ch; max-width: 30ch; width: auto; height: auto; margin: 0; padding: 0 .3em; font: inherit; font-size: .8em; line-height: 1.5; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 3px; box-shadow: none; cursor: text; }
+html input.tkt-ticket-tags-edit:hover { border-color: rgba(127, 127, 127, .5); }
+html input.tkt-ticket-tags-edit:focus { opacity: 1; outline: none; border-color: rgba(127, 127, 127, .7); background: rgba(127, 127, 127, .08); }
+.tkt-wgt-rhs:has(> .tkt-ticket-tags) { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.tkt-ticket-tags-icon { flex: none; width: 1em; height: 1em; opacity: .6; }
+.tkt-ticket-tags { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .8em; opacity: .6; }
+.tkt-ticket-severity { font-size: .8em; opacity: .75; }
+.tkt-ticket-field { font: inherit; font-size: .8em; height: auto; margin: 0; padding: 0 .3em; border-radius: 4px; color: inherit; background: transparent; border: 1px solid transparent; box-shadow: none; cursor: pointer; }
+.tkt-ticket-field:hover, .tkt-ticket-field:focus { border-color: rgba(127, 127, 127, .5); background: rgba(127, 127, 127, .08); outline: none; }
+.tkt-ticket-status-edit { display: inline-flex; align-items: center; gap: .2em; }
+.tkt-ticket-field option { color: #24292f; background: #fff; }
+/* the status dot in nord: open frost, under way purple, in review blue, done green, parked or unknown grey */
+.tkt-ticket-status { display: inline-block; flex: none; width: .7em; height: .7em; border-radius: 50%; background: var(--tkt-status-idle); }
+.tkt-ticket-status:is([data-v="open"], [data-v="verified"]) { background: #88c0d0; }
+.tkt-ticket-status[data-v="wip"] { background: #b48ead; }
+.tkt-ticket-status[data-v="review"] { background: #5e81ac; }
+.tkt-ticket-status:is([data-v="fixed"], [data-v="tested"], [data-v="closed"]) { background: var(--tkt-status-ok); }
+/* severities from nord's aurora and frost, most urgent the hottest: a tinted label in the severity's color */
+.tkt-ticket-severity[data-v] { opacity: 1; padding: 0 .4em; border-radius: 3px; line-height: 1.5;
+  color: var(--tkt-sev); background: color-mix(in srgb, var(--tkt-sev) 16%, transparent); }
+.tkt-ticket-severity[data-v="critical"] { --tkt-sev: #bf616a; }
+.tkt-ticket-severity[data-v="severe"] { --tkt-sev: #d08770; }
+.tkt-ticket-severity[data-v="important"] { --tkt-sev: #8a6a12; }
+html[data-theme=dark] .tkt-ticket-severity[data-v="important"] { --tkt-sev: #ebcb8b; }
+.tkt-ticket-severity[data-v="minor"] { --tkt-sev: #81a1c1; }
+.tkt-ticket-severity[data-v]:not([data-v="critical"]):not([data-v="severe"]):not([data-v="important"]):not([data-v="minor"]) { --tkt-sev: #616e88; }
+/* a field's dropdown is the same tinted label, in its value's color: status as its dot, type by kind of work */
+html .tkt-ticket-tint { -webkit-appearance: none; appearance: none; field-sizing: content; width: auto; height: auto; padding: 0 .4em; border: 1px solid transparent; border-radius: 3px; line-height: 1.5; background: transparent; opacity: .6; }
+html .tkt-ticket-tint[data-v] { opacity: 1;
+  color: var(--tkt-sev); background: color-mix(in srgb, var(--tkt-sev) 16%, transparent); }
+html .tkt-ticket-tint[data-v]:hover, html .tkt-ticket-tint[data-v]:focus { border-color: color-mix(in srgb, var(--tkt-sev) 55%, transparent); background: color-mix(in srgb, var(--tkt-sev) 24%, transparent); }
+:where(.tkt-ticket-tint[data-v]) { --tkt-sev: #616e88; }
+span.tkt-ticket-tint { font-size: .8em; white-space: nowrap; }
+/* a chip's part that filters on click keeps its own look, its tooltip saying what a click does */
+a.tkt-ticket-filter, a:has(> .tkt-ticket-chip) { display: inline-flex; align-items: center; color: inherit; text-decoration: none !important; }
+a.tkt-ticket-filter:hover > *, a:has(> .tkt-ticket-chip):hover .tkt-ticket-chip { filter: brightness(1.2); }
+.tkt-ticket-pick-status:is([data-v="open"], [data-v="verified"]) { --tkt-sev: #88c0d0; }
+.tkt-ticket-pick-status[data-v="wip"] { --tkt-sev: #b48ead; }
+.tkt-ticket-pick-status[data-v="review"] { --tkt-sev: #5e81ac; }
+.tkt-ticket-pick-status:is([data-v="fixed"], [data-v="tested"], [data-v="closed"]) { --tkt-sev: #a3be8c; }
+.tkt-ticket-pick-type:is([data-v="code_defect"], [data-v="build_problem"], [data-v="incident"]) { --tkt-sev: #bf616a; }
+.tkt-ticket-pick-type:is([data-v="feature_request"], [data-v="feature"]) { --tkt-sev: #a3be8c; }
+.tkt-ticket-pick-type[data-v="documentation"] { --tkt-sev: #8fbcbb; }
+/* the ticket preview, a modal: the chip and tools share the top line, the title has its own line below them */
+.tkt-modal.tkt-preview { box-sizing: border-box; width: min(90vw, 980px); max-width: 90vw; }
+.tkt-preview .tkt-modal-head { flex-wrap: wrap; }
+.tkt-preview .tkt-modal-head > .tkt-ticket-chip { flex: 1 1 auto; min-width: 0; max-width: max-content; margin-right: auto; }
+.tkt-preview .tkt-modal-head .tkt-preview-titlerow { order: 1; flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: 0.75rem; margin-top: 0.5rem; }
+html .tkt-preview .tkt-preview-titlerow h3 { flex: 1; min-width: 0; margin: 0; font-size: 2rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html .tkt-preview .tkt-preview-titlerow h3:focus { text-overflow: clip; }
+.tkt-preview .tkt-preview-titlerow > .tkt-amenu { flex: none; }
+.tkt-preview .tkt-ticket-chip { margin-right: 0.25rem; }
+.tkt-preview-body { margin: 0.75rem 0 0; min-height: 8rem; max-height: 62vh; overflow: auto; overflow-wrap: anywhere; font-size: 16px; line-height: 1.5; }
+.tkt-preview-body svg, .tkt-preview-body img { max-width: 100%; height: auto; }
+.tkt-preview-body pre { white-space: pre-wrap; }
+.tkt-preview-body :first-child { margin-top: 0; }
+/* the preview's field row: each field reads as plain text until hovered or focused, then shows it can be changed */
+.tkt-preview .tkt-preview-meta { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.25rem 1rem; margin: 0.6rem 0 0; padding: 0 0 0.6rem; border-bottom: 1px solid rgba(127, 127, 127, 0.25); font-size: 0.9rem; }
+.tkt-preview .tkt-preview-meta:not(:has(.tkt-preview-fieldbox)) { display: none; }
+.tkt-preview .tkt-preview-fieldbox { display: flex; flex-direction: column; gap: 0.1rem; margin: 0; padding: 0; font: inherit; text-transform: none; letter-spacing: normal; }
+.tkt-preview .tkt-preview-fieldname { padding-left: calc(0.35rem + 1px); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.55; }
+.tkt-preview .tkt-preview-field { font: inherit; height: auto; margin: 0; padding: 0.1rem 0.35rem; border-radius: 4px; color: inherit; background: transparent; border: 1px solid transparent; box-shadow: none; cursor: pointer; }
+.tkt-preview .tkt-preview-field:hover, .tkt-preview .tkt-preview-field:focus { border-color: rgba(127, 127, 127, 0.5); background: rgba(127, 127, 127, 0.08); outline: none; }
+.tkt-preview .tkt-preview-field option { color: #24292f; background: #fff; }
+.tkt-preview .tkt-preview-title-edit { padding: 0.1rem 0.35rem; margin-left: -0.35rem; border: 1px solid transparent; border-radius: 4px; cursor: text; }
+.tkt-preview .tkt-preview-title-edit:hover, .tkt-preview .tkt-preview-title-edit:focus { border-color: rgba(127, 127, 127, 0.5); background: rgba(127, 127, 127, 0.08); outline: none; }
+/* a job: its id links to its log, then a dot for its state, then its action */
+.tkt-job-dot { display: inline-block; flex: none; width: .7em; height: .7em; border-radius: 50%; }
+.tkt-job-ok { background: var(--tkt-status-ok); }
+.tkt-job-bad { background: var(--tkt-status-bad); }
+.tkt-job-run { background: #81a1c1; }
+.tkt-job-dead { background: var(--tkt-status-idle); }
+.tkt-job-action { font-size: .85em; opacity: .75; }
+.tkt-wiki-icon { flex: none; width: 1em; height: 1em; opacity: .7; }
+.tkt-wiki-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tkt-wiki-date { font-size: .85em; opacity: .7; white-space: nowrap; }
+.tkt-forum-icon { flex: none; width: 1em; height: 1em; opacity: .7; }
+.tkt-forum-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tkt-forum-author, .tkt-forum-date { font-size: .85em; opacity: .7; white-space: nowrap; }
+.tkt-commit-icon { flex: none; width: 1em; height: 1em; opacity: .7; }
+.tkt-commit-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tkt-commit-author, .tkt-commit-date { font-size: .85em; opacity: .7; white-space: nowrap; }
+.tkt-job-chip:has(.tkt-job-run) { animation: tkt-pulse-fade 2.4s ease-in-out infinite; }
+.tkt-job-stream .tkt-ui-icon { width: 14px; height: 14px; }
+/* a streamed log: a floating card when the page has none of its own, and a marker on any card while it streams */
+/* the stream popup: a floating surface with a pulsing dot while the log flows, a job's progress, and its tone when it ends */
+.tkt-stream-pop { position: fixed; right: 16px; bottom: 16px; z-index: 9999; width: min(720px, calc(100vw - 32px)); overflow: hidden; font-size: 13px; }
+.tkt-stream-head { display: flex; align-items: center; gap: 0.6em; padding: 6px 6px 6px 12px; font-weight: 600; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }
+.tkt-stream-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tkt-stream-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tkt-accent); opacity: 0.55; }
+.tkt-streaming .tkt-stream-dot { animation: tkt-pulse 1.2s ease-in-out infinite; }
+.tkt-log-live { animation: tkt-pulse-fade 3s ease-in-out infinite; }
+.tkt-log-clock { font-variant-numeric: tabular-nums; }
+/* a log card's state, in the console edge's colors: its title tinted, with a bar as wide as the console's drag edge and over it */
+:root { --tkt-log-run: #6a737d; --tkt-log-ok: #3b7a57; --tkt-log-bad: #a64b4e; }
+html[data-theme=dark] { --tkt-log-run: #8b949e; --tkt-log-ok: #7aa58b; --tkt-log-bad: #c28284; }
+.tkt-card.tkt-log-running { --tkt-log-tone: var(--tkt-log-run); }
+.tkt-card.tkt-log-ok { --tkt-log-tone: var(--tkt-log-ok); }
+.tkt-card.tkt-log-failed { --tkt-log-tone: color-mix(in srgb, var(--tkt-log-bad) 75%, transparent); }
+.tkt-card:is(.tkt-log-running, .tkt-log-ok, .tkt-log-failed) > .tkt-card-label { background: color-mix(in srgb, var(--tkt-log-tone) 16%, transparent); box-shadow: inset 4px 0 0 var(--tkt-log-tone); }
+.tkt-card.tkt-log-running > .tkt-card-label { animation: tkt-log-title 3s ease-in-out infinite; }
+@keyframes tkt-log-title { 50% { background: color-mix(in srgb, var(--tkt-log-run) 5%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .tkt-card.tkt-log-running > .tkt-card-label { animation: none; } }
+.tkt-stream-head .tkt-progress { flex: 0 1 16em; height: 1.7em; font-size: 11px; }
+.tkt-stream-pop.tkt-stream-collapsed { width: min(460px, calc(100vw - 32px)); }
+.tkt-stream-collapsed .tkt-stream-head { border-bottom: 0; cursor: pointer; }
+html .tkt-stream-collapsed pre { display: none; }
+html .tkt-stream-pop pre { max-height: 40vh; overflow: auto; margin: 0; padding: 8px 12px; border: 0; border-radius: 0; background: transparent; font-size: 12px; }
+.tkt-card-log.tkt-streaming pre { max-height: 70vh; overflow: auto; }
+.tkt-streaming > .tkt-card-label::after { content: "streaming"; margin-left: .6em; font-size: .75em; opacity: .7; }
+/* icons: a mask over the text color, so they follow the theme */
+.tkt-ui-icon { display: inline-block; width: 16px; height: 16px; background-color: currentColor; -webkit-mask: var(--tkt-icon) center / contain no-repeat; mask: var(--tkt-icon) center / contain no-repeat; }
+/* icon buttons reset the skin's button box, so they sit level with text */
+html .tkt-ui-iconbtn { display: inline-flex; align-items: center; height: auto; margin: 0; padding: 0.3rem; line-height: 1; border: 0; border-radius: 4px; background: none; box-shadow: none; color: inherit; cursor: pointer; opacity: 0.7; }
+html .tkt-ui-iconbtn:hover { opacity: 1; background: rgba(127, 127, 127, 0.2); }
+/* the progress bar from tkt.ui.progress: a slim track with the count centred over the fill */
+/* nord: a polar night track, a frost fill, snow storm text; done is the lighter frost with a ring, as nord has no green to spare here */
+.tkt-progress { --tkt-progress-accent: #5e81ac; position: relative; display: flex; align-items: center; justify-content: center; min-width: 6em; height: 1.9em; overflow: hidden; border-radius: 999px; background: #3b4252; box-shadow: inset 0 0 0 1px #4c566a; color: #eceff4; font: 700 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.tkt-progress-fill { position: absolute; inset: 0 auto 0 0; background: var(--tkt-progress-accent); transition: width 0.25s ease; }
+.tkt-progress-count { position: relative; padding: 0 0.9em; white-space: nowrap; text-shadow: 0 1px 1px rgba(46, 52, 64, .8); }
+.tkt-progress.tkt-progress-done { --tkt-progress-accent: #81a1c1; box-shadow: inset 0 0 0 2px #88c0d0; }
+.tkt-progress.tkt-progress-done .tkt-progress-count { color: #2e3440; text-shadow: none; }
+/* a busy bar, with no count to show yet: moving stripes across the whole track */
+.tkt-progress.tkt-progress-busy .tkt-progress-fill { width: 100% !important; opacity: 0.6; background: repeating-linear-gradient(-45deg, var(--tkt-progress-accent) 0 8px, #4c566a 8px 16px); background-size: 22.63px 22.63px; animation: tkt-progress-busy 1s linear infinite; }
+@keyframes tkt-progress-busy { to { background-position: 22.63px 0; } }
+@media (prefers-reduced-motion: reduce) { .tkt-progress-fill, .tkt-progress.tkt-progress-busy .tkt-progress-fill { transition: none; animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tkt-float { transition: opacity 0.15s; transform: none; } .tkt-streaming .tkt-stream-dot { animation-name: tkt-pulse-fade; } }
+/* shy elements stay hidden until the period key shows them, for debugging and lab pieces */
+html:not(.tkt-shy-shown) .shy { display: none !important; }
+header .logo h1#page-title .page-subtitle { display: inline-flex; align-items: center; }
+/* action buttons, from the actions plugin or a plugin's own page: a toolbar strip of light, sentence-case buttons */
+.tkt-ui-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid #d8dde2; border-radius: 8px; background-color: #f6f8fa; }
+.tkt-card-body > .tkt-ui-actions { margin: 0; border-width: 0 0 1px; border-radius: 0; }
+.tkt-ui-actions form { margin: 0; }
+html .tkt-ui-actions button { display: inline-flex; align-items: center; gap: 6px; height: auto; margin: 0; padding: 4px 10px; font: 500 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  letter-spacing: normal; text-transform: none; color: #24292f; background-color: #fff; border: 1px solid #d0d7de; border-radius: 6px; box-shadow: 0 1px 0 rgba(31, 35, 40, .04); cursor: pointer; }
+html .tkt-ui-actions button:hover { background-color: #f3f4f6; border-color: #b6bec6; }
+html .tkt-ui-actions button:active { background-color: #ebecf0; }
+.tkt-action-icon { width: 16px; height: 16px; opacity: .8; }
+html[data-theme=dark] .tkt-ui-actions { background-color: #161b22; border-color: #30363d; }
+html[data-theme=dark] .tkt-ui-actions button { color: #c9d1d9; background-color: #21262d; border-color: #363b42; box-shadow: none; }
+html[data-theme=dark] .tkt-ui-actions button:hover { background-color: #30363d; border-color: #8b949e; }
+/* submenu links sit closer than fossil's, so a full row fits on one line */
+html .submenu a, html .submenu button, html .submenu label { padding-left: 8px; padding-right: 8px; }
+.submenu a.tkt-submenu-link { display: inline-flex; align-items: center; gap: 6px; }
+.submenu a.tkt-submenu-link svg, .submenu a.tkt-submenu-link .tkt-menumask { flex: none; width: 16px; height: 16px; }
+.submenu a.tkt-submenu-link .tkt-menumask { display: inline-block; background-color: currentColor;
+  -webkit-mask: var(--tkt-icon) center / contain no-repeat; mask: var(--tkt-icon) center / contain no-repeat; }
+/* action buttons in a submenu read as its links */
+.submenu form { display: inline; margin: 0; }
+html .submenu button { display: inline-flex; align-items: center; gap: 6px; height: auto; margin: 0; padding: 5px 15px; font-family: inherit; font-size: 14px; font-weight: 400; line-height: inherit; letter-spacing: normal; text-transform: none;
+  color: #3b5c6b; background: none; border: 1px solid transparent; border-radius: 0; box-shadow: none; cursor: pointer; }
+html .submenu button:hover { border-color: #d8dde2; background-color: #f3f4f6; }
+html[data-theme=dark] .submenu button { color: #79b8d6 !important; background: none; border-color: transparent; }
+html[data-theme=dark] .submenu button:hover { border-color: #30363d; background-color: #2a3038; }
+html[data-theme=dark] .tkt-action-icon { filter: invert(1); }
+/* a submenu action that dispatches a job reads bold, one that only opens a widget reads italic */
+html .submenu .tkt-submenu-job { font-weight: 600; }
+html .submenu .tkt-submenu-widget { font-style: italic; }
+
+/* an embedded page in a card: the frame fills the card body edge to edge, and tktUi.fitFrames stretches it to the bottom of the window */
+.tkt-card.tkt-card-frame .tkt-card-body { padding: 0; overflow: hidden; border-radius: 0 0 7px 7px; }
+/* the agent-focus hint: a pulsing red outline on the marked tickets an agent or a batch is working on now */
+.tkt-ticket.tkt-agent-focus { outline: 2px solid #e5534b; outline-offset: -2px; animation: tkt-agent-focus 1.2s ease-in-out infinite; }
+@keyframes tkt-agent-focus { 50% { stroke-opacity: .35; outline-color: rgba(229, 83, 75, .35); } }
+@media (prefers-reduced-motion: reduce) { .tkt-ticket.tkt-agent-focus { animation: none; } }
+/* a frame's loader: the spinning logo centred over it, which fades to the frame once ready */
+.tkt-frame-box { position: relative; }
+.tkt-frame-loader { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.tkt-frame-box > iframe.tkt-frame { transition: opacity .2s ease; }
+.tkt-frame-loading > iframe.tkt-frame { opacity: 0; }
+/* a subcard: a light box nested inside a real card, with a small titled head and a fold toggle */
+.tkt-subcard { display: flow-root; margin: .5em 0 1em; border: 1px solid rgba(0, 0, 0, .08); border-left: 3px solid rgba(0, 0, 0, .18); border-radius: 4px; background: rgba(0, 0, 0, .02); font-size: .92em; }
+.tkt-subcard .tkt-subcard-head { display: flex; align-items: center; gap: .4em; padding: .1em .2em 0 .6em; line-height: 1.2; }
+.tkt-subcard > :not(.tkt-subcard-head) { margin: .15em .75em .5em; }
+.tkt-subcard-title { flex: 1; font-size: .75em; font-weight: 600; letter-spacing: .03em; opacity: .6; }
+.tkt-subcard-fold { display: grid; place-items: center; height: auto; min-height: 0; margin: 0; padding: 1px; line-height: 1; border: 0; border-radius: 4px; background: none; color: inherit; opacity: .6; cursor: pointer; }
+.tkt-subcard-fold:hover { opacity: 1; background: rgba(0, 0, 0, .06); }
+.tkt-subcard-fold svg { transition: transform .15s ease; }
+.tkt-subcard.tkt-subcard-folded > :not(.tkt-subcard-head) { display: none; }
+:is(.tkt-subcard-folded, .tkt-crumbs-compact) .tkt-subcard-fold svg { transform: rotate(180deg); }
+html[data-theme=dark] .tkt-subcard { border-color: rgba(255, 255, 255, .1); border-left-color: rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .03); }
+html[data-theme=dark] .tkt-subcard-fold:hover { background: rgba(255, 255, 255, .08); }
+/* tktUi.crumbs, under toc and cardToc: a subcard when full and one unwrapped line when compact */
+nav.tkt-crumbs ol { margin: 0; padding-left: 1.25em; }
+nav.tkt-crumbs li { margin: .1em 0; }
+nav.tkt-toc .tkt-toc-improve { width: 1.4em; height: 1.4em; margin-left: .3em; padding: 0; vertical-align: middle; opacity: .35; }
+nav.tkt-toc li:is(:hover, :focus-within) > .tkt-toc-improve, nav.tkt-toc .tkt-toc-improve:focus { opacity: 1; }
+nav.tkt-crumbs-compact .tkt-toc-improve { display: none; }
+/* a series entry is its arrow then its ticket's title, cut short; the line shows the arrow alone */
+nav.tkt-subtasks li.tkt-series, nav.tkt-subtasks.tkt-crumbs-compact > ol > li.tkt-series { display: flex; align-items: center; }
+nav.tkt-subtasks.tkt-crumbs-compact > ol { align-items: center; }
+nav.tkt-subtasks.tkt-crumbs-compact > ol > li { margin: 0; }
+nav.tkt-subtasks li.tkt-series > a { display: inline-flex; align-items: center; gap: .35em; min-width: 0; max-width: 100%; }
+nav.tkt-subtasks li.tkt-series .tkt-subtask-lead { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+nav.tkt-subtasks li.tkt-series svg { flex: none; width: 16px; height: 16px; opacity: .6; }
+nav.tkt-subtasks li.tkt-series > a:hover svg { opacity: 1; }
+nav.tkt-subtasks.tkt-crumbs-compact li.tkt-series-side .tkt-subtask-lead { opacity: .7; }
+nav.tkt-subtasks.tkt-crumbs-compact > ol > li.tkt-series-side { flex: 0 1 auto; max-width: 30%; padding: 0 .6em; }
+nav.tkt-subtasks.tkt-crumbs-compact > ol > li.tkt-series:not(.tkt-series-side) { flex: 0 0 auto; max-width: 40%; }
+nav.tkt-subtasks.tkt-crumbs-compact > ol > li.tkt-series::before, nav.tkt-subtasks.tkt-crumbs-compact > ol > li.tkt-series + li::before { content: none; }
+/* a field row with only hidden rows above it, as after the chip takes them, draws no divider */
+html .tkt-card table.label-value tr:not([hidden]):not(tr:not([hidden]) ~ tr) td { border-top: 0; }
+nav.tkt-crumbs-compact { display: flex; align-items: center; gap: .5em; margin: .2em 0 .4em; font-size: .92em; }
+nav.tkt-crumbs-compact .tkt-subcard-head { display: contents; }
+nav.tkt-crumbs-compact .tkt-subcard-title { flex: none; }
+nav.tkt-crumbs-compact .tkt-subcard-fold { order: 1; }
+nav.tkt-crumbs-compact .tkt-subcard-fold.tkt-subcard-fold-lead { order: -1; }
+nav.tkt-crumbs-compact ol, nav.tkt-crumbs-compact li { display: inline; padding: 0; margin: 0; }
+nav.tkt-crumbs-compact > ol { flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; }
+nav.tkt-crumbs-compact > ol > li { position: relative; flex: 1 1 auto; min-width: 0; padding: 0 1.1em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+nav.tkt-crumbs-compact > ol > li + li::before { content: "\203A"; position: absolute; left: 0; opacity: .45; }
+nav.tkt-crumbs-compact ol ol::before { content: " ("; }
+nav.tkt-crumbs-compact ol ol::after { content: ")"; }
+nav.tkt-crumbs-compact ol ol li + li::before { content: ", "; }
+/* a ticket's subtasks are crumbs with no box either way: the line shows each title's lead, the list its whole title */
+nav.tkt-subtasks.tkt-subcard { border: 0; background: none; }
+nav.tkt-subtasks.tkt-subcard .tkt-subcard-head { padding-left: 0; }
+nav.tkt-subtasks.tkt-subcard > ol { margin-left: 0; padding-left: .2em; list-style: none; }
+nav.tkt-subtasks.tkt-crumbs-compact .tkt-subtask-rest { display: none; }
+nav.tkt-subtasks.tkt-crumbs-compact > ol > li { flex: 0 1 auto; text-align: left; }
+nav.tkt-crumbs-compact[data-compact="1"] > ol ol, nav.tkt-crumbs-compact[data-compact="2"] > ol ol ol, nav.tkt-crumbs-compact[data-compact="3"] > ol ol ol ol { display: none; }
+iframe.tkt-frame { display: block; width: 100%; height: 70vh; min-height: 240px; border: 0; background: transparent; }
+/* where a framed chat's diagrams are drawn before they move into the frame: laid out at a chat's width, out of sight */
+.tkt-mermaid-stage { position: fixed; left: -10000px; top: 0; width: 720px; visibility: hidden; }

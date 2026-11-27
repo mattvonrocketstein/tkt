@@ -1,0 +1,169 @@
+gamja embedded in a tkt page.
+- gamja keeps nothing in the browser unless the url asks for store=local, so each embedded client starts clean.
+- The channels a url names are joined at once, not offered one at a time, outside the singleton client.
+- gamja scrolls and focuses only itself, never the page around it, which scrollIntoView and a plain focus also move.
+- Typing, which gamja does not show, is posted to the page embedding gamja, when that page shares its origin.
+- A tkt: server url connects to the console the embedding page runs, through the socket its tktConsole offers, and never leaves the browser; so a url may name one over config.json.
+
+--- a/components/app.js
++++ b/components/app.js
+@@ -23,6 +23,7 @@
+ import commands from "../commands.js";
+ import { setup as setupKeybindings } from "../keybindings.js";
+ import * as store from "../store.js";
++import { tktStore } from "../tkt-store.js";
+
+ const baseConfig = {
+ 	server: {},
+@@ -305,7 +306,7 @@
+ 		// config.json, because this has security implications. But still allow
+ 		// setting server to an empty string to reveal the server field in the
+ 		// connect form.
+-		if (typeof queryParams.server === "string" && (!connectParams.url || !queryParams.server)) {
++		if (typeof queryParams.server === "string" && (!connectParams.url || !queryParams.server || queryParams.server.startsWith("tkt:"))) {
+ 			connectParams.url = queryParams.server;
+
+ 			// When using a custom server, some configuration options don't
+@@ -376,7 +377,7 @@
+ 		}
+
+ 		if (autojoin.length > 0) {
+-			if (connectParams.autoconnect) {
++			if (connectParams.autoconnect && tktStore === "local") {
+ 				// Ask the user whether they want to join that new channel.
+ 				// TODO: support multiple channels here
+ 				this.autoOpenURL = { host: "", entity: autojoin[0] };
+@@ -557,7 +558,7 @@
+ 			}
+
+ 			if (this.buffer.current) {
+-				this.buffer.current.focus();
++				this.buffer.current.focus({ preventScroll: true });
+ 			}
+
+ 			let server = this.state.servers.get(buf.server);
+@@ -1085,6 +1086,10 @@
+
+ 	handleMessage(serverID, msg) {
+ 		let client = this.clients.get(serverID);
++
++		if (msg.command === "TAGMSG" && msg.tags && msg.tags["+typing"] && msg.prefix && window.parent !== window) {
++			window.parent.postMessage({ tkt: "irc-typing", nick: msg.prefix.name, target: msg.params[0], state: msg.tags["+typing"], tags: msg.tags }, location.origin);
++		}
+
+ 		if (irc.findBatchByType(msg, "chathistory")) {
+ 			return; // Handled by the caller
+--- a/components/composer.js
++++ b/components/composer.js
+@@ -299,7 +299,7 @@
+ 		event.preventDefault();
+ 		event.stopImmediatePropagation();
+
+-		this.textInput.current.focus();
++		this.textInput.current.focus({ preventScroll: true });
+ 		this.textInput.current.setRangeText(text, undefined, undefined, "end");
+ 		this.setState({ text: this.textInput.current.value });
+ 	}
+@@ -319,7 +319,7 @@
+ 			return;
+ 		}
+ 		document.activeElement.blur(); // in case we're read-only
+-		this.textInput.current.focus();
++		this.textInput.current.focus({ preventScroll: true });
+ 	}
+
+ 	render() {
+--- a/components/connect-form.js
++++ b/components/connect-form.js
+@@ -76,7 +76,7 @@
+
+ 	componentDidMount() {
+ 		if (this.nickInput.current) {
+-			this.nickInput.current.focus();
++			this.nickInput.current.focus({ preventScroll: true });
+ 		}
+ 	}
+
+--- a/components/dialog.js
++++ b/components/dialog.js
+@@ -37,7 +37,7 @@
+
+ 		let autofocus = this.body.current.querySelector("input[autofocus]");
+ 		if (autofocus) {
+-			autofocus.focus();
++			autofocus.focus({ preventScroll: true });
+ 		}
+ 	}
+
+--- a/components/scroll-manager.js
++++ b/components/scroll-manager.js
+@@ -40,11 +40,11 @@
+
+ 		let stickToKey = store.get(this.props.scrollKey);
+ 		if (!stickToKey) {
+-			target.firstChild.scrollIntoView({ block: "end" });
++			target.scrollTop = target.scrollHeight;
+ 		} else {
+ 			let stickTo = target.querySelector("[data-key=\"" + stickToKey + "\"]");
+ 			if (stickTo) {
+-				stickTo.scrollIntoView();
++				target.scrollTop = stickTo.offsetTop - target.offsetTop;
+ 			}
+ 		}
+
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -166,7 +166,10 @@
+ 		this.lastReconnectDate = new Date();
+
+ 		try {
+-			this.ws = new WebSocket(this.params.url);
++			let url = this.params.url;
++			let host = /^(wss?:\/\/)?tkt:/.test(url) && window.parent !== window && window.parent.tktConsole;
++			let Local = host && host.Socket;
++			this.ws = Local ? new Local(url) : new WebSocket(url);
+ 		} catch (err) {
+ 			console.error("Failed to create connection:", err);
+ 			setTimeout(() => {
+--- a/store.js
++++ b/store.js
+@@ -1,4 +1,5 @@
+ import { ReceiptType, Unread } from "./state.js";
++import { storage } from "./tkt-store.js";
+
+ const PREFIX = "gamja_";
+
+@@ -8,7 +9,7 @@
+ 	}
+
+ 	load() {
+-		let v = localStorage.getItem(this.k);
++		let v = storage.getItem(this.k);
+ 		if (!v) {
+ 			return null;
+ 		}
+@@ -17,9 +18,9 @@
+
+ 	put(v) {
+ 		if (v) {
+-			localStorage.setItem(this.k, JSON.stringify(v));
++			storage.setItem(this.k, JSON.stringify(v));
+ 		} else {
+-			localStorage.removeItem(this.k);
++			storage.removeItem(this.k);
+ 		}
+ 	}
+ }
+--- a/tkt-store.js
++++ b/tkt-store.js
+@@ -0,0 +1,10 @@
++// gamja keeps its state in memory for the life of the page, unless the url asks for store=local, the browser's own storage
++export const tktStore = new URLSearchParams(location.search).get("store") === "local" ? "local" : "memory";
++
++const memory = new Map();
++
++export const storage = tktStore === "local" ? localStorage : {
++	getItem: (k) => (memory.has(k) ? memory.get(k) : null),
++	setItem: (k, v) => { memory.set(k, String(v)); },
++	removeItem: (k) => { memory.delete(k); },
++};

@@ -1,0 +1,23 @@
+{
+  "agent": "opus",
+  "classifier": "haiku",
+  "actions": [
+    {
+      "name": "test",
+      "label": "Run tests",
+      "icon": "player-play",
+      "comment": true,
+      "command": "make test"
+    }
+  ],
+  "plugins": {
+    "tet": {
+      "enabled": false
+    },
+    "git": {
+      "xref": {
+        "frames": true
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+.tkt-card-actions .tkt-card-body { padding: 10px 12px; }
+html body .tkt-card-actions .tkt-ui-actions { margin: 0; padding: 0; border: 0; background: none; }
+.tkt-card-actions p.tkt-actions-note { margin-top: 8px; color: #6a737d; font-size: .9em; }
+html[data-theme=dark] .tkt-card-actions p.tkt-actions-note { color: #8b949e; }
+.tkt-card-actions p, .tkt-jobs-none { margin: 0; padding: 4px 0; }
+.tkt-card-report .tkt-jobs-none { padding: 10px 12px; }
+.tkt-card-log .tkt-card-body { padding: 0; }
+.tkt-card-log pre { margin: 0; padding: 10px 12px; border: 0; border-radius: 0 0 7px 7px; max-height: 70vh; overflow: auto; }
+#tkt-actions-row { margin: 4px 0 10px; }
+.tkt-jobstate {display: inline-block; padding: 0 8px; border-radius: 10px; font-size: .85em; font-weight: 600; line-height: 1.6; }
+.tkt-jobstate-ok { color: #1a7f37; background-color: #dafbe1; }
+.tkt-jobstate-bad { color: #cf222e; background-color: #ffebe9; }
+.tkt-jobstate-run { color: #0969da; background-color: #ddf4ff; }
+.tkt-jobstate-dead { color: #6a737d; background-color: #eceff2; }
+html[data-theme=dark] .tkt-jobstate-ok { color: #3fb950; background-color: #12261e; }
+html[data-theme=dark] .tkt-jobstate-bad { color: #f85149; background-color: #2d1214; }
+html[data-theme=dark] .tkt-jobstate-run { color: #58a6ff; background-color: #121d2f; }
+html[data-theme=dark] .tkt-jobstate-dead { color: #8b949e; background-color: #22272e; }
+.tkt-job-restart { display: flex; justify-content: flex-end; }
+.tkt-job-restart[hidden] { display: none; }
+/* the server's tail in the log console's look, so the console takes its place without a jump; the console waits unseen until it has lines */
+.tkt-card-log pre.tkt-log-pre { font: 10px/14px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 24px 10px 10px 14px; border-radius: 0 0 7px 0; max-height: 75vh; box-shadow: inset 4px 0 0 var(--tkt-log-tone, transparent); }
+.tkt-card-log .tkt-card-body:has(> pre.tkt-log-pre) { position: relative; }
+.tkt-card-log .tkt-card-body:has(> pre.tkt-log-pre) > iframe { position: absolute; top: 0; left: 0; visibility: hidden; }
+.tkt-card-log .tkt-card-body:has(> pre.tkt-log-pre) > .tkt-frame-loader { display: none; }

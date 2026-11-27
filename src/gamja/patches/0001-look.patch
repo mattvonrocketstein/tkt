@@ -1,0 +1,163 @@
+How gamja looks inside tkt.
+- gamja is dark whatever the browser prefers, to match tkt's own dark skin.
+- The buffer header's actions are tabler icons over a small label, each with its full action as a tooltip, in place of text buttons.
+
+--- a/components/buffer-header.js
++++ b/components/buffer-header.js
+@@ -4,6 +4,36 @@
+ import { BufferType, ServerStatus, getServerName } from "../state.js";
+ import * as irc from "../lib/irc.js";
+
++const ICONS = {
++	x: ["M18 6l-12 12", "M6 6l12 12"],
++	plus: ["M12 5l0 14", "M5 12l14 0"],
++	refresh: ["M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4", "M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"],
++	settings: [
++		"M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z",
++		"M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0",
++	],
++	network: [
++		"M6 9a6 6 0 1 0 12 0a6 6 0 0 0 -12 0",
++		"M12 3c1.333 .333 2 2.333 2 6s-.667 5.667 -2 6",
++		"M12 3c-1.333 .333 -2 2.333 -2 6s.667 5.667 2 6",
++		"M6 9h12", "M3 20h7", "M14 20h7",
++		"M10 20a2 2 0 1 0 4 0a2 2 0 0 0 -4 0",
++		"M12 15v3",
++	],
++};
++
++// a tabler icon over a small label, with the full action as its tooltip
++function iconButton(key, icon, label, title, onClick) {
++	return html`
++		<button key=${key} class="icon" title=${title} aria-label=${title} onClick=${onClick}>
++			<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++				${ICONS[icon].map((d) => html`<path d=${d}/>`)}
++			</svg>
++			<span>${label}</span>
++		</button>
++	`;
++}
++
+ const UserStatus = {
+ 	HERE: "here",
+ 	GONE: "gone",
+@@ -65,24 +95,9 @@
+ 			break;
+ 		}
+
+-		let joinButton = html`
+-			<button
+-				key="join"
+-				onClick=${props.onJoin}
+-			>Join channel</button>
+-		`;
+-		let reconnectButton = html`
+-			<button
+-				key="reconect"
+-				onClick=${props.onReconnect}
+-			>Reconnect</button>
+-		`;
+-		let settingsButton = html`
+-			<button
+-				key="settings"
+-				onClick="${props.onOpenSettings}"
+-			>Settings</button>
+-		`;
++		let joinButton = iconButton("join", "plus", "join", "Join Channel", props.onJoin);
++		let reconnectButton = iconButton("reconect", "refresh", "reconnect", "Reconnect", props.onReconnect);
++		let settingsButton = iconButton("settings", "settings", "settings", "Settings", props.onOpenSettings);
+
+ 		if (props.server.isBouncer) {
+ 			if (props.server.bouncerNetID) {
+@@ -90,21 +105,11 @@
+ 					actions.push(joinButton);
+ 				}
+ 				if (props.server.status === ServerStatus.REGISTERED) {
+-					actions.push(html`
+-						<button
+-							key="manage"
+-							onClick=${props.onManageNetwork}
+-						>Manage network</button>
+-					`);
++					actions.push(iconButton("manage", "network", "manage", "Manage Network", props.onManageNetwork));
+ 				}
+ 			} else {
+ 				if (fullyConnected) {
+-					actions.push(html`
+-						<button
+-							key="add"
+-							onClick=${props.onAddNetwork}
+-						>Add network</button>
+-					`);
++					actions.push(iconButton("add", "plus", "add", "Add Network", props.onAddNetwork));
+ 				} else if (props.server.status === ServerStatus.DISCONNECTED) {
+ 					actions.push(reconnectButton);
+ 				}
+@@ -124,29 +129,12 @@
+ 			description = linkify(stripANSI(props.buffer.topic), props.onChannelClick);
+ 		}
+ 		if (props.buffer.joined) {
+-			actions.push(html`
+-				<button
+-					key="part"
+-					class="danger"
+-					onClick=${props.onClose}
+-				>Leave</button>
+-			`);
++			actions.push(iconButton("part", "x", "leave", "Leave Channel", props.onClose));
+ 		} else {
+ 			if (fullyConnected) {
+-				actions.push(html`
+-					<button
+-						key="join"
+-						onClick=${props.onJoin}
+-					>Join</button>
+-				`);
++				actions.push(iconButton("join", "plus", "join", "Rejoin Channel", props.onJoin));
+ 			}
+-			actions.push(html`
+-				<button
+-					key="part"
+-					class="danger"
+-					onClick=${props.onClose}
+-				>Close</button>
+-			`);
++			actions.push(iconButton("part", "x", "close", "Close Channel", props.onClose));
+ 		}
+ 		break;
+ 	case BufferType.NICK:
+@@ -203,13 +191,7 @@
+ 			description = html`<${NickStatus} status=${status}/> ${realname} ${details}`;
+ 		}
+
+-		actions = html`
+-			<button
+-				key="close"
+-				class="danger"
+-				onClick=${props.onClose}
+-			>Close</button>
+-		`;
++		actions = iconButton("close", "x", "close", "Close Conversation", props.onClose);
+ 		break;
+ 	}
+
+--- a/style.css
++++ b/style.css
+@@ -20,7 +20,7 @@
+ 	--gray: #4a4a4a;
+ }
+
+-@media (prefers-color-scheme: dark) {
++@media all {
+ 	:root {
+ 		--main-background: #212529;
+ 		--main-color: #f8f9fa;
+@@ -592,7 +592,7 @@
+ 	opacity: 0.8;
+ }
+
+-@media (prefers-color-scheme: dark) {
++@media all {
+ 	html {
+ 		scrollbar-color: var(--gray) transparent;
+ 	}

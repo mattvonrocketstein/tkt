@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UI plugin",
+  "description": "The ui plugin's part of tkt config: plugins.ui, over the plugin schema all plugins share.",
+  "$ref": "../plugman/tkt.schema.json#/$defs/plugin",
+  "x-defaultProperties": [
+    "menu",
+    "site",
+    "docs"
+  ],
+  "properties": {
+    "site": {
+      "title": "Site",
+      "description": "The skin header's logo and home label; tkt init writes them.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "logo": {
+          "$ref": "#/$defs/logo"
+        },
+        "home": {
+          "title": "Home",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "title": "Label",
+              "description": "Beside the logo; {project_name} is filled in.",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "docs": {
+      "title": "Docs",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "title": "Base url",
+          "description": "Where the tkt docs site is served; plugman links each plugin's docs page under it.",
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "logo": {
+      "title": "Logo",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "icon": {
+          "$ref": "../plugman/tkt.schema.json#/$defs/icon",
+          "title": "Icon"
+        },
+        "thinking": {
+          "$ref": "../plugman/tkt.schema.json#/$defs/icon",
+          "title": "Thinking icon",
+          "description": "Shown in place of the icon while something is working."
+        },
+        "link": {
+          "title": "Link",
+          "description": "Where the logo goes; one starting with / is under the tracker's root. Ignored when group is set.",
+          "type": "string"
+        },
+        "group": {
+          "title": "Group",
+          "description": "Menu entries and groups gathered into a dropdown under the logo, in this order: a group's key or an entry's label.",
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9 _-]+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9 _-]+$"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

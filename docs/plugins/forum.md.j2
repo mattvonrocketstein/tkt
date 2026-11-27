@@ -1,0 +1,17 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Fossil's forum from the command line as `tkt forum`, plus a skin for the forum pages and a menu entry. See also [chat]({{ site }}/plugins/chat/).
+{%- endblock %}
+{% block web -%}
+**Forum** in the menu opens fossil's `/forum`, drawn with the tkt skin.
+{%- endblock %}
+{% block cli_notes %}
+
+An id is a post id or any unique prefix of one. Posts are written as `$USER`, and show on the web like any other post.
+{%- endblock %}
+{% block body -%}
+
+## Demo content
+
+`tkt init --demo` posts a demo thread, *Demo thread: what the tkt forum looks like*, with one reply, as the tracker's first admin. Its text says it's a demo and can be deleted. It's posted on every `--demo` run and never by a plain `tkt init`. The text is in [templates/](templates/).
+{% endblock %}

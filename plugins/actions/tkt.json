@@ -1,0 +1,88 @@
+{
+  "menu": [
+    {
+      "label": "New Action",
+      "icon": "settings-plus",
+      "url": "/ext/tkt/plugin/actions#config",
+      "group": "new"
+    },
+    {
+      "label": "Project Actions",
+      "icon": "settings-bolt",
+      "group": "core"
+    }
+  ],
+  "actions": [
+    {
+      "name": "test-action",
+      "label": "Test Action",
+      "icon": "flask",
+      "scope": "project",
+      "shy": true,
+      "command": "for i in 1 2 3 4 5; do echo \"test action: step $i\"; sleep 1; done"
+    },
+    {
+      "name": "clean-jobs",
+      "label": "Clean Jobs",
+      "icon": "archive",
+      "command": "tkt actions clean --keep 0"
+    },
+    {
+      "name": "tickets-clean",
+      "label": "Purge Closed",
+      "icon": "trash",
+      "command": "tkt clean --force"
+    },
+    {
+      "name": "ticket-split",
+      "label": "Split ticket",
+      "icon": "arrows-split",
+      "skill": [
+        "this ticket is too big: split it into two logical parts with a clear order. This ticket keeps the first part: edit its description down to that part, and set its title to its old title followed by (part 1 of 2). File a new ticket for the second part, titled with the same old title followed by (part 2 of 2), with the same type, severity and tags. Every piece of information goes to one part or the other; drop nothing. Link the two without a common parent: make the new ticket blocked by this one, and start each description with a line naming the other part by its ticket link. If the ticket is not too big to split, say so and change nothing."
+      ]
+    },
+    {
+      "name": "ticket-clean",
+      "label": "Clean up",
+      "icon": "brush",
+      "skill": [
+        "this ticket's content needs tidying, not rethinking: reformat and restructure it, and keep every piece of information and detail. A title is a few words that name the problem or change: if this one runs past about 60 characters, or carries detail after a colon, a comma or in parentheses, shorten it, and move whatever the shorter title drops into the first lines of the description. Treat every section heading the same way: cut a long one down to a few words that name the section, drop parentheticals from it, and put what you cut into that section's first line. In the description, break long sections and run-on paragraphs into lists, give it clear section headings in a sensible order, group related points under one heading, and put commands, paths and code in fenced blocks or backticks. Do not add new claims, drop details, change the meaning, or touch the ticket's type, severity, status, tags or links. If the ticket is already tidy, say so and change nothing."
+      ]
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "tktview"
+      ],
+      "css": [
+        "actions.css"
+      ],
+      "js": [
+        "ticket.js"
+      ]
+    },
+    {
+      "pages": [
+        "wiki"
+      ],
+      "css": [
+        "actions.css"
+      ],
+      "js": [
+        "wiki.js"
+      ]
+    },
+    {
+      "pages": [
+        "*"
+      ],
+      "css": [
+        "menu.css"
+      ],
+      "js": [
+        "script.js"
+      ]
+    }
+  ]
+}

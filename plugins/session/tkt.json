@@ -1,0 +1,38 @@
+{
+  "kind": "irc",
+  "description": "Where the context of a conversation about a ticket, wiki page, board or prompt comes together, as `libtkt.session`.",
+  "menu": [
+    {
+      "label": "Session",
+      "icon": "hash",
+      "tooltip": "Session"
+    }
+  ],
+  "shortcut": [
+    {
+      "key": "s",
+      "call": "session.open",
+      "label": "session",
+      "hint": "chat about this ticket, wiki page, board or file; elsewhere, the irc page"
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "*"
+      ],
+      "js": [
+        "session.js"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "name": "session-wiki-chat",
+      "label": "Chat",
+      "icon": "messages",
+      "scope": "wiki",
+      "script": "const found = await rpc.call('session.channel', {kind: 'wiki', id: ctx.wiki_page, seed: false});\nconst card = tktUi.frameCard(found.channel, found.url, {key: 'irc-chat', ready: 'message'});\ncard.querySelector('iframe').dataset.init = found.channel;\nconst base = found.url.split('/vendor/')[0];\nif (!window.tktIrcTyping) document.head.appendChild(Object.assign(document.createElement('script'), {src: base + '/typing.js'}));\nif (!window.tktIrcFrame) { const s = document.createElement('script'); s.src = base + '/frame.js'; s.dataset.css = base + '/gamja.css'; document.head.appendChild(s); }\nreturn 'inviting ' + (found.agents.join(', ') || 'no agents') + ' to ' + found.channel + ' once you have joined';"
+    }
+  ]
+}

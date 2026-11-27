@@ -1,0 +1,36 @@
+{
+  "shortcut": [
+    {
+      "key": "f",
+      "url": "/forum",
+      "label": "forum"
+    }
+  ],
+  "menu": [
+    {
+      "label": "Forum",
+      "icon": "messages",
+      "tooltip": "Forum",
+      "url": "/forum",
+      "cap": "2",
+      "group": "coordination"
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "forum",
+        "forumpost",
+        "forumnew",
+        "forumedit",
+        "forumthread"
+      ],
+      "css": [
+        "forum.css"
+      ],
+      "js": [
+        "forum.js"
+      ]
+    }
+  ]
+}

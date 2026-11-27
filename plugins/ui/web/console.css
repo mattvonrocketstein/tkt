@@ -1,0 +1,74 @@
+/* gamja on the in-page console: the member list, only the person and the channel, is hidden and the channels take the full height, unless the frame asks for members */
+html:not([data-tkt-members]) #member-list {
+	display: none !important;
+}
+html:not([data-tkt-members]) body:has(#member-list) :is(#buffer-list, #tkt-side) { align-self: stretch; height: auto; }
+
+/* the lines sit at the buffer's foot and rise as more arrive, as in an irc client */
+#buffer { display: flex; flex-direction: column; }
+#buffer > .logline-list { margin-top: auto; }
+
+/* a notebook's lines go without nicks; the prompt sign marks the person's own */
+html[data-tkt-notebook] #buffer .logline .nick,
+html[data-tkt-notebook] #buffer .logline .nick-caret { display: none; }
+
+/* a notebook reads as a repl: the person's lines on a tinted band, replies plain beneath, times faint at the right */
+html[data-tkt-notebook] { --tkt-notebook-in: color-mix(in srgb, var(--tkt-accent, #888) 12%, transparent); }
+html[data-tkt-notebook] #buffer .logline { position: relative; padding-right: 5.5em; }
+html[data-tkt-notebook] #buffer .logline .timestamp { position: absolute; right: .5em; top: 0; opacity: 0; font-size: .85em; }
+html[data-tkt-notebook] #buffer .logline:hover .timestamp { opacity: .5; }
+html[data-tkt-notebook] #buffer .unread-separator { display: none; }
+
+/* a console with its composer on top: the input under the header, the lines from the top down beneath it */
+html[data-tkt-composer=top] body { grid-template-rows: auto max-content 1fr; }
+html[data-tkt-composer=top] #composer { grid-area: 2 / 2; border-top: 0; border-bottom: 1px solid var(--tkt-rule); }
+html[data-tkt-composer=top] #buffer { grid-area: 3 / 2; }
+html[data-tkt-composer=top] #buffer > .logline-list { margin-top: 0; }
+html[data-tkt-composer=top][data-tkt-min] body { grid-template-rows: 0 max-content 1fr; }
+html[data-tkt-composer=none] #composer { display: none; }
+
+/* a minimal console:no header, small lines packed close, the tree only with the page's .shy entries */
+html[data-tkt-min] #buffer-header { display: none; }
+html[data-tkt-min] #buffer .logline-list > .logline:not(.talk, .error) { display: none; }
+
+html[data-tkt-min] body { grid-template-rows: 0 1fr max-content; }
+html[data-tkt-min] #buffer, html[data-tkt-min] #composer :is(input, textarea) { font-size: 10px; line-height: 1.4; }
+html[data-tkt-min] #composer :is(input, textarea) { min-height: 0; padding: 3px 8px; }
+
+/* the quake console's composer: one line until a second is typed, a fat green caret that pulses slowly */
+html[data-tkt-quake] #composer textarea { caret-shape: block; caret-color: var(--green); animation: tkt-quake-caret 2.4s ease-in-out infinite; }
+html[data-tkt-quake][data-tkt-topic] #buffer-header { display: flex; }
+html[data-tkt-quake][data-tkt-topic] body { grid-template-rows: auto max-content 1fr; }
+@keyframes tkt-quake-caret { 50% { caret-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { html[data-tkt-quake] #composer textarea { animation: none; } }
+
+/* a console that asked for no timestamps */
+html[data-tkt-timestamps=off] #buffer .logline .timestamp { display: none !important; }
+html[data-tkt-min] #buffer .logline-list > .logline { margin-top: 0 !important; }
+html[data-tkt-min] #buffer .logline-list > .logline > .timestamp { display: none !important; }
+html[data-tkt-min] #buffer { background: color-mix(in srgb, var(--main-background) calc(var(--tkt-min-opacity, .92) * 100%), transparent); }
+html[data-tkt-min] :is(#composer, #tkt-side, #buffer-list) { background: color-mix(in srgb, var(--sidebar-background) calc(var(--tkt-min-opacity, .92) * 100%), transparent); }
+html[data-tkt-min] body { grid-template-columns: min(var(--tkt-lhs, 4px), 40%) 1fr; }
+html[data-tkt-min] :is(#tkt-side, #buffer-list) { min-width: 0; overflow: hidden; box-sizing: border-box; border-right: 4px solid var(--tkt-accent); }
+
+/* a log console's lines go without nicks, each flush at the left as the log has it */
+html[data-tkt-logview] #buffer .logline .nick,
+html[data-tkt-logview] #buffer .logline .nick-caret { display: none; }
+html[data-tkt-logview] #buffer .logline.continuation { margin-left: 0; padding-left: 0; text-indent: 0; border-left: 0; }
+
+/* a log console's edge in its run's state: a dim grey pulsing slowly while it runs, green once it succeeds, a red tint once it fails */
+html[data-tkt-min][data-tkt-log=running] :is(#tkt-side, #buffer-list) { border-right-color: var(--gray); animation: tkt-log-edge 3s ease-in-out infinite; }
+html[data-tkt-min][data-tkt-log=ok] :is(#tkt-side, #buffer-list) { border-right-color: var(--green); }
+html[data-tkt-min][data-tkt-log=failed] :is(#tkt-side, #buffer-list) { border-right-color: color-mix(in srgb, var(--red) 75%, transparent); }
+@keyframes tkt-log-edge { 50% { border-right-color: color-mix(in srgb, var(--gray) 30%, transparent); } }
+@media (prefers-reduced-motion: reduce) { html[data-tkt-log=running] :is(#tkt-side, #buffer-list) { animation: none; } }
+
+/* a page's own channel list, given by the console's side option, stands in gamja's place with gamja's base look */
+html[data-tkt-side] #buffer-list { display: none !important; }
+#tkt-side {
+	grid-area: 1 / 1 / 4; display: flex; flex-direction: column; width: 100%; height: 100%; outline: none;
+	color: var(--main-color); background-color: var(--sidebar-background);
+}
+#tkt-side ul { margin: 0; list-style-type: none; }
+#tkt-side li a { box-sizing: border-box; width: 100%; display: inline-block; text-decoration: none; color: inherit; cursor: pointer; }
+#tkt-side:focus-within li.active > a { outline: 1px solid var(--tkt-accent); outline-offset: -1px; }

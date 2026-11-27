@@ -6,4 +6,13 @@ __pycache__/
 docs/img/src-*/
 .claude/csop-state/
 scratch/
+plugins/*/web/vendor/
+src/*/build/
+plugins/**/node_modules/
 .ape-*
+/build/
+.fossil
+.tkt/
+*.egg-info/
+/uv.lock
+/lib/

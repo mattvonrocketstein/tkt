@@ -1,0 +1,114 @@
+A composer of several lines: Shift+Enter adds a line, Enter sends, as in most chat and notebook inputs.
+- The composer is a textarea of one row that grows with its lines, up to a third of the window, then scrolls.
+- A message of several lines goes as one draft/multiline batch when the server offers it, else as one PRIVMSG a line.
+- Its local echo carries the +tkt/multiline tag, so it draws as one turn like a batch that came back.
+
+--- a/components/app.js
++++ b/components/app.js
+@@ -1632,7 +1632,21 @@
+ 		let client = this.clients.get(serverID);
+
+ 		let msg = { command: "PRIVMSG", params: [target, text] };
+-		client.send(msg);
++		let lines = text.split("\n");
++		if (lines.length > 1 && client.caps.enabled.has("draft/multiline")) {
++			// a message of several lines goes as one draft/multiline batch, which the server and the log keep as one turn
++			let ref = "m" + Math.random().toString(36).slice(2, 10);
++			client.send({ command: "BATCH", params: ["+" + ref, "draft/multiline", target] });
++			for (let line of lines) {
++				client.send({ tags: { batch: ref }, command: "PRIVMSG", params: [target, line] });
++			}
++			client.send({ command: "BATCH", params: ["-" + ref] });
++			msg.tags = { "+tkt/multiline": "1" };
++		} else {
++			for (let line of lines) {
++				client.send({ command: "PRIVMSG", params: [target, line] });
++			}
++		}
+
+ 		if (!client.caps.enabled.has("echo-message")) {
+ 			msg.prefix = { name: client.nick };
+--- a/components/composer.js
++++ b/components/composer.js
+@@ -48,6 +48,11 @@
+ 	handleInputKeyDown(event) {
+ 		let input = event.target;
+
++		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
++			this.handleSubmit(event);
++			return;
++		}
++
+ 		if (!this.props.autocomplete || event.key !== "Tab") {
+ 			return;
+ 		}
+@@ -302,9 +307,24 @@
+ 		this.textInput.current.focus({ preventScroll: true });
+ 		this.textInput.current.setRangeText(text, undefined, undefined, "end");
+ 		this.setState({ text: this.textInput.current.value });
++	}
++
++	// the textarea grows with its lines, up to a third of the window, then scrolls
++	fitHeight() {
++		let input = this.textInput.current;
++		if (!input) {
++			return;
++		}
++		input.style.height = "auto";
++		input.style.height = Math.min(input.scrollHeight, Math.round(window.innerHeight / 3)) + "px";
+ 	}
+
++	componentDidUpdate() {
++		this.fitHeight();
++	}
++
+ 	componentDidMount() {
++		this.fitHeight();
+ 		window.addEventListener("keydown", this.handleWindowKeyDown);
+ 		window.addEventListener("paste", this.handleWindowPaste);
+ 	}
+@@ -340,9 +360,9 @@
+ 				onInput=${this.handleInput}
+ 				onSubmit=${this.handleSubmit}
+ 			>
+-				<input
+-					type="text"
++				<textarea
+ 					name="text"
++					rows="1"
+ 					ref=${this.textInput}
+ 					value=${this.state.text}
+ 					autocomplete="off"
+@@ -353,7 +373,7 @@
+ 					onDragOver=${this.handleDragOver}
+ 					onDrop=${this.handleDrop}
+ 					maxlength=${this.props.maxLen}
+-				/>
++				></textarea>
+ 			</form>
+ 		`;
+ 	}
+--- a/style.css
++++ b/style.css
+@@ -319,14 +319,18 @@
+ 	grid-column: 2 / 3;
+ 	border-top: 1px solid var(--sidebar-background);
+ }
+-#composer input {
++#composer textarea {
+ 	display: block;
+-	height: 35px;
++	min-height: 35px;
+ 	width: 100%;
+ 	box-sizing: border-box;
+ 	padding: 10px;
++	resize: none;
++	overflow-y: auto;
++	font: inherit;
++	color: inherit;
+ }
+-#composer input, #composer input:focus {
++#composer textarea, #composer textarea:focus {
+ 	border: none;
+ 	background: none;
+ 	outline: none;

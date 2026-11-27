@@ -1,0 +1,25 @@
+{
+  "menu": [
+    {
+      "label": "Chat",
+      "icon": "message-circle",
+      "tooltip": "Chat",
+      "url": "/chat",
+      "cap": "C",
+      "group": "coordination"
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "chat"
+      ],
+      "css": [
+        "chat.css"
+      ],
+      "js": [
+        "chat.js"
+      ]
+    }
+  ]
+}

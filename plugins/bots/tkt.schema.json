@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bots plugin",
+  "description": "The bots plugin's part of tkt config: plugins.bots, over the plugin schema all plugins share.",
+  "$ref": "../plugman/tkt.schema.json#/$defs/plugin",
+  "x-defaultProperties": [
+    "enabled",
+    "channels",
+    "services"
+  ],
+  "properties": {
+    "chatter": {
+      "title": "Chatter",
+      "description": "Whether bots answer other bots, even when mentioned. Read when the bots start.",
+      "type": "boolean",
+      "default": false
+    },
+    "channels": {
+      "title": "Channels",
+      "description": "Channels seeded at startup and joined by the web client, by name. Each agent's and each inference engine's channel is added beside these.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^#[^\\s,]+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/channel"
+      }
+    }
+  },
+  "$defs": {
+    "channel": {
+      "title": "Channel",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topic": {
+          "title": "Topic",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

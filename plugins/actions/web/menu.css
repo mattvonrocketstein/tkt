@@ -1,0 +1,24 @@
+/* the actions dropdown: a button opening a list of the actions, each its icon then its label */
+.tkt-amenu { position: relative; display: inline-block; vertical-align: baseline; }
+html body button.tkt-amenu-btn { display: inline-flex; align-items: center; gap: 6px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0 8px; font: inherit; font-size: .8em; line-height: 1.3;
+  color: inherit; background: transparent; border: 1px solid rgba(127, 127, 127, .4); border-radius: 4px; cursor: pointer; box-shadow: none; text-transform: none; }
+.tkt-amenu-btn::after { content: ""; width: 5px; height: 5px; margin: -3px 0 0 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); opacity: .7; }
+html body button.tkt-amenu-btn:hover, .tkt-amenu-btn[aria-expanded=true] { background: rgba(127, 127, 127, .08); }
+.tkt-amenu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 12em; padding: 4px 0; text-align: left;
+  background: #fff; border: 1px solid #d0d7de; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .15); }
+.tkt-amenu-list.tkt-amenu-left { right: auto; left: 0; }
+.tkt-amenu-list[hidden] { display: none; }
+html body button.tkt-amenu-item { display: flex; align-items: center; gap: 8px; width: 100%; height: auto; min-height: 0; margin: 0; padding: 6px 12px; border: 0; border-radius: 0;
+  font: 400 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing: normal; text-transform: none; text-align: left; white-space: nowrap;
+  color: #24292f; background: none; box-shadow: none; cursor: pointer; }
+html body button.tkt-amenu-item:hover, html body button.tkt-amenu-item:focus { background: #f3f4f6; outline: none; }
+.tkt-amenu-item img, .tkt-amenu-noicon { width: 16px; height: 16px; flex: none; }
+html[data-theme=dark] .tkt-amenu-item img { filter: invert(.85); }
+html[data-theme=dark] .tkt-amenu-list { background: #22272e; border-color: #30363d; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+html[data-theme=dark] body button.tkt-amenu-item { color: #c9d1d9; }
+html[data-theme=dark] body button.tkt-amenu-item:hover, html[data-theme=dark] body button.tkt-amenu-item:focus { background: #2a3038; }
+/* in a ticket's details footer, sized like the close and edit buttons beside it */
+.tktActions .tkt-amenu { margin-right: 4px; }
+html body .tktActions button.tkt-amenu-btn { height: 26.5px; padding: 0 10px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; border-color: #c8ced4; }
+html[data-theme=dark] body .tktActions button.tkt-amenu-btn { border-color: #444c56; background-color: #2a3038; }
+.submenu .tkt-amenu { float: right; }

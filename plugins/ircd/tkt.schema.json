@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IRC server plugin",
+  "description": "The ircd plugin's part of tkt config: plugins.ircd, over the plugin schema all plugins share.",
+  "$ref": "../plugman/tkt.schema.json#/$defs/plugin",
+  "x-defaultProperties": [
+    "enabled",
+    "events",
+    "websocket",
+    "services"
+  ],
+  "properties": {
+    "events": {
+      "title": "Events",
+      "description": "Where tkt's events are posted.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "channel": {
+          "title": "Channel",
+          "description": "Actions starting and finishing.",
+          "type": "string",
+          "default": "#events",
+          "pattern": "^#[^\\s,]+$"
+        },
+        "all": {
+          "title": "All",
+          "description": "Every libtkt command and rpc, reads and writes.",
+          "type": "string",
+          "default": "#events-all",
+          "pattern": "^#[^\\s,]+$"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,31 @@
+URN completion: a word that starts with : opens the embedding page's urn picker on Tab, and the urn picked takes that word's place.
+- The text after the colon names the kind's branch the picker opens on, as :wiki does.
+- A word that starts !: keeps its bang, so !:src: becomes !urn:tkt:src:..., as the agent command language writes a reference.
+- While the picker is open the word follows its cursor, the urn so far; a pick leaves the full urn and a space, and closing it with none puts back what was typed.
+
+--- a/components/app.js
++++ b/components/app.js
+@@ -1788,6 +1788,23 @@
+ 			return fromList(chanNames, prefix);
+ 		}
+
++		let urns = window.parent !== window && window.parent.tkt && window.parent.tkt.urn;
++		let bang = prefix.startsWith("!:") ? 1 : 0;
++		if (prefix.startsWith(":", bang) && urns && urns.pick && this.composer.current) {
++			let composer = this.composer.current, at = before.length + bang, orig = composer.state.text;
++			let end = orig.indexOf(" ", at), head = orig.slice(0, at), tail = end < 0 ? "" : orig.slice(end + 1);
++			// the word follows the picker's cursor, and goes back to what was typed when it closes with none
++			let put = (word, done) => {
++				let text = head + word + (done || tail ? " " : "") + tail;
++				composer.setState({ text: text }, done ? () => composer.focus() : undefined);
++			};
++			urns.pick({ nav: prefix.slice(bang + 1), focus: (n) => n.path && put(n.path, false) }).then((picked) => {
++				if (picked) put(picked.ref, true);
++				else composer.setState({ text: orig }, () => composer.focus());
++			}, (err) => this.showError("URN picker: " + err.message));
++			return [];
++		}
++
+ 		let buf = this.state.buffers.get(this.state.activeBuffer);
+ 		if (!buf || !buf.members) {
+ 			return [];

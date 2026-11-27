@@ -1,0 +1,40 @@
+{
+  "statuses": [
+    "Backlog",
+    "Elaboration",
+    "Grooming"
+  ],
+  "skin": [
+    {
+      "pages": [
+        "tktview"
+      ],
+      "js": [
+        "touch-points.js"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "name": "ticket-touch-points",
+      "label": "Touch points",
+      "icon": "map-pin",
+      "scope": "ticket",
+      "command": "tkt planner touch-points \"$TKT_TICKET\""
+    },
+    {
+      "name": "symbolist-xref",
+      "label": "Symbolist xref",
+      "icon": "search",
+      "scope": "plugin",
+      "timeout": 300,
+      "rpc": "planner.symbolist.xref"
+    }
+  ],
+  "mcp": {
+    "prompts": {
+      "user-story": "@github:deanpeters/product-manager-prompts@c3b91dba8f7782fac72c7aa340b98d6554b1f3ec:prompts/user-story-prompt-template.md",
+      "story-split": "@github:deanpeters/product-manager-prompts@c3b91dba8f7782fac72c7aa340b98d6554b1f3ec:prompts/user-story-splitting-prompt-template.md"
+    }
+  }
+}

@@ -1,0 +1,98 @@
+Multiline turns: a draft/multiline batch is one message, drawn as one log line.
+- gamja asks for draft/multiline, and holds a multiline batch's lines until it closes, then gives them as one message with newlines.
+- That message keeps the batch's tags (its msgid and time) and the +tkt/multiline tag; inside a chathistory batch it stays in that batch.
+- The multiline batch's own start and end lines are not given as messages, so history does not show them.
+- Its log line gets the tkt-turn class, and its text sits in span.tkt-turn-text with the raw text in data-tkt-text, for the page to render.
+
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -25,7 +25,25 @@
+ 	"draft/read-marker",
+
+ 	"soju.im/bouncer-networks",
++	"draft/multiline",
+ ];
++
++// a multiline batch as one message: its lines joined by newlines, a concat line glued to the one before
++function joinMultiline(batch) {
++	let first = batch.lines[0];
++	let text = batch.lines.map((m, i) => (i > 0 && !("draft/multiline-concat" in m.tags) ? "\n" : "") + (m.params[1] || "")).join("");
++	let tags = { ...first.tags, ...batch.tags, "+tkt/multiline": "1" };
++	delete tags.batch;
++	if (batch.parent) {
++		tags.batch = batch.parent.name;
++	}
++	let msg = { ...first, tags, prefix: first.prefix || batch.prefix, params: [first.params[0], text] };
++	delete msg.batch;
++	if (batch.parent) {
++		msg.batch = batch.parent;
++	}
++	return msg;
++}
+
+ const RECONNECT_MIN_DELAY_MSEC = 10 * 1000; // 10s
+ const RECONNECT_MAX_DELAY_MSEC = 10 * 60 * 1000; // 10min
+@@ -328,6 +346,27 @@
+ 			}
+ 		}
+
++		// a multiline batch's lines are held, then given as one message with the batch's tags when it closes
++		if (msgBatch && msgBatch.type === "draft/multiline" && msg.command !== "BATCH") {
++			msgBatch.lines.push(msg);
++			return;
++		}
++		// a multiline batch's own start and end are not messages, also when they come inside a chathistory batch
++		let multiEdge = false;
++		if (msg.command === "BATCH") {
++			let multi = this.batches.get(msg.params[0].slice(1));
++			if (msg.params[0].startsWith("+")) {
++				multiEdge = msg.params[1] === "draft/multiline";
++			} else if (multi && multi.type === "draft/multiline") {
++				multiEdge = true;
++				if (multi.lines.length) {
++					this.dispatchEvent(new CustomEvent("message", {
++						detail: { message: joinMultiline(multi), batch: multi.parent },
++					}));
++				}
++			}
++		}
++
+ 		let deleteBatch = null;
+ 		switch (msg.command) {
+ 		case irc.RPL_WELCOME:
+@@ -425,6 +464,8 @@
+ 					params: msg.params.slice(2),
+ 					tags: msg.tags,
+ 					parent: msgBatch,
++					prefix: msg.prefix,
++					lines: [],
+ 				};
+ 				this.batches.set(name, batch);
+ 			} else {
+@@ -464,7 +505,9 @@
+ 			break;
+ 		}
+
+-		this.dispatchEvent(new CustomEvent("message", {
+-			detail: { message: msg, batch: msgBatch },
+-		}));
++		if (!multiEdge) {
++			this.dispatchEvent(new CustomEvent("message", {
++				detail: { message: msg, batch: msgBatch },
++			}));
++		}
+
+--- a/components/buffer.js
++++ b/components/buffer.js
+@@ -168,6 +168,11 @@
+ 				} else {
+ 					content = html`${linkify(stripANSI(text), onChannelClick)}`;
+ 					lineClass += " talk";
++					// a multiline message is a turn, its raw text kept for the embedding page to render
++					if (msg.tags["+tkt/multiline"]) {
++						lineClass += " tkt-turn";
++						content = html`<span class="tkt-turn-text" data-tkt-text=${text}>${content}</span>`;
++					}
+ 				}
+ 				content = html`<span class="nick-caret">${prefix}</span>${createNick(msg.prefix.name)}<span class="nick-caret">${suffix}</span> ${content}`;
+ 			}

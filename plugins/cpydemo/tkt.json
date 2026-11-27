@@ -1,0 +1,33 @@
+{
+  "menu": [
+    {
+      "label": "CPython Demo",
+      "icon": "cpydemo",
+      "group": "lab",
+      "shy": true
+    }
+  ],
+  "actions": [
+    {
+      "name": "cpydemo-rpc",
+      "label": "Ask jsonrpc",
+      "icon": "api",
+      "scope": "plugin",
+      "script": "const out = await rpc.batch([['rpc.discover', {}], ['tkt.sql', {query: 'select status, count(*) as n from ticket group by status order by n desc'}]]);\nconst methods = out[0].result || [], rows = out[1].result || [];\nreturn methods.length + ' methods published; tickets by status: ' + (rows.map(r => r.status + ' ' + r.n).join(', ') || 'none');"
+    },
+    {
+      "name": "cpydemo-fail",
+      "label": "Fail a call",
+      "icon": "alert-triangle",
+      "scope": "plugin",
+      "script": "await rpc.call('tkt.show', {id: 'ffffffffff'}, {error: false});"
+    },
+    {
+      "name": "cpydemo-job",
+      "label": "Start a job",
+      "icon": "player-play",
+      "scope": "plugin",
+      "command": "echo 'hello from the CPython demo'; sleep 3; echo done"
+    }
+  ]
+}

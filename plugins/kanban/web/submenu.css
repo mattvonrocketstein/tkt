@@ -1,0 +1,2 @@
+.submenu a.tkt-kanbanlink .tkt-kanbanlink-icon { display: inline-block; flex: none; width: 16px; height: 16px; background-color: currentColor;
+  -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }

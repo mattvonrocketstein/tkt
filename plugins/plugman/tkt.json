@@ -1,0 +1,21 @@
+{
+  "cli_name": "plugins",
+  "kind": "plugin",
+  "menu": [
+    {
+      "label": "Plugins",
+      "icon": "plug",
+      "tooltip": "Plugins",
+      "cap": "a",
+      "group": "core"
+    },
+    {
+      "label": "Config",
+      "icon": "settings",
+      "tooltip": "Config",
+      "url": "/ext/tkt/plugin/plugman#project-config",
+      "cap": "a",
+      "group": "project"
+    }
+  ]
+}

@@ -2,8 +2,11 @@
 *.tar.gz
 *.zip
 *.ape
+*.whl
 *.part
 /cosmocc/
+# The pinned amk as make amk.pinned lands it, for a host with none on PATH.
+/pinned/
 # Build trees and outputs; make clean drops them.
 /build/
 /out/

@@ -1,0 +1,12 @@
+#tkt-services tr.tkt-svc-note td { border-bottom: 0; padding-bottom: 0; padding-top: .7em; }
+#tkt-services tr.tkt-svc-note + tr td { border-top: 0; padding-top: .15em; }
+.tkt-svc-form { margin: 0; }
+/* the controls chip: start or stop, then the log's copy and tail, every icon one size; an empty chip is not drawn */
+.tkt-svc-ctrl { padding-left: .2em; }
+.tkt-svc-ctrl:not(:has(button)) { display: none; }
+.tkt-svc-ctrl .tkt-svc-act, .tkt-svc-ctrl .tkt-svc-log { display: inline-flex; align-items: center; gap: .1em; }
+.tkt-svc-ctrl .tkt-svc-act:empty, .tkt-svc-ctrl .tkt-svc-log:empty { display: none; }
+.tkt-svc-ctrl .tkt-svc-act:not(:empty) + .tkt-svc-log:not(:empty) { border-left: 1px dotted rgba(127, 127, 127, .6); padding-left: .2em; }
+.tkt-svc-ctrl .tkt-ui-iconbtn { width: auto; min-width: 0; }
+.tkt-svc-ctrl .tkt-ui-icon, .tkt-svc-ctrl .tkt-svc-icon { width: 16px; height: 16px; }
+.tkt-svc-icon { display: inline-block; width: 16px; height: 16px; background-color: currentColor; -webkit-mask: var(--tkt-icon) center / contain no-repeat; mask: var(--tkt-icon) center / contain no-repeat; }

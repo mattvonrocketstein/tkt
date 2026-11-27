@@ -1,0 +1,29 @@
+{
+  "core": true,
+  "menu": [
+    {
+      "label": "Static",
+      "icon": "world-www",
+      "group": "core"
+    }
+  ],
+  "websocket": {
+    "description": "A file server for one static site, its name the arg: each line asks for a path as json, and each answer carries the file in base64.",
+    "args": [
+      "demo"
+    ],
+    "sites": {
+      "demo": {
+        "path": "{plugin}/demo",
+        "description": "A small site that ships with the static plugin."
+      },
+      "docs": {
+        "path": "docs/site",
+        "description": "tkt's docs, as mkdocs builds them into docs/site.",
+        "inject": [
+          "live.js"
+        ]
+      }
+    }
+  }
+}

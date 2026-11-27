@@ -1,0 +1,21 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Inspects a tracker's plugins, from the command line as `tkt plugins` and on a **Plugins** page in the site menu. It only reads for now: installing, removing and saving config aren't built yet.
+{%- endblock %}
+{% block cli_notes %}
+
+A plugin counts as enabled unless the merged config sets its `enabled` to `false`. See [Plugin folders]({{ site }}/config/#plugin-folders) for how tkt finds plugins.
+{%- endblock %}
+{% block web -%}
+**Plugins** in the admin menu opens the landing page. The landing page lists each plugin in a report-style table: name, enabled, whether it has a command, a page and its own [jsonrpc]({{ site }}/plugins/jsonrpc/) methods, and its folder. Each row opens a detail page that shows the plugin's `tkt.json` as a form, beside the json the form would save. The tracker's own `.tkt/tkt.json` has its own row, without its `plugins` part, since each plugin's page covers that. Nothing is saved yet.
+{%- endblock %}
+{% block config -%}
+The plugin's defaults, from [tkt.json](tkt.json): its command name, `tkt plugins`, and its menu entry, for admins only.
+
+{{ self.defaults() }}
+{%- endblock %}
+{% block body -%}
+## Docs pages
+
+`tkt init` keeps plugman's wiki pages current, such as `plugins/schema`, which documents the config format.
+{% endblock %}

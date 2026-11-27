@@ -1,0 +1,7 @@
+#tkt-inference .tkt-inf-about { margin: .6em .75em 0; }
+#tkt-inference .tkt-inf-about + .tkt-inf-meta { margin-top: .4em; }
+#tkt-inference .tkt-inf-meta {display: grid; grid-template-columns: max-content 1fr; gap: .25em 1.25em; margin: .6em .75em .8em; }
+#tkt-inference .tkt-inf-meta dt { opacity: .65; }
+#tkt-inference .tkt-inf-meta dd { margin: 0; overflow-wrap: anywhere; }
+#tkt-inference .tkt-inf-meta svg { vertical-align: middle; }
+#tkt-inference .tkt-inf-models > p { margin: .6em .75em; }

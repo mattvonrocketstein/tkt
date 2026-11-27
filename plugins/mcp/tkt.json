@@ -1,0 +1,75 @@
+{
+  "shortcut": [
+    {
+      "key": "m",
+      "url": "/ext/tkt/plugin/mcp",
+      "label": "mcp"
+    },
+    {
+      "key": "r",
+      "url": "/ext/tkt/plugin/harness/roles",
+      "label": "roles"
+    }
+  ],
+  "requires": {
+    "tools": [
+      "docker"
+    ],
+    "assert": [
+      "docker compose version"
+    ]
+  },
+  "servers": {
+    "tkt": {
+      "transport": "stdio",
+      "session_mode": "stateful",
+      "command": "{python3}",
+      "args": [
+        "{plugin}/skills.py",
+        "--rpc",
+        "{rpc}",
+        "{skills}"
+      ]
+    },
+    "roles": {
+      "transport": "stdio",
+      "session_mode": "stateful",
+      "command": "{python3}",
+      "args": [
+        "{plugin}/skills.py",
+        "--name",
+        "roles",
+        "{roles}"
+      ]
+    }
+  },
+  "mounts": [],
+  "menu": [
+    {
+      "label": "MCP",
+      "group": "agents",
+      "icon": "sitemap",
+      "tooltip": "MCP"
+    }
+  ],
+  "websocket": {
+    "description": "JSON-RPC to the MCP gateway: each line a request or notification, each reply a line.",
+    "gateway": "ingress.hub.tkt:80",
+    "args": [
+      ""
+    ]
+  },
+  "services": {
+    "mcp": {
+      "label": "MCP gateway",
+      "description": "An MCP gateway: [MCPJungle](https://github.com/mcpjungle/MCPJungle) gathers the project's MCP servers behind one endpoint for agents to use.",
+      "enabled": true,
+      "type": "managed",
+      "cmd": [
+        "tkt",
+        "mcp",
+        "up"
+      ]
+    }
+  }
+}

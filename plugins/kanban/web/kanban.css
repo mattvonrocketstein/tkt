@@ -1,0 +1,41 @@
+.tkt-kanban { display: flex; gap: 0.75rem; overflow-x: auto; padding: 0.25rem 0 0.5rem; }
+.tkt-kanban-lane {
+  flex: 1 0 12rem; min-width: 12rem; display: flex; flex-direction: column; gap: 0.5rem;
+  padding: 0.5rem; border-radius: 6px; background: rgba(127, 127, 127, 0.08);
+}
+.tkt-kanban-lane h3 { margin: 0 0 0.25rem; font-size: 0.95rem; display: flex; justify-content: space-between; }
+.tkt-kanban-count { opacity: 0.6; font-weight: normal; }
+.tkt-kanban-card {
+  display: flex; flex-direction: column; gap: 0.2rem; padding: 0.5rem 0.6rem;
+  border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 4px; background: rgba(255, 255, 255, 0.04);
+}
+.tkt-kanban-card code { font-size: 0.75rem; opacity: 0.6; }
+.tkt-kanban-card { position: relative; }
+.tkt-kanban-tags { position: absolute; top: 0.5rem; right: 0.6rem; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.65rem; opacity: 0.55; }
+
+/* the dragology spike's svg board */
+.tkt-kanban-svg svg { display: block; overflow: visible; }
+.tkt-kanban-svg-lane { fill: rgba(127, 127, 127, 0.08); }
+.tkt-kanban-svg-title { fill: currentColor; font-weight: bold; font-size: 14px; }
+.tkt-kanban-svg-count { fill: currentColor; opacity: 0.6; font-size: 13px; }
+.tkt-kanban-svg-card { fill: var(--tkt-kanban-card, Canvas); stroke: rgba(127, 127, 127, 0.4); }
+.tkt-kanban-svg-handle { cursor: grab; fill: currentColor; opacity: 0.45; }
+.tkt-kanban-svg-handle:hover { opacity: 0.9; }
+.tkt-kanban-svg-body { cursor: pointer; }
+/* the card's id chip, small enough for the card's top line */
+/* the card holds the whole chip, which fills the card's width and lets its title use all of it */
+.tkt-kanban-svg-chip .tkt-ticket-chip { width: 100%; font-size: 12px; line-height: 1.4; }
+/* the title has the card's whole second line, cut off where it runs out */
+.tkt-kanban-svg-title-line { pointer-events: none; }
+.tkt-kanban-card-title { font-size: 12.5px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tkt-kanban-card .tkt-ticket-chip { align-self: flex-start; }
+
+.tkt-kanban-svg { animation: tkt-kanban-fade 0.15s ease-out; }
+@keyframes tkt-kanban-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tkt-kanban-svg { animation: none; } }
+/* an svg card shows the agent-focus hint on its own rect, since outline does not draw around svg */
+g.tkt-ticket.tkt-agent-focus { outline: none; animation: none; }
+g.tkt-ticket.tkt-agent-focus > .tkt-kanban-svg-card { stroke: #e5534b; stroke-width: 2; animation: tkt-agent-focus 1.2s ease-in-out infinite; }
+.tkt-kanban-batch { margin-left: auto; display: inline-flex; align-items: center; gap: 0.6em; vertical-align: middle; }
+.tkt-kanban-batch-bar { min-width: 16em; width: auto; }
+.tkt-kanban-batch-counts { font-size: 12px; opacity: 0.7; font-variant-numeric: tabular-nums; }

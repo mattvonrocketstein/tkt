@@ -1,0 +1,25 @@
+{
+  "description": "The bots tkt runs on the ircd service: one per agent and one per harness tool, as `libtkt.bots.Bot`.",
+  "channels": {
+    "#all": {},
+    "#models": {},
+    "#tools": {},
+    "#tkt": {},
+    "#events": {},
+    "#events-all": {}
+  },
+  "chatter": false,
+  "services": {
+    "bots": {
+      "label": "IRC bots",
+      "description": "tkt's bots and an agent bot for each agent, on the ircd service's IRC server.",
+      "enabled": true,
+      "type": "managed",
+      "cmd": [
+        "tkt",
+        "bots",
+        "up"
+      ]
+    }
+  }
+}

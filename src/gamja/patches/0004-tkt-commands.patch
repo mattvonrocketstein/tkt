@@ -1,0 +1,236 @@
+tkt's commands, help and completion.
+- /clear wipes the channel's history on the server for everyone, through tkt's ircd.clear, then empties the buffer here.
+- /help lists the few commands a tkt channel uses; /help all lists every one, and every command still runs when typed. It completes all.
+- /rpc calls a tkt rpc method straight from gamja, and /rpc list names them; the reply shows in this buffer only, never sent. It completes its method from the tracker's published methods, fetched the first time they are asked for.
+- Help leaves out gamja's key bindings and links to where upstream defines them.
+- In a buffer on a tkt: console, the first word completes from what the embedding page's tktConsole offers, followed by a space rather than a nick's colon.
+
+--- a/commands.js
++++ b/commands.js
+@@ -1,5 +1,6 @@
+ import * as irc from "./lib/irc.js";
+ import { SERVER_BUFFER, BufferType, Unread } from "./state.js";
++import { call as tktRpc, client as tktClient, methods as tktMethods } from "./tkt-rpc.js";
+
+ function getActiveClient(app) {
+ 	let buf = app.state.buffers.get(app.state.activeBuffer);
+@@ -188,9 +189,11 @@
+ 	},
+ 	{
+ 		name: "help",
+-		description: "Show help menu",
++		usage: "[all]",
++		description: "Show help menu; all lists every command",
++		complete: (app, args) => (args.length === 0 ? ["all"] : []),
+ 		execute: (app, args) => {
+-			app.openHelp();
++			app.openHelp(args[0] === "all");
+ 		},
+ 	},
+ 	{
+@@ -479,6 +482,48 @@
+ 		execute: (app, args) => {
+ 			getActiveClient(app).send({ command: "LIST", params: args });
+ 			markServerBufferUnread(app);
++		},
++	},
++	{
++		name: "clear",
++		description: "Wipe the channel's history on the server, for everyone",
++		execute: (app) => {
++			let channel = getActiveChannel(app);
++			let bufID = app.state.activeBuffer;
++			tktRpc("ircd.clear", { channel }).then(() => {
++				app.setBufferState(bufID, () => ({ messages: [] }));
++			}).catch((err) => app.showError("Failed to clear " + channel + ": " + err.message));
++		},
++	},
++	{
++		name: "rpc",
++		usage: "list | <method> [key=value...] | <method> {json}",
++		description: "Call a tkt rpc method; the reply shows here only",
++		complete: (app, args) => (args.length === 0 ? ["list", ...tktMethods()] : []),
++		execute: (app, args) => {
++			let buf = app.state.buffers.get(app.state.activeBuffer);
++			if (!buf) {
++				throw new Error("Not in a buffer");
++			}
++			let say = (text) => {
++				let lines = text.split("\n");
++				if (lines.length > 40) {
++					lines = lines.slice(0, 40).concat(["… " + (lines.length - 40) + " more lines"]);
++				}
++				for (let line of lines) {
++					let msg = { prefix: { name: "rpc" }, command: "NOTICE", params: [buf.name, line || " "], tags: {} };
++					app.addChatMessage(buf.server, buf.name, msg);
++				}
++			};
++			tktClient().then((rpc) => {
++				let { method, params } = rpc.parse(args.join(" "));
++				if (!method) {
++					throw new Error("Missing method, or list");
++				}
++				return tktRpc(method === "list" ? "rpc.discover" : method, params);
++			}).then((result) => {
++				say(typeof result === "string" ? result : JSON.stringify(result, null, 2));
++			}).catch((err) => say("rpc failed: " + err.message));
+ 		},
+ 	},
+ ];
+--- a/components/app.js
++++ b/components/app.js
+@@ -1730,6 +1730,17 @@
+ 			}
+ 		}
+
++		// a console buffer's first word completes from what the page running the console offers
++		let active = this.state.buffers.get(this.state.activeBuffer);
++		let host = window.parent !== window && window.parent.tktConsole;
++		let client = active && this.clients.get(active.server);
++		if (!words.length && !prefix.startsWith("/") && host && host.complete && client && /^(wss?:\/\/)?tkt:/.test(client.params.url)) {
++			let repl = fromList(host.complete(active.name), prefix);
++			if (repl.length > 0) {
++				return repl.map((name) => name + " ");
++			}
++		}
++
+ 		if (prefix.startsWith("/")) {
+ 			let repl = fromList([...commands.keys()], prefix.slice(1));
+ 			return repl.map((cmd) => "/" + cmd);
+@@ -1753,8 +1764,8 @@
+ 		return fromList(buf.members.keys(), prefix);
+ 	}
+
+-	openHelp() {
+-		this.openDialog("help");
++	openHelp(all) {
++		this.openDialog("help", { all });
+ 	}
+
+ 	async handleBufferScrollTop() {
+@@ -2153,7 +2164,7 @@
+ 		case "help":
+ 			dialog = html`
+ 				<${Dialog} title="Help" onDismiss=${this.dismissDialog}>
+-					<${Help}/>
++					<${Help} all=${dialogData.all}/>
+ 				</>
+ 			`;
+ 			break;
+--- a/components/help.js
++++ b/components/help.js
+@@ -1,48 +1,12 @@
+ import { html } from "../lib/index.js";
+-import { keybindings } from "../keybindings.js";
+ import commands from "../commands.js";
+
+-function KeyBindingsHelp() {
+-	let l = keybindings.map((binding) => {
+-		let keys = [];
+-		if (binding.ctrlKey) {
+-			keys.push("Ctrl");
+-		}
+-		if (binding.altKey) {
+-			keys.push("Alt");
+-		}
+-		keys.push(binding.key);
++// the commands help lists unless asked for all; the rest still run when typed
++const shown = ["clear", "rpc", "mcp", "help", "join", "part", "close", "msg", "query", "me", "topic", "invite", "list"];
+
+-		keys = keys.map((name, i) => {
+-			return html`
+-				${i > 0 ? "+" : null}
+-				<kbd>${name}</kbd>
+-			`;
+-		});
+-
+-		return html`
+-			<dt>${keys}</dt>
+-			<dd>${binding.description}</dd>
+-		`;
+-	});
+-
+-	l.push(html`
+-		<dt><kbd>Tab</kbd></dt>
+-		<dd>Automatically complete nickname or channel</dd>
+-	`);
+-
+-	if (!window.matchMedia("(pointer: none)").matches) {
+-		l.push(html`
+-			<dt><strong>Middle mouse click</strong></dt>
+-			<dd>Close buffer</dd>
+-		`);
+-	}
+-
+-	return html`<dl>${l}</dl>`;
+-}
+-
+-function CommandsHelp() {
+-	let l = [...commands.keys()].map((name) => {
++function CommandsHelp({ all }) {
++	let names = all ? [...commands.keys()] : shown.filter((name) => commands.has(name));
++	let l = names.map((name) => {
+ 		let cmd = commands.get(name);
+
+ 		let usage = [html`<strong>/${name}</strong>`];
+@@ -59,12 +23,11 @@
+ 	return html`<dl>${l}</dl>`;
+ }
+
+-export default function Help() {
++export default function Help({ all }) {
+ 	return html`
+-		<h3>Key bindings</h3>
+-		<${KeyBindingsHelp}/>
+-
+ 		<h3>Commands</h3>
+-		<${CommandsHelp}/>
++		<${CommandsHelp} all=${all}/>
++		${all ? null : html`<p>Run <code>/help all</code> for every command.</p>`}
++		<p>Key bindings are in <a href="https://codeberg.org/emersion/gamja/src/tag/v1.0.0-beta.11/keybindings.js" target="_blank" rel="noopener">gamja's keybindings.js</a>.</p>
+ 	`;
+ }
+--- a/tkt-rpc.js
++++ b/tkt-rpc.js
+@@ -0,0 +1,41 @@
++// the tkt tracker's own jsonrpc client, rpc.js from its jsonrpc plugin, loaded once into this frame
++let loading = null;
++
++export function client() {
++	if (!loading) {
++		loading = new Promise((resolve, reject) => {
++			let script = document.createElement("script");
++			script.src = new URL("../../../jsonrpc/rpc.js", location.href).href;
++			script.onload = () => {
++				if (window.tkt && window.tkt.rpc) {
++					resolve(window.tkt.rpc);
++				} else {
++					reject(new Error("rpc.js gave no client"));
++				}
++			};
++			script.onerror = () => reject(new Error("cannot load the tkt rpc client"));
++			document.head.appendChild(script);
++		});
++	}
++	return loading;
++}
++
++export async function call(method, params) {
++	let rpc = await client();
++	try {
++		return await rpc.call(method, params || {}, { error: false });
++	} catch (err) {
++		throw new Error(err.data || err.message);
++	}
++}
++
++// the method names the tracker publishes, fetched on first use for completion; none until they arrive
++let known = null;
++
++export function methods() {
++	if (known === null) {
++		known = [];
++		call("rpc.discover").then((m) => { known = Array.isArray(m) ? m : []; }, () => {});
++	}
++	return known;
++}

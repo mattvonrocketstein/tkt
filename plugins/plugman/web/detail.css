@@ -1,0 +1,72 @@
+.tkt-plugin-detail { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5em; align-items: start; }
+.tkt-plugin-detail:not(.tkt-split) { grid-template-columns: 1fr; }
+.tkt-plugin-detail:not(.tkt-split) > .tkt-plugin-jsonpane { display: none; }
+.tkt-plugin-jsonpane pre { margin-top: 0; }
+@media (max-width: 800px) { .tkt-plugin-detail { grid-template-columns: 1fr; } }
+.tkt-plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17em, 1fr)); gap: .5em .75em; padding: 6px 0 8px; }
+.tkt-plugin-grid > .tkt-plugin { display: flex; min-width: 0; }
+.tkt-plugin-grid > .tkt-plugin[hidden] { display: none; }
+.tkt-switch { display: inline-flex; align-items: center; gap: .5em; cursor: pointer; user-select: none; font-size: .9em; font-weight: normal; margin: 0 .8em 0 auto; }
+.tkt-card-label:has(.tkt-switch):not(:has(> .tkt-tabs)) { display: flex; align-items: center; gap: .3em; }
+.tkt-card-label:has(.tkt-switch) .tkt-card-ctl { margin-left: 0; }
+.tkt-card-label:has(.tkt-switch[hidden]) .tkt-card-ctl { margin-left: auto; }
+.tkt-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.tkt-switch-track { position: relative; width: 2.2em; height: 1.2em; border-radius: 1em; background: rgba(127, 127, 127, .4); transition: background .15s; }
+.tkt-switch-track::after { content: ""; position: absolute; top: .15em; left: .15em; width: .9em; height: .9em; border-radius: 50%; background: #fff; transition: transform .15s; }
+.tkt-switch input:checked + .tkt-switch-track { background: var(--tkt-status-ok, #a3be8c); }
+.tkt-switch input:checked + .tkt-switch-track::after { transform: translateX(1em); }
+.tkt-switch input:focus-visible + .tkt-switch-track { outline: 2px solid #4299e1; outline-offset: 2px; }
+.tkt-plugin-on { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: middle; -webkit-mask: var(--tkt-icon) center / contain no-repeat; mask: var(--tkt-icon) center / contain no-repeat; }
+.tkt-plugin-up { display: inline-flex; vertical-align: middle; margin-right: .4em; opacity: .7; }
+.tkt-plugin-up:hover { opacity: 1; }
+.tkt-plugin-on-yes { background: var(--tkt-status-ok, #a3be8c); }
+.tkt-plugin-on-no { background: var(--tkt-status-bad, #bf616a); }
+.tkt-plugin-detail pre { max-height: 70vh; overflow: auto; }
+/* the actions page stacks one form per config file, each under a line naming the file */
+.tkt-jedison-layer { margin: 1em 0 .3em; font-weight: 600; }
+.tkt-jedison-layer:first-child { margin-top: 0; }
+.tkt-jedison-form { font-size: .9em; }
+.tkt-jedison-form fieldset { border: 1px solid rgba(127, 127, 127, .3); border-radius: 6px; margin: .4em 0; padding: .2em .6em .4em; min-width: 0; }
+/* the form, its sections and their records keep their boxes; anything deeper, such as a record's own lists, gets a faint rule down its left instead */
+.tkt-jedison-form fieldset fieldset fieldset fieldset { border: 0; border-left: 3px solid rgba(127, 127, 127, .45); border-radius: 0; padding: .1em 0 .2em .6em; }
+.tkt-jedison-form fieldset fieldset fieldset .jedi-array-item:has(> .jedi-array-item-body > [data-type="object"]) > .jedi-actions-slot { top: .35em; right: 0; }
+.tkt-jedison-form legend { display: flex; align-items: center; justify-content: space-between; gap: .5em; width: 100%; padding: 0; margin: 0; float: left; }
+.tkt-jedison-form legend + * { clear: both; }
+.tkt-jedison-form .jedi-legend { font-weight: 600; margin: 0; }
+/* a record's kind picker, such as command or skill, sits beside its heading */
+.tkt-jedison-form .jedi-editor-legend-left { display: flex; align-items: center; gap: .5em; }
+.tkt-jedison-form .jedi-editor-legend-left select { width: auto; font-weight: normal; }
+.tkt-jedison-form .jedi-children-slot > *, .tkt-jedison-form .jedi-array-item-body > * { margin: 0; }
+.tkt-jedison-form .jedi-array-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .3em; align-items: start; border-top: 1px dashed rgba(127, 127, 127, .3); padding-top: .2em; margin-top: .2em; }
+.tkt-jedison-form .jedi-array-item > .jedi-actions-slot { grid-column: 2; grid-row: 1; padding-top: .35em; white-space: nowrap; }
+.tkt-jedison-form .jedi-array-item > .jedi-array-item-body { grid-column: 1; grid-row: 1; }
+.tkt-jedison-form .jedi-array-item-body > [data-type="string"] { grid-template-columns: minmax(0, 1fr); }
+.tkt-jedison-form .jedi-array-item-body > [data-type="string"] > .jedi-label { display: none; }
+.tkt-jedison-form .jedi-array-item-body > [data-type] > .jedi-description, .tkt-jedison-form .jedi-array-item-body > [data-type] > .jedi-messages-slot { grid-column: 1; }
+.tkt-jedison-form .jedi-btn.tkt-icon-btn { width: 1.7em; height: 1.7em; padding: 0; margin-left: .15em; display: inline-flex; align-items: center; justify-content: center; font-size: .9em; }
+.tkt-jedison-form .jedi-array-item:first-of-type { border-top: 0; }
+/* a record in a list, such as an action, keeps its delete and move buttons inside its own box, on the heading's right */
+.tkt-jedison-form .jedi-array-item:has(> .jedi-array-item-body > [data-type="object"]) { grid-template-columns: minmax(0, 1fr); position: relative; }
+.tkt-jedison-form .jedi-array-item:has(> .jedi-array-item-body > [data-type="object"]) > .jedi-actions-slot { position: absolute; top: .75em; right: .7em; padding-top: 0; z-index: 1; }
+.tkt-jedison-form [data-type="string"], .tkt-jedison-form [data-type="boolean"], .tkt-jedison-form [data-type="number"], .tkt-jedison-form [data-type="integer"] { display: grid; grid-template-columns: 7em minmax(0, 1fr); column-gap: .6em; align-items: center; padding: .15em 0; }
+.tkt-jedison-form [data-type] > .jedi-label { margin: 0; font-weight: 500; opacity: .85; }
+.tkt-jedison-form [data-type] > .jedi-switcher-slot:empty { display: none; }
+/* a field with a bash or arguments picker beside its label puts the picker, then the field, in the value column */
+.tkt-jedison-form [data-type] > .jedi-switcher-slot:not(:empty) { justify-self: start; }
+.tkt-jedison-form [data-type] > textarea { grid-column: 2; min-height: 3.2em; resize: vertical; }
+.tkt-jedison-form [data-type] > .jedi-description, .tkt-jedison-form [data-type] > .jedi-messages-slot { grid-column: 2; }
+.tkt-jedison-form .jedi-description { opacity: .6; font-size: .85em; line-height: 1.3; margin: .1em 0 0; }
+.tkt-jedison-form input[type="text"], .tkt-jedison-form input:not([type]), .tkt-jedison-form input[type="number"], .tkt-jedison-form select, .tkt-jedison-form textarea { box-sizing: border-box; width: 100%; max-width: 100%; padding: .2em .45em; margin: 0; font: inherit; line-height: 1.4; height: auto; min-height: 0; border-radius: 4px; }
+.tkt-jedison-form .jedi-actions-slot { text-align: right; }
+.tkt-jedison-form .jedi-btn { font: inherit; font-size: .8em; text-transform: none; letter-spacing: 0; padding: .1em .55em; margin: 0 0 0 .25em; min-height: 0; line-height: 1.6; border-radius: 4px; }
+.tkt-jedison-form .jedi-btn[disabled] { opacity: .35; }
+.tkt-jedison-form .jedi-array-delete:not([disabled]):hover { color: var(--tkt-status-bad, #bf616a); }
+.tkt-jedison-form dialog { border-radius: 6px; }
+.tkt-jedison-tabs { display: flex; flex-wrap: wrap; gap: 1.1em; margin: 0 0 .6em; border-bottom: 1px solid rgba(127, 127, 127, .3); }
+.tkt-jedison-tabs a.tkt-tab { padding: 4px 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: inherit; opacity: .55; text-decoration: none; }
+.tkt-jedison-tabs a.tkt-tab:hover { opacity: .85; }
+.tkt-jedison-tabs a.tkt-tab.tkt-tab-active { opacity: 1; border-bottom-color: currentColor; }
+.tkt-jedison-tabs[hidden], .tkt-jedison-form .jedi-children-slot > [hidden] { display: none; }
+/* descriptions live in the field's tooltip, and show only while the field is being edited; jedison sets display inline */
+.tkt-jedison-form [data-type] > .jedi-description { display: none !important; }
+.tkt-jedison-form [data-type]:focus-within > .jedi-description { display: block !important; }

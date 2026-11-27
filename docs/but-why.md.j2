@@ -1,0 +1,39 @@
+# Why
+
+Fossil isn't buggy, but it's weird, and more like a framework than a solution.  (See also the upstream docs[^bugtheory] for more details.) Fossil *is* however very flexible, so that even a humble script like `tkt` can use it as a backend and present a different model.  Here's the stuff we're trying to work-around.
+
+<a id="the-big-one"></a>
+
+## The Big One
+
+By default, actual ticket-status in fossil is buried in an append-only log.  The `New Ticket` form saves the problem statement as the ticket's first comment.  Major corrections to the ticket's actual *spec* later  appear as basically more comments.  Current status shouldn't mean replaying / reconciling a log-stream, who knows what `shun` is supposed to mean!? =P
+
+Instead, `tkt` adds a `description` field that is replaced in place. Running `tkt edit` rewrites it, comments stay append-only beside it, and every earlier version of the description stays in fossil's change history. Nothing is shunned, and a ticket always reads as its current statement.
+
+<a id="the-other-ones"></a>
+
+## The Other Ones
+
+**Tags and dependencies.** Fossil has no tags, and no dependencies between tickets. tkt adds `tags` and `blockers` fields. `tkt block` checks each id as it is written, `tkt show` derives what a ticket blocks, and prose references come from fossil's own backlink index.
+
+**Showing a ticket.** No fossil command shows one ticket: `fossil ticket show` dumps a whole report as tab-separated text. tkt's `show`, `list` and `search` verbs print markdown, cross-references included.
+
+**Silent failures.** The `fossil ticket` command line fails silently:
+
+- a missing `mimetype` renders the body as plain text
+- an empty value is dropped, so clearing does nothing
+- a one-word value such as `-q` is taken as a fossil option
+- one `+` character separates append from replace
+
+Every tkt verb sets the mimetype, clears by writing a space, refuses option-like values before calling fossil, and chooses append or replace itself.
+
+**The web UI.** Fossil's is a whole version-control site: timeline, files, wiki and bug tracker, with many UX issues in the tracker regardless of theme. tkt's is tracker only. The landing page is tickets, the menu is trimmed, and the skin and UX get many improvements, including syntax highlighting. The ticket detail page is *normal*, with Close, Reopen, Edit and Tags.
+
+**Serving.** `fossil server` listens on every network interface. tkt serves only localhost, one server per tracker, and a new `serve` takes over from the old one.
+
+**Installing.** Installing a custom ticket setup rewrites whichever repository it's pointed at. `tkt init` refuses a repository that isn't already a tkt tracker, unless given `--adopt`.
+
+<a id="references"></a>
+## References
+
+[^bugtheory]: [Fossil's bug-tracking theory](https://fossil-scm.org/home/doc/trunk/www/bugtheory.wiki)

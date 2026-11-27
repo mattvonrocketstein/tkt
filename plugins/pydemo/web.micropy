@@ -1,0 +1,73 @@
+"""pydemo's page in the web ui, drawn by MicroPython. Its command is main.micropy."""
+import os
+import sys
+
+# the plugin's own folder holds what the command and the page share
+sys.path.insert(0, os.getenv("TKT_PLUGIN_DIR") or ".")
+from pydemo import NAME, TOLD, by_severity, interpreter, open_tickets, plugin_actions
+
+TABLER_ICONS = "https://cdn.jsdelivr.net/npm/@tabler/icons@3.19.0/icons/outline"
+
+
+def esc(text):
+    for a, b in (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ('"', "&quot;"), ("'", "&#39;")):
+        text = text.replace(a, b)
+    return text
+
+
+def card(label, body):
+    return '<div class="tkt-card"><div class="tkt-card-label">%s</div>\n<div class="tkt-card-body">%s</div></div>\n' % (esc(label), body)
+
+
+def action_buttons(home):
+    """A button per action: a script one runs in the browser, any other posts to the actions plugin, which starts its job."""
+    forms = ""
+    for a in plugin_actions():
+        label = esc(str(a.get("label") or a["name"]))
+        icon = '<img class="tkt-action-icon" src="%s/%s.svg" alt="" width="16" height="16">' % (TABLER_ICONS, esc(str(a["icon"]))) if a.get("icon") else ""
+        if "command" not in a and isinstance(a.get("script"), str):
+            opening = '<form class="tkt-action-script" data-script="%s">' % esc(a["script"])
+        else:
+            opening = '<form method="post" action="%s/ext/tkt/plugin/actions/run/%s">' % (esc(home), esc(a["name"]))
+        forms += '%s<button title="%s">%s%s</button></form>\n' % (opening, label, icon, label)
+    return '<div class="tkt-ui-actions">\n%s</div>' % forms if forms else "<p>No actions; is the actions plugin on?</p>"
+
+
+def reply(status, title, body):
+    """One page, as fossil expects from an extension: the div it wraps in the site's skin and titles."""
+    sys.stdout.write("Status: %s\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" % status)
+    sys.stdout.write("<div class='fossil-doc' data-title='%s'>\n%s</div>\n" % (esc(title), body))
+
+
+def page():
+    script = os.getenv("SCRIPT_NAME") or ""
+    base = script[: -len("/web.micropy")] if script.endswith("/web.micropy") else script
+    where = os.getenv("PATH_INFO") or ""
+    if where not in ("", "/"):
+        reply(404, "404", "<p>no page %s</p>\n" % esc(where))
+        return
+    tickets = open_tickets()
+    rows = by_severity(tickets)
+    top = max([n for _, n in rows] or [1])
+    bars = "".join(
+        '<div class="tkt-pydemo-row"><span>%s</span><span class="tkt-pydemo-bar" style="width: %d%%"></span><span>%d</span></div>\n'
+        % (esc(s), max(2, n * 100 // top), n)
+        for s, n in rows
+    )
+    home = base[: -len("/ext/tkt/plugin/" + NAME)] if base.endswith("/ext/tkt/plugin/" + NAME) else ""
+    newest = "".join(
+        '<li><a href="%s/tktview/%s"><code>%s</code></a> %s <span class="tkt-card-meta">%s</span></li>\n'
+        % (esc(home), esc(t["id"]), esc(t["id"]), esc(t["title"]), esc(t["severity"]))
+        for t in tickets[:8]
+    )
+    told = "".join("<tr><td><code>%s</code></td><td>%s</td></tr>\n" % (n, esc(os.getenv(n) or "-")) for n in TOLD)
+    body = '<link rel="stylesheet" href="%s/pydemo.css">\n' % esc(base)
+    body += '<p class="tkt-card-meta">This page is drawn by %s, from a plugin whose page entry is a MicroPython file.</p>\n' % esc(interpreter())
+    body += card("Open tickets by severity", '<div class="tkt-pydemo">%s</div>' % (bars or "<p>No open tickets.</p>"))
+    body += card("Newest open tickets", '<ul class="tkt-pydemo-list">%s</ul>' % newest if newest else "<p>No open tickets.</p>")
+    body += card("Actions", action_buttons(home) + '<p class="tkt-card-meta">Calls through jsonrpc and a job run by the actions plugin, all declared in this plugin\'s tkt.json. The ui plugin\'s own components are on <a href="%s/ext/tkt/plugin/ui">its page</a>.</p>' % esc(home))
+    body += card("What tkt told this plugin", '<table class="tkt-pydemo-told">%s</table>' % told)
+    reply(200, "MicroPython", body)
+
+
+page()

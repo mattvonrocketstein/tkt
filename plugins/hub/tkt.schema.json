@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hub plugin",
+  "description": "The hub plugin's part of tkt config: plugins.hub, over the plugin schema all plugins share.",
+  "$ref": "../plugman/tkt.schema.json#/$defs/plugin",
+  "x-defaultProperties": [
+    "menu",
+    "websocket",
+    "services"
+  ],
+  "properties": {
+    "services": {
+      "title": "Services",
+      "type": "object",
+      "properties": {
+        "hub": {
+          "$ref": "../plugman/tkt.schema.json#/$defs/service",
+          "title": "Hub",
+          "description": "websocketd in a container; tkt hub up runs it on this port, unless TKT_SERVICE_PORT is set.",
+          "properties": {
+            "port": {
+              "default": "{port}+9016"
+            }
+          }
+        }
+      }
+    }
+  }
+}

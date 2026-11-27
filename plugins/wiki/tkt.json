@@ -1,7 +1,43 @@
-// What the wiki plugin gives a tracker's config, under plugins.wiki: its entries in the main menu.
 {
+  "core": true,
+  "urn_browser": true,
+  "main": "/rptview?title=Wiki+Pages",
+  "shortcut": [
+    {
+      "key": "w",
+      "url": "/rptview?title=Wiki+Pages",
+      "label": "wiki"
+    }
+  ],
   "menu": [
-    {"label": "New Wiki Page", "icon": "text-plus", "url": "/wikinew", "cap": "f"},
-    {"label": "Project Wiki", "icon": "hexagon-letter-w", "url": "/rptview?title=Wiki+Pages", "cap": "j"}
+    {
+      "label": "New Wiki Page",
+      "group": "new",
+      "icon": "text-plus",
+      "url": "/wikinew",
+      "cap": "f"
+    },
+    {
+      "label": "Project Wiki",
+      "icon": "hexagon-letter-w",
+      "url": "/rptview?title=Wiki+Pages",
+      "cap": "j"
+    }
+  ],
+  "actions": [
+    {
+      "name": "template-echo",
+      "label": "Echo Template Name",
+      "icon": "template",
+      "scope": "template",
+      "command": "echo template: {wiki_page}"
+    },
+    {
+      "name": "wiki-elaborate",
+      "label": "Elaborate",
+      "icon": "sparkles",
+      "scope": "instance",
+      "prompt": "@{plugin_dir}/prompts/wiki-elaborate.prompt"
+    }
   ]
 }

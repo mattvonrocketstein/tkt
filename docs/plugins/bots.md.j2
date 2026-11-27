@@ -1,0 +1,54 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Bots[^sopel] on the [ircd](ircd.md) server, run in docker as the `bots` service: one for tkt, and one per agent in the [harness](harness.md) config. In a [session](session.md)'s channel, an agent's bot reads that channel's ticket, wiki page, board or prompt.
+{%- endblock %}
+{% block cli_notes %}
+
+The `bots` service runs `tkt bots up`, so it starts and stops with the rest:
+
+```bash
+tkt services start bots
+```
+{%- endblock %}
+{% block config -%}
+The plugin's defaults, from [tkt.json](tkt.json):
+
+{{ self.defaults() }}
+
+The channels are seeded when the bots start, and the web client joins them. Besides these, each agent gets `#agent-<name>`, and each engine among the [inference](inference.md) services gets `#<engine>`, such as `#ollama`:
+
+```json
+{"plugins": {"bots": {"channels": {"#release": {"topic": "release coordination"}}}}}
+```
+{%- endblock %}
+{% block body -%}
+<a id="bots"></a>
+## Bots
+
+`tkt` sits in `#tkt` and answers `echo` and `ticket <id>`, which shows a ticket.
+
+Every entry under `plugins.harness.agents` also gets a bot, named after the agent, with a home channel `#agent-<name>`. Every line in its home channel, or said to it by name elsewhere, is a prompt: the bot runs the agent once, read-only, with the recent channel history, and replies in a few lines. The default agent, the one the top-level `agent` key names or repeats, also answers any line from a person that @mentions no bot. An agent whose name can't be an IRC nick gets no bot.
+
+An agent is a command with `{prompt}`, short for the `cli` backend, or names an [inference](inference.md) service as its backend, with a model. An inference agent's bot also joins its engine's channel.
+
+```json
+{
+  "plugins": {"harness": {"agents": {
+    "sonnet": "claude -p {prompt} --model sonnet",
+    "haiku": {"backend": "cli", "tags": ["claude"], "cmd": "claude -p {prompt} --model haiku"},
+    "qwen3": {"backend": "ollama", "model": "qwen3:latest"}
+  }}}
+}
+```
+
+<a id="rpc"></a>
+## RPC
+
+Published through [jsonrpc]({{ site }}/plugins/jsonrpc/) while the plugin is active.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `bots.list` | | Every bot, with its kind and the channels it joins |
+
+[^sopel]: Sopel: [sopel.chat](https://sopel.chat)
+{% endblock %}

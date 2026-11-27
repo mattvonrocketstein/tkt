@@ -1,0 +1,21 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Kanban boards for tickets, with drag and drop between columns.
+{%- endblock %}
+{% block web -%}
+**Kanban** in the menu opens the boards. Dragging a ticket card to another column changes the ticket to match.
+
+{% set img = "../../docs/img/shots/" if target == "github" else "docs/img/shots/" -%}
+<table align=center>
+<tr><td align="center"><a href="{{ img }}kanban-demo-light.png"><img src="{{ img }}kanban-demo-light.png" width="260" alt="Demo board"></a><br><sub>Demo board</sub></td><td align="center"><a href="{{ img }}kanban-demo-dark.png"><img src="{{ img }}kanban-demo-dark.png" width="260" alt="Demo board, dark"></a><br><sub>Demo board, dark</sub></td><td align="center"><video src="{{ img | replace('/shots/', '/video/') }}kanban-groom-dark.mp4" width="260" controls muted playsinline preload="metadata"></video><br><sub>Groom Board moves started work to WIP</sub></td></tr>
+</table>
+{%- endblock %}
+{% block body -%}
+## Boards
+
+Boards are configured under `boards` in [tkt.json](tkt.json). A board with a `when` query is shown only while that query finds a row.
+
+## Demo content
+
+The **Demo** board shows only tickets tagged `demo`, in Open, WIP, Review and Done lanes. `tkt init --demo` adds nine demo tickets spread over all four lanes, tagged `demo kanban`, with titles that start `DEMO:`. The board also shows the demo tickets [ui]({{ site }}/plugins/ui/) adds. Like other demo content, they're added on every `--demo` run and never by a plain `tkt init`, and the board stays hidden until a ticket tagged `demo` exists.
+{% endblock %}

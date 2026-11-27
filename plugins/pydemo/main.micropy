@@ -1,0 +1,55 @@
+"""pydemo's command, tkt pydemo: a tkt plugin written in MicroPython. Its page is web.micropy.
+
+It needs a micropython on the path and nothing else: it learns about tkt from its environment, and asks tkt for tickets as json.
+"""
+import json
+import os
+import sys
+
+# the plugin's own folder holds what the command and the page share
+sys.path.insert(0, os.getenv("TKT_PLUGIN_DIR") or ".")
+from pydemo import NAME, TOLD, by_severity, die, interpreter, open_tickets
+
+USAGE = "usage: tkt %s [summary | env]" % NAME
+HELP = {"name": NAME, "summary": "a demo plugin written for MicroPython",
+        "commands": [
+            {"name": "summary", "summary": "the open tickets, counted by severity; the default"},
+            {"name": "env", "summary": "the interpreter, and what tkt told the plugin through its environment"}]}
+
+
+def summary():
+    tickets = open_tickets()
+    print("%d open ticket(s)" % len(tickets))
+    rows = by_severity(tickets)
+    if not rows:
+        return
+    width = max(len(s) for s, _ in rows)
+    top = max(n for _, n in rows)
+    for severity, n in rows:
+        bar = "#" * max(1, n * 30 // top)
+        print("%s%s  %s %d" % (severity, " " * (width - len(severity)), bar, n))
+
+
+def env():
+    print("interpreter  %s" % interpreter())
+    for name in TOLD:
+        print("%s  %s" % (name, os.getenv(name) or "-"))
+
+
+def main(args):
+    verb = args[0] if args else "summary"
+    if len(args) > 1:
+        die(USAGE, 2)
+    if verb == "init":
+        return
+    if verb in ("help", "-h", "--help"):
+        print(json.dumps(HELP))
+    elif verb == "summary":
+        summary()
+    elif verb == "env":
+        env()
+    else:
+        die(USAGE, 2)
+
+
+main(sys.argv[1:])

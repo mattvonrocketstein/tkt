@@ -1,0 +1,84 @@
+{
+  "requires": {
+    "tools": [
+      "uv"
+    ]
+  },
+  "menu": [
+    {
+      "label": "Harness",
+      "icon": "robot",
+      "group": "agents"
+    },
+    {
+      "label": "Roles",
+      "url": "/ext/tkt/plugin/harness/roles",
+      "icon": "masks-theater",
+      "group": "agents"
+    }
+  ],
+  "agents": {
+    "qwen3": {
+      "backend": "ollama",
+      "tags": [
+        "local"
+      ],
+      "model": "qwen3:latest"
+    }
+  },
+  "actions": [
+    {
+      "name": "ticket-elaborate",
+      "label": "Elaborate",
+      "icon": "sparkles",
+      "scope": "ticket",
+      "uvx": "aql",
+      "steps": [
+        {
+          "name": "status",
+          "fields": {
+            "status": [
+              "Open",
+              "WIP",
+              "Closed"
+            ],
+            "why": "the reason for the status, in one sentence"
+          },
+          "prompt": "@{plugin_dir}/prompts/10-status.prompt"
+        },
+        {
+          "name": "triage",
+          "fields": {
+            "type": null,
+            "priority": null,
+            "severity": null
+          },
+          "prompt": "@{plugin_dir}/prompts/20-triage.prompt"
+        },
+        {
+          "name": "tags",
+          "fields": {
+            "tags": null
+          },
+          "prompt": "@{plugin_dir}/prompts/30-tags.prompt"
+        }
+      ],
+      "verdict": {
+        "field": "status",
+        "map": {
+          "WIP": "wip",
+          "Open": "open",
+          "Closed": "resolved"
+        },
+        "else": "unsure",
+        "why": "why"
+      },
+      "verdicts": [
+        "wip",
+        "open",
+        "resolved",
+        "unsure"
+      ]
+    }
+  ]
+}

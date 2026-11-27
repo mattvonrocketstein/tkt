@@ -1,0 +1,4 @@
+/* git's icons on the links tkt.ref makes for it, by kind */
+a.tkt-ref-git { --tkt-ref-icon: url("/uv/plugin/git/icons/git-branch.svg"); }
+a.tkt-ref-git[data-kind="dir"] { --tkt-ref-icon: url("/uv/plugin/git/icons/folder.svg"); }
+

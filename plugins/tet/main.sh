@@ -9,28 +9,17 @@
 # that the target has not changed since. Proposals live in fx_proposal, beside fossil's own tables: the fx_ prefix
 # keeps it through fossil rebuild and lets report sql read it. It does not sync to clones, so it is working state; an
 # applied proposal leaves its record on the ticket or page.
-# tet sources tkt for its shared helpers (locate, sqlq, lit, the cgi plumbing); sourcing runs none of tkt's cli.
-# tkt is $TET_TKT, else the tkt link in .tkt/ext, one level above this ext/tet/main (reached through .tkt/bin/tet or
-# directly), else the one on PATH
-tet_tkt() {
-  local self=$0 real
-  case "$self" in */*) ;; *) self=$(command -v "$self") ;; esac
-  real=$(readlink -f "$self" 2>/dev/null || printf '%s' "$self")
-  if [ -n "${TKT_LIB:-}" ]; then printf '%s' "$TKT_LIB"
-  elif [ -n "${TET_TKT:-}" ]; then printf '%s' "$TET_TKT"
-  elif [ -x "$(dirname "$(dirname "$real")")/tkt" ]; then printf '%s' "$(dirname "$(dirname "$real")")/tkt"
-  else command -v tkt || { printf 'tet: tkt not found beside tet or on PATH; set TET_TKT\n' >&2; exit 1; }
-  fi
-}
+
 # as the shim, the fossil first on PATH is tet's stand-in; drop it so fossil means the real one again
 TET_AS_FOSSIL=${TET_SHIM:-}
 unset TET_SHIM
 if [ -n "${TET_DIR:-}" ] && [ -n "$TET_AS_FOSSIL" ]; then PATH=${PATH#"$TET_DIR:"}; fi
-TET_LIB=$(tet_tkt)
-# the tkt to run back as a command: the one that ran tet, when it says which, else the file tet sources
-TET_TKT=${TET_TKT:-${TKT_SELF:-$TET_LIB}}
-# shellcheck source=tkt
-source "$TET_LIB"
+# tkt is the file the tkt that ran this plugin names, else the tkt beside the folder of plugins this one is in
+tkt=${TKT_LIB:-$(dirname "$(dirname "$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")")")/tkt}
+# the tkt to run back as a command: the one that ran this plugin, when it says which, else the file sourced
+TET_TKT=${TKT_SELF:-$tkt}
+# shellcheck source=../../tkt
+source "$tkt"
 set -eo pipefail
 
 PROG=tet
@@ -38,25 +27,18 @@ PROG=tet
 PROPOSABLE='new edit comment tag block parent set close wiki'
 WRITES="'ticket add' 'ticket set' 'wiki create' 'wiki commit'"
 
-usage() {
-  cat <<'EOF'
-tet: proposals for a tkt tracker. tkt itself never runs or mentions tet.
+TET_HELP='{"name": "tet", "summary": "proposals for a tkt tracker",
+  "commands": [
+    {"name": "init", "summary": "create or migrate the proposals table; the review page is served at /ext/tkt/plugin/tet while tkt serve runs"},
+    {"name": "propose", "args": "[--run R] [--why W] [--group G] <tkt verb> [args...]", "summary": "run a tkt write verb, recording its changes instead of making them; prints \"proposed <id>\". stdin goes to tkt as usual. run defaults to $TET_RUN, else manual. proposable: new edit comment tag block parent set close wiki"},
+    {"name": "list", "args": "[-f default|md|json | --json]", "summary": "pending proposals: id, verb, target, command, why and run"},
+    {"name": "accept", "args": "<id>...", "summary": "accept and apply pending proposals"},
+    {"name": "reject", "args": "<id>...", "summary": "reject pending proposals"},
+    {"name": "help"}],
+  "notes": ["The tracker is $TKT_DB, else the nearest .tkt.fossil here or above."]}'
 
-  tet init                              create or migrate the proposals table; the review page is served at
-                                        /ext/tkt/ext/tet/main.sh while tkt serve runs
-  tet propose [--run R] [--why W] [--group G] <tkt verb> [args...]
-                                        run a tkt write verb, recording its changes instead of making them;
-                                        prints "proposed <id>". stdin goes to tkt as usual. run defaults to
-                                        $TET_RUN, else manual. proposable: new edit comment tag block parent set
-                                        close wiki
-  tet list                              pending proposals, as markdown
-  tet accept <id>...                    accept and apply pending proposals
-  tet reject <id>...                    reject pending proposals
-  tet help
-
-The tracker is $TKT_DB, else the nearest .tkt.fossil here or above.
-EOF
-}
+# help is json, which tkt draws
+usage() { printf '%s\n' "$TET_HELP"; }
 
 # this file's own path with links resolved, which the stand-in for fossil runs
 real_path() {
@@ -76,13 +58,13 @@ verb_init() {
   fi
   [ -f "$PLUGIN_SQL/schema.sql" ] || die "missing $PLUGIN_SQL/schema.sql"
   sqlq ".read '$PLUGIN_SQL/schema.sql'" "delete from reportfmt where title in ('Proposals','Decided Proposals');"
-  note "ready at $REPO; the review page is $PLUGIN_URL/main.sh while tkt serve runs"
+  note "ready at $REPO; the review page is $PLUGIN_URL while tkt serve runs"
 }
 
 # the target's version now, in the terms base was recorded in: a ticket's tkt_mtime, or a wiki page's artifact
 version_of() {
   case "$1" in
-    wiki:*) sqlq "select b.uuid from event e join blob b on b.rid=e.objid where e.type='w' and substr(e.comment,2)=$(lit "${1#wiki:}") order by e.mtime desc, e.objid desc limit 1;" ;;
+    wiki:*) sqlq "select b.uuid from event e join blob b on b.rid=e.objid where e.type='w' and substr(e.comment,1,1) in ('+',':','-') and substr(e.comment,2)=$(lit "${1#wiki:}") order by e.mtime desc, e.objid desc limit 1;" ;;
     ?*) sqlq "select tkt_mtime from ticket where substr(tkt_uuid,1,10)=$(lit "$1");" ;;
   esac
 }
@@ -208,143 +190,25 @@ verb_reject() { [ $# -gt 0 ] || die 'usage: tet reject <id>...'; ready || die 'r
 verb_status() { sqlq "select id || ' ' || status || coalesce(': ' || replace(result, char(10), ' '), '') from fx_proposal where id in ($(IFS=,; echo "$*")) order by id;"; }
 
 verb_list() {
+  local fmt fmt_rest q out
+  format_args 'default md json' 'usage: tet list [-f default|md|json | --json]' "$@"
+  [ ${#fmt_rest[@]} = 0 ] || misuse 'usage: tet list [-f default|md|json | --json]'
   ready || die 'run tet init'
-  { printf '.mode markdown\n.headers on\n'
-    printf "select id, verb, coalesce(target,'') as target, (select group_concat(value,' ') from json_each(argv)) as command, coalesce(why,'') as why, run from fx_proposal where status='pending' order by run, grp, id;\n"
-  } | fossil sql -R "$REPO"
-}
-
-# --- the review page: fossil's /ext CGI. this file is .tkt/ext/tet/main, and tkt serve passes .tkt/ext as the
-# extroot; its js and css beside it are served as static files. routes, under /ext/tet/main.sh:
-#   GET  /           pending proposals to decide, and recent outcomes
-#   POST /decide     d=<id>:<accept|reject>, repeated: record and apply; with ajax=1 answer with the settled rows
-# output opening with a fossil-doc div is wrapped in the repository's skin, so the page wears tkt's styles
-
-# tkt's cgi_env, plus the tracker's root url for links out of /ext
-tet_cgi_env() {
-  cgi_env
-  plugin_use
-  ROOT=${BASE%%/ext/*}
-}
-
-# every value of one field in a urlencoded string, one per line; bash's printf decodes the \x escapes
-form_fields() {
-  printf '%s\n' "$2" | tr '&' '\n' | sed -n "s/^$1=//p" | while IFS= read -r v; do
-    v=${v//+/ }
-    printf '%b\n' "${v//%/\\x}"
-  done
-}
-
-# rows are built in sql, which escapes every value it puts into markup, so a body or a result holding html shows as text
-hx() { printf "replace(replace(replace(replace(coalesce(%s,''),'&','&amp;'),'<','&lt;'),'>','&gt;'),'\"','&quot;')" "$1"; }
-cmd_sql() { printf "(select group_concat(case when value glob '*[ ]*' or value = '' then quote(value) else value end, ' ') from json_each(p.argv))"; }
-target_sql() {
-  printf "case when p.target is null then '' when p.target like 'wiki:%%' then '<a href=\"%s/wiki?name=' || %s || '\">' || %s || '</a>' else '<a href=\"%s/tktview/' || p.target || '\">' || p.target || '</a>' end" \
-    "$ROOT" "$(hx 'substr(p.target,6)')" "$(hx 'substr(p.target,6)')" "$ROOT"
-}
-expander_sql() {
-  printf "case when trim(coalesce(%s,'')) = '' then '' else '<details><summary>' || %s || '</summary><pre>' || %s || '</pre></details>' end" \
-    "$1" "$(hx "substr(trim($1),1,min(80,instr(trim($1)||char(10),char(10))-1))")" "$(hx "$1")"
-}
-# the accept button says what accepting does
-accept_label_sql() {
-  printf "case p.verb when 'new' then 'File' when 'edit' then 'Rewrite' when 'comment' then 'Comment' when 'tag' then 'Tag' when 'block' then 'Block' when 'parent' then 'Reparent' when 'set' then 'Set' when 'close' then 'Close' when 'wiki' then 'Write page' else 'Accept' end"
-}
-
-pending_rows() {
-  sqlq "select '<tr data-proposal=\"' || p.id || '\"><td><input type=\"checkbox\" class=\"tet-pick\" aria-label=\"Select proposal ' || p.id || '\"> ' || p.id || '</td>'
-    || '<td>' || $(hx p.verb) || '</td><td>' || $(target_sql) || '</td><td>' || $(hx 'coalesce(t.title,substr(p.target,6))') || '</td>'
-    || '<td><code>' || $(hx "$(cmd_sql)") || '</code></td><td>' || $(expander_sql p.body) || '</td><td>' || $(hx p.why) || '</td><td>' || $(hx p.run) || '</td>'
-    || '<td><span class=\"tkt-ago\" data-utc=\"' || p.created_at || '\">' || p.created_at || '</span></td>'
-    || '<td class=\"tet-decide\"><button type=\"button\" data-d=\"accept\">' || $(accept_label_sql) || '</button><button type=\"button\" data-d=\"reject\">Reject</button></td></tr>'
-    from fx_proposal p left join ticket t on p.target not like 'wiki:%' and substr(t.tkt_uuid,1,10)=p.target
-    where p.status='pending' order by p.run, p.grp, p.id;"
-}
-
-# settled rows, newest first: the recent ones, or exactly the ids given (what a submit just decided)
-settled_rows() {
-  local where="p.status<>'pending'" limit='limit 50'
-  if [ -n "$1" ]; then where="p.id in ($1) and $where"; limit=; fi
-  sqlq "select '<tr data-proposal=\"' || p.id || '\" class=\"tet-settled-' || p.status || '\"><td>' || p.id || '</td>'
-    || '<td><span class=\"tet-state tet-state-' || p.status || '\">' || p.status || '</span></td>'
-    || '<td>' || $(hx p.verb) || '</td><td>' || $(target_sql) || '</td><td><code>' || $(hx "$(cmd_sql)") || '</code></td>'
-    || '<td>' || $(expander_sql p.result) || '</td><td>' || $(hx p.decided_by) || '</td>'
-    || '<td><span class=\"tkt-ago\" data-utc=\"' || coalesce(p.applied_at,p.decided_at) || '\">' || coalesce(p.applied_at,p.decided_at) || '</span></td></tr>'
-    from fx_proposal p where $where order by coalesce(p.applied_at,p.decided_at) desc, p.id desc $limit;"
-}
-
-route_page() {
-  local n
-  printf 'Status: 200\r\nContent-Type: text/html; charset=utf-8\r\n\r\n'
-  printf "<div class='fossil-doc' data-title='Proposals'>\n"
-  if ! ready; then printf '<p>This tracker has no proposals table; run <code>tet init</code>.</p></div>\n'; return; fi
-  n=$(sqlq "select count(*) from fx_proposal where status='pending';")
-  printf '<link rel="stylesheet" href="%s%s/css/tet.css">\n' "$ROOT" "$PLUGIN_URL"
-  printf '<div id="tet">\n'
-  card_open tet-card-pending "Pending <span class=\"tkt-card-meta tet-pending-count\">$n</span>"
-  printf '<div class="tet-bar"><label><input type="checkbox" class="tet-pickall"> All</label>'
-  printf '<button type="button" data-bulk="accept">Accept checked</button><button type="button" data-bulk="reject">Reject checked</button>'
-  printf '<button type="button" data-bulk="">Undecide checked</button><span class="tet-count"></span>'
-  printf '<form method="post" action="%s/decide"><button type="submit" class="tet-submit" disabled>Submit</button></form></div>\n' "$BASE"
-  printf '<table class="report tet-pending"><thead><tr><th>Proposal</th><th>Verb</th><th>Ticket</th><th>Title</th><th>Command</th><th>Body</th><th>Why</th><th>Run</th><th>Created</th><th>Decide</th></tr></thead><tbody>\n'
-  pending_rows
-  printf '</tbody></table>\n<p class="tet-empty"%s>Nothing pending.</p>\n' "$([ "$n" = 0 ] || echo ' hidden')"
-  card_close
-  card_open tet-card-settled 'Settled <span class="tkt-card-meta">most recent 50</span>'
-  printf '<table class="report tet-settled"><thead><tr><th>Proposal</th><th>Status</th><th>Verb</th><th>Ticket</th><th>Command</th><th>Result</th><th>By</th><th>Settled</th></tr></thead><tbody>\n'
-  settled_rows
-  printf '</tbody></table>\n'
-  card_close
-  printf '</div>\n'
-  printf '<script src="%s%s/js/tet.js"></script>\n' "$ROOT" "$PLUGIN_URL"
-  printf '</div>\n'
-}
-
-# only pending proposals change, so a stale page or a second submit cannot overturn a decision; one bad decision
-# refuses the whole batch
-route_decide() {
-  local d body acc=() rej=() all=
-  [ "$REQUEST_METHOD" = POST ] || cgi_fail_text 405 'decisions are sent only by a POST'
-  cgi_same_origin || cgi_fail_text 403 "refused a request from another site (referer: ${HTTP_REFERER:-none})"
-  ready || cgi_fail_text 503 'this tracker has no proposals table; run tet init'
-  body=$(cgi_body)
-  while IFS= read -r d; do
-    [ -n "$d" ] || continue
-    case "$d" in
-      *[!0-9]*:accept|*[!0-9]*:reject|:*) cgi_fail_text 400 "bad decision: $d" ;;
-      *:accept) acc+=("${d%:*}") ;;
-      *:reject) rej+=("${d%:*}") ;;
-      *) cgi_fail_text 400 "bad decision: $d" ;;
-    esac
-    all="$all${all:+,}${d%:*}"
-  done < <(form_fields d "$body")
-  [ -n "$all" ] || cgi_fail_text 400 'no decisions sent'
-  [ ${#rej[@]} -eq 0 ] || decide rejected "$USER" "${rej[@]}"
-  [ ${#acc[@]} -eq 0 ] || decide accepted "$USER" "${acc[@]}"
-  if [ "$(printf '%s\n' "$body" | tr '&' '\n' | sed -n 's/^ajax=//p' | head -n 1)" = 1 ]; then
-    printf 'Content-Type: text/html; charset=utf-8\r\n\r\n'
-    settled_rows "$all"
-    return
-  fi
-  printf 'Status: 303 See Other\r\nLocation: %s\r\n\r\n' "$HTTP_REFERER"
-}
-
-cgi_main() {
-  tet_cgi_env
-  case "${PATH_INFO:-}" in
-    '') route_page ;;
-    /decide) route_decide ;;
-    *) cgi_fail 404 "no page ${PATH_INFO}" ;;
+  q="select id, verb, coalesce(target,'') as target, (select group_concat(value,' ') from json_each(argv)) as command, coalesce(why,'') as why, run from fx_proposal where status='pending' order by run, grp, id;"
+  case "$fmt" in
+    default) printf '.mode list\n.headers off\n.separator " | "\n%s\n' "$q" | fossil sql -R "$REPO" ;;
+    md) printf '.mode markdown\n.headers on\n%s\n' "$q" | fossil sql -R "$REPO" ;;
+    json) out=$(printf '.mode json\n%s\n' "$q" | fossil sql -R "$REPO"); printf '%s\n' "${out:-[]}" ;;
   esac
 }
 
 main() {
   if [ -n "$TET_AS_FOSSIL" ] && [ -n "${TET_DIR:-}" ]; then shim "$@"; return; fi
-  if [ $# -eq 0 ] && [ -n "${GATEWAY_INTERFACE:-}" ] && [ -n "${FOSSIL_REPOSITORY:-}" ]; then cgi_main; return; fi
   local verb=${1:-help}
   [ $# -eq 0 ] || shift
   case "$verb" in
     help|-h|--help) usage; return ;;
+    ls) verb=list ;;
     init|propose|list|accept|reject) ;;
     *) usage >&2; die "unknown verb: $verb" ;;
   esac
@@ -353,5 +217,8 @@ main() {
   [ -f "$REPO" ] || die "no tracker at $REPO; run tkt init first"
   "verb_$verb" "$@"
 }
+
+# the page, web.sh, sources this file for what is above and runs the review page itself
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
 main "$@"

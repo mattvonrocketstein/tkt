@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harness plugin",
+  "description": "The harness plugin's part of tkt config: plugins.harness, over the plugin schema all plugins share.",
+  "$ref": "../plugman/tkt.schema.json#/$defs/plugin",
+  "x-defaultProperties": [
+    "agents",
+    "classifiers"
+  ],
+  "properties": {
+    "agents": {
+      "title": "Agents",
+      "description": "Agents by name, for agent and an action's agent to pick from; each gets a bot of its own in the irc plugin.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "../plugman/tkt.schema.json#/$defs/agentName"
+      },
+      "additionalProperties": {
+        "x-switcherInput": "select-inline",
+        "anyOf": [
+          {
+            "$ref": "../plugman/tkt.schema.json#/$defs/agentCommand"
+          },
+          {
+            "title": "Agent",
+            "x-switcherTitle": "Backend",
+            "type": "object",
+            "required": [
+              "backend"
+            ],
+            "properties": {
+              "backend": {
+                "title": "Backend",
+                "description": "cli, or the name of an inference service.",
+                "type": "string"
+              },
+              "cmd": {
+                "$ref": "../plugman/tkt.schema.json#/$defs/agentCommand"
+              },
+              "model": {
+                "title": "Model",
+                "description": "For an inference backend: the model it serves.",
+                "type": "string"
+              },
+              "tags": {
+                "title": "Tags",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "classifiers": {
+      "$ref": "../plugman/tkt.schema.json#/$defs/classifiers"
+    }
+  }
+}

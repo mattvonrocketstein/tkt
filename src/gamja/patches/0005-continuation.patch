@@ -1,0 +1,101 @@
+Grouped messages, generic enough to offer upstream; it depends on no other patch here.
+- A message or notice that follows one from the same sender within five minutes, with no separator, fold or other line between them, is a continuation.
+- Its log line gets the continuation class, and by default keeps its timestamp and nick only as space, so a run of lines reads as one block.
+
+--- a/components/buffer.js
++++ b/components/buffer.js
+@@ -92,9 +92,24 @@
+ 	return false;
+ }
+
++// how close in time a message from the same sender must follow to continue the previous one
++const CONTINUATION_WINDOW = 5 * 60 * 1000;
++
++function isTalk(msg) {
++	return (msg.command === "PRIVMSG" || msg.command === "NOTICE") && msg.prefix && !irc.parseCTCP(msg);
++}
++
++function isContinuation(prev, msg) {
++	if (!prev || prev.command !== msg.command || prev.prefix.name !== msg.prefix.name) {
++		return false;
++	}
++	let delta = new Date(msg.tags.time) - new Date(prev.tags.time);
++	return delta >= 0 && delta < CONTINUATION_WINDOW;
++}
++
+ class LogLine extends Component {
+ 	shouldComponentUpdate(nextProps) {
+-		return this.props.message !== nextProps.message || this.props.redacted !== nextProps.redacted;
++		return this.props.message !== nextProps.message || this.props.redacted !== nextProps.redacted || this.props.continuation !== nextProps.continuation;
+ 	}
+
+ 	render() {
+@@ -377,6 +392,10 @@
+
+ 		if (!content) {
+ 			return null;
++		}
++
++		if (this.props.continuation) {
++			lineClass += " continuation";
+ 		}
+
+ 		return html`
+@@ -708,11 +727,12 @@
+ 		let onNickClick = this.props.onNickClick;
+ 		let onVerifyClick = this.props.onVerifyClick;
+
+-		function createLogLine(msg) {
++		function createLogLine(msg, continuation) {
+ 			return html`
+ 				<${LogLine}
+ 					key=${"msg-" + msg.key}
+ 					message=${msg}
++					continuation=${!!continuation}
+ 					buffer=${buf}
+ 					server=${server}
+ 					redacted=${buf.redacted.has(msg.tags.msgid)}
+@@ -793,6 +813,7 @@
+ 		let prevDate = new Date();
+ 		let foldMessages = [];
+ 		let lastMonitor = null;
++		let lastTalk = null;
+ 		buf.messages.forEach((msg) => {
+ 			let sep = [];
+
+@@ -823,6 +844,7 @@
+ 				children.push(createFoldGroup(foldMessages));
+ 				children.push(...sep);
+ 				foldMessages = [];
++				lastTalk = null;
+ 			}
+
+ 			// TODO: consider checking the time difference too
+@@ -834,9 +856,12 @@
+ 			if (foldMessages.length > 0) {
+ 				children.push(createFoldGroup(foldMessages));
+ 				foldMessages = [];
++				lastTalk = null;
+ 			}
+
+-			children.push(createLogLine(msg));
++			let talk = isTalk(msg) ? msg : null;
++			children.push(createLogLine(msg, talk && isContinuation(lastTalk, talk)));
++			lastTalk = talk;
+ 		});
+ 		children.push(createFoldGroup(foldMessages));
+
+--- a/style.css
++++ b/style.css
+@@ -378,6 +378,11 @@
+ a.nick:hover, a.nick:active {
+ 	text-decoration: underline;
+ }
++.logline.continuation > .timestamp,
++.logline.continuation > .nick,
++.logline.continuation > .nick-caret {
++	visibility: hidden;
++}
+
+ details summary[role="button"] {
+ 	user-select: none;

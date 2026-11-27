@@ -1,0 +1,50 @@
+# Development
+
+| Target | Effect |
+| --- | --- |
+| `make init` | Create `.venv` with pytest; skipped when it already exists |
+| `make test` | Run the suite in `tests/`, after `init` |
+| `make test.unit` | Run the unit tests alone: the ones that start no tkt process, tracker or server |
+| `make test.integration` | Run the integration tests alone: the ones that run tkt against a throwaway tracker |
+| `make test.smoke` | Check the omnibus, then run the few integration tests that show tkt comes up at all |
+| `make build` | Build the omnibus, `omni/tkt`, redoing only what is out of date; plain `make` and `make omni` do the same, and `make omni.<target>` runs one target of `omni/Makefile` |
+| `make install` | Copy the omnibus to `BINDIR` as `tkt`, `~/.local/bin` by default, after `build` |
+| `make install.slim` | Copy the `tkt` script alone to `BINDIR` |
+| `make clean` | Remove the omnibus and its build trees, and the pytest and bytecode caches; the downloads and `.venv` stay |
+| `make docs` | Render the READMEs from `docs/`, refresh their section headers, and build the docs site into `docs/site` |
+| `make serve` | Serve the docs site live at `http://127.0.0.1:8417/tkt/` |
+| `make docs.headers` | Regenerate the README section headers and their images in `docs/img/hdr` |
+| `make docs.check` | Fail when a section header or its images are out of date; writes nothing |
+| `make docs.test` | Run the header tool's tests in `docs/tools`, after `init` |
+| `make docs.serve` | Preview the README as github.com renders it at `http://localhost:6419/`; needs `gh` |
+
+The suite drives the script's command-line interface against throwaway trackers, and needs `fossil` on your `PATH`. Set `TKT_BASH` to run the script under a specific bash, for example the macOS system shell:
+
+```bash
+TKT_BASH=/bin/bash make test
+```
+
+The GitHub workflow in `.github/workflows/test.yml` runs the same targets on Linux.
+
+The skill lives in one place, inside `tkt`, in the `skill_core` function; `tkt skill` prints it. Edit it there. The script itself needs no build step.
+
+The READMEs are generated: the top-level one from `docs/overview.md.j2`, and each `plugins/<name>/README.md` from `docs/plugins/<name>.md.j2`. Edit the templates, then run `make docs`.
+
+<a id="cli-contract"></a>
+## CLI contract
+
+Every command, tkt's own and each plugin's `tkt <name>`, follows the same rules, so a person or an agent who learns one can guess the rest.
+
+| Rule | Detail |
+| --- | --- |
+| Verbs | `list` lists, `show <id-or-name>` reads one. `ls` and `get` are accepted as aliases, never documented first. |
+| Arguments | Data fields are `key=value`, as in `tkt new title=...`. Guards and options are flags: `--base`, `--force`, `--clear`, `--keep <n>`, `-f <fmt>`. |
+| Bodies | A verb that takes a body reads it from stdin, else from `$EDITOR` on a terminal. Never as an argument. |
+| Listings | One row per item, `id \| field \| ...`, no header, as `tkt list` prints. `-f json` prints the same items as a json array. Notes go to stderr. |
+| Formats | `-f <fmt>` or `--format <fmt>` picks the output; no `-f` is `-f default`, and `--json` is `-f json`. libtkt's `format_args` and `render`, and the shell's `format_args`, parse and print them. |
+| Help | `tkt <cmd>`, `tkt <cmd> help`, `-h` and `--help` print usage to stdout and exit 0. |
+| Exit codes | 0 on success, 1 when the request fails (a missing ticket, a refused write), 2 on misuse (an unknown verb or argument), with usage on stderr. |
+| Not found | The error names the command that lists what exists, as in `no wiki page X; tkt wiki list shows them`. |
+| New items | A verb that creates something prints its full id on stdout; the first ten characters are the id to use. |
+
+The [Gallery]({{ site }}/gallery/) screenshots in `docs/img/shots` come from `docs/tools/gallery.py`. It seeds a throwaway tracker with demo tickets, actions and jobs, serves it with this checkout's tkt, and shoots each page. It runs under `uv`, and needs jq and a playwright chromium (`uvx playwright install chromium`).

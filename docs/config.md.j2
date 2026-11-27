@@ -1,0 +1,134 @@
+# Config
+
+<a id="location"></a>
+
+## Tracker Location
+
+The tracker is one fossil repository file, `.tkt.fossil`. `tkt` uses the first of:
+
+1. `TKT_DB`, when set.
+2. The nearest `.tkt.fossil` in the current directory or any parent.
+3. A new `.tkt.fossil` at the git root, when inside a git repository.
+4. A new `.tkt.fossil` in the current directory.
+
+So `tkt` works the same without git, and from any subdirectory once the tracker exists. In a git repository, ignore the tracker and the files beside it:
+
+```bash
+echo '.tkt.fossil*' >> .gitignore
+tkt init
+```
+
+The `tkt init` command is idempotent and also migrates: when `tkt` gains a field, every verb refuses with the field name until you run `tkt init` again.
+
+When the project already has a `.claude/` (Claude Code), `.pi/` (pi), or `.agents/` (shared agent skills, which pi also finds from subdirectories) directory beside the tracker, `tkt init` also installs or refreshes the agent skill at `<dir>/skills/tkt/SKILL.md`, and says which. It never creates those directories; without one, it prints how to install the skill by hand.
+
+<a id="env"></a>
+
+## Environment
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TKT_DB` | The nearest `.tkt.fossil` | Tracker file |
+| `TKT_USER` | `$USER` | Admin user created by `init` |
+| `TKT_PORT` | `9080` | Port for `serve`; the environment wins, else a `TKT_PORT=` line in `.env` beside the tracker |
+| `TKT_PLUGINS` | Unset | More folders of plugins, colon-separated; see [Plugin folders](#plugin-folders) |
+| `TKT_PATH` | Unset | Directories put first on `PATH` when fossil runs tkt for the web ui, for a distribution that carries its own tools |
+| `NO_COLOR`, `NOCOLOR` | Unset | Any value turns off color on a terminal |
+
+<a id="port"></a>
+
+### Port
+
+`serve` and `start` take the port from the first of these that is set: `port=` on the command line, `TKT_PORT` in the environment, `TKT_PORT` in a `.env` beside the tracker, `services.tkt.port` in the config, then 9080. When the port is taken, `serve` checks before it starts and refuses:
+
+```text
+$ tkt serve
+tkt: port 9080 is taken, likely by another project's tkt serve; pass port=<n>, or set TKT_PORT in the environment or in /Users/you/proj/.env
+```
+
+Give each project its own port once by adding a line to its `.env`, which `tkt` reads as plain `KEY=value` text and never sources:
+
+```bash
+echo 'TKT_PORT=9081' >> .env
+```
+
+<a id="config-env"></a>
+
+### Values from env
+
+A config value tkt reads, such as `services.ircd.port`, comes first from the environment variable named after its path: `TKT_` and the path in capitals, with dots and dashes as underscores, so `TKT_SERVICES_IRCD_PORT`. Without one, the merged config gives it, then tkt's default. A config file that is not a JSON object, or a value of the wrong kind, stops the command with an error that names the path, the file and the variable.
+
+<a id="services"></a>
+
+### Services
+
+`serve` and `start` run tkt's own server plus every other entry under `services` in the config, in config order. `tkt stop` ends tkt's server first, then the others, last first. `tkt status` reports each one.
+
+```json
+{
+  "services": {
+    "tkt": {"port": 9081},
+    "ircd": {"cmd": ["ngircd", "--nodaemon", "--config", ".tkt/ngircd.conf"], "port": 6667}
+  }
+}
+```
+
+| Key | Purpose |
+| --- | --- |
+| `type` | `managed`: `serve` starts it and `stop` ends it. `monitored`: tkt never starts or stops it, only checks it. Without one, a service with a `cmd` is managed and one without is monitored |
+| `cmd` | A list of words, or a string run by `sh`. `{port}` in it becomes the service's port. Required for a managed service. A monitored one's runs only on `tkt services start`, and `tkt services stop` stops only what tkt started |
+| `env` | Variables the service starts with. `{port}` in a value becomes the service's port |
+| `port` | The port the service listens on. A managed one's startup waits until it answers and refuses when it is taken. A monitored one is up while it answers |
+| `pidfile` | Relative to the project folder. A managed service's is written by tkt, by default `.tkt/<name>.pid`. A monitored service's is read if given, and is optional, since many programs keep none |
+| `enabled` | `false` skips the service |
+| `label` | The name the services page shows |
+| `description` | A short line the services page shows under the label |
+| `kind` | What the service is, such as `inference` for an inference server |
+| `engine` | Which program serves it, such as `ollama`, `llama.cpp` or `localai` |
+| `base_url` | Where a client reaches its API |
+| `health` | A path on its port. A monitored service is up only while a GET of it succeeds, where `curl` is installed |
+
+A monitored service is up when its pid file names a live process or its port answers. Its pid comes from the pid file, else from `lsof` for whatever listens on the port, where `lsof` is installed.
+
+A plugin's own config can add services too, under the same `services` key. The project's entries win over a plugin's. The inference plugin adds a monitored `ollama` on port 11434. The services plugin's page, Services in the menu, shows every service's state and reloads every few seconds.
+
+Each service runs in the project folder with `TKT_DB`, `TKT_SERVICE` and `TKT_SERVICE_PORT` set, and logs to `.tkt/<name>.log`. When one fails to start, the services started before it are stopped, and `serve` shows the end of its log. With services configured, the foreground `serve` stays running to watch fossil, and stops the services when fossil ends.
+
+<a id="plugin-folders"></a>
+
+### Plugin folders
+
+Each folder named in `TKT_PLUGINS` holds one folder per plugin. They are searched in order after the tracker's own `.tkt/plugins`, and the first folder that has a plugin wins.
+
+A plugin's entry files say what it offers and what runs them:
+
+- `main.<ext>` is its command, `tkt <name> ...`
+- `web.<ext>` is its page
+- `<ext>` is `sh` for bash, `micropy` for `micropython` or `py` for `python3`
+- a plugin with only `main` serves its page from there, and one with only `web` offers no command
+
+Beside them sit the plugin's `web/` folder (the only files served), `sql/`, `data/`, `skill.md` and its own `tkt.json`.
+
+<a id="layers"></a>
+### Config layers
+
+`.tkt/tkt.json` beside the tracker is plain json, with no comments. `tkt init` writes an empty one when there is none. An older `.tkt.json` is still read while it's missing. Its format is on the `plugins/schema` wiki page, which plugman keeps current.
+
+It's the nearest of several layers. From farthest to nearest: a `tkt.json` at the top of each plugin folder, then each plugin's own `tkt.json` (which speaks for `plugins.<name>`), then the tracker's file. When a key is in more than one layer, the nearer one wins:
+
+- **Objects** merge key by key, by this same rule.
+- **Lists of records**, such as `actions` or `menu`, keep the farther order. A nearer record with the same `name` (or `label`, when it has no name) replaces the farther one in its place. Other nearer records go last.
+- **Anything else**, including lists of plain values, is replaced whole.
+
+A record with `"enabled": false` is dropped after the merge. An empty list adds nothing and removes nothing, and a layer that isn't valid json is skipped.
+
+<a id="existing-repos"></a>
+## Existing repos
+
+Running `tkt init` replaces a repository's ticket schema, ticket view page, and main menu, and gives anonymous users read access. That is right for a tracker and wrong for a fossil repository you use for anything else, so `init` only modifies a repository that is already a tkt tracker. It recognizes one by a `tkt-version` row in the repository's `config` table, which `init` writes, or by the `blockers` column that only the tkt ticket schema has.
+
+For any other repository `init` refuses and says what it would replace. To turn an existing repository into a tracker anyway:
+
+```bash
+TKT_DB=project.fossil tkt init --adopt
+```

@@ -1,0 +1,22 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Static sites in a card, served through the hub plugin's websocket instead of fossil's CGI.
+{%- endblock %}
+{% block web -%}
+**Static** in the lab menu lists each site, with a button that opens it in a sandboxed card.
+
+```javascript
+tkt.static.open('docs')
+```
+
+A service worker answers every request under `/ext/tkt/plugin/static/site/<name>/` from the `static` socket, a `websocket.js` on the hub. It needs the hub running, and a page on https or localhost.
+
+```bash
+tkt services start hub
+```
+{%- endblock %}
+{% block config -%}
+The plugin's defaults, from [tkt.json](tkt.json):
+
+{{ self.defaults() }}
+{% endblock %}

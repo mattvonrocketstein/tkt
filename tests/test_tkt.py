@@ -7,10 +7,13 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 import pytest
+
+pytestmark = pytest.mark.integration
 
 SCRIPT = Path(__file__).resolve().parent.parent / "tkt"
 BASH = shutil.which(os.environ.get("TKT_BASH", "bash"))
@@ -21,7 +24,9 @@ SELF = Path(TKT[-1]).resolve()
 # a bare fossil, for the few fixtures that build a repo tkt has never touched
 FOSSIL = shlex.split(os.environ.get("TKT_FOSSIL", "fossil"))
 # a test that reaches inside the script, such as swapping the fossil it finds on PATH, which a distribution pins to its own
-script_only = pytest.mark.skipif(bool(os.environ.get("TKT_CMD")), reason="reaches inside the tkt script; TKT_CMD names a distribution")
+script_only = pytest.mark.skipif(
+    bool(os.environ.get("TKT_CMD")), reason="reaches inside the tkt script; TKT_CMD names a distribution"
+)
 # a distribution carries its own fossil, so the host's is linked only when there is one
 TOOLS = [t for t in "fossil sed mktemp mkdir mv rm dirname basename ps grep sleep cat sh".split() if shutil.which(t)]
 # what a plugin's init and a distribution's own start need besides
@@ -38,6 +43,8 @@ def names_this_tkt(path):
 
 def run(*args, db=None, input="", cwd=None, path=None, extra=None):
     env = {k: v for k, v in os.environ.items() if k != "TKT_DB"}
+    # python plugins import libtkt, which make init installs into the venv running the tests
+    env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
     if db is not None:
         env["TKT_DB"] = str(db)
     if path is not None:
@@ -168,10 +175,11 @@ def config(db, name):
     return run(*SQL, f"select value from config where name='{name}';", db=db).stdout.strip()
 
 
+@pytest.mark.smoke
 class TestSurface:
     def test_help_lists_every_verb(self):
         out = run("help").stdout
-        for verb in "init new show list search todo triage edit comment tag block parent set close serve start stop status sql action skill run".split():
+        for verb in "init new show list search todo triage edit comment tag block parent set close serve start stop status sql plugin skill run".split():
             assert f"tkt {verb}" in out
 
     def test_unknown_verb_fails(self):
@@ -226,6 +234,7 @@ class TestLocation:
 
 
 class TestInit:
+    @pytest.mark.smoke
     def test_is_idempotent(self, tkt):
         a = tkt.new("survives reinit")
         tkt.ok("init")
@@ -237,7 +246,14 @@ class TestInit:
         assert config(tkt.db, "ticket-common") == "set subsystem_choices {mine}"
 
     def test_writes_version_row(self, tkt):
-        assert re.fullmatch(r"\d+\.\d+\.\d+", config(tkt.db, "tkt-version"))
+        # a release's version, or the word a copy with none writes
+        assert re.fullmatch(r"\d+\.\d+\.\d+|unreleased", config(tkt.db, "tkt-version"))
+
+    def test_the_repository_copy_claims_no_version(self):
+        if os.environ.get("TKT_CMD"):
+            pytest.skip("TKT_CMD names a distribution, which may carry a release's version")
+        assert re.search(r"^TKT_VERSION=$", SCRIPT.read_text(), re.M)
+        assert json.loads(run("version").stdout)["tkt"]["version"] == "unreleased"
 
     def test_stale_schema_is_refused_until_init(self, tkt):
         tkt.sql("update config set value=replace(value,'blockers TEXT,','') where name='ticket-table';")
@@ -267,7 +283,16 @@ class TestInit:
         assert tkt.ok("run", "uv", "list") == before
 
     def test_empties_the_old_guide_page(self, tkt):
-        tkt.ok("run", "wiki", "create", "agents/FormattingHelp", "-", "--mimetype", "text/x-markdown", input="# old guide\n")
+        tkt.ok(
+            "run",
+            "wiki",
+            "create",
+            "agents/FormattingHelp",
+            "-",
+            "--mimetype",
+            "text/x-markdown",
+            input="# old guide\n",
+        )
         assert "emptied the agents/FormattingHelp wiki page" in tkt("init").stderr
         page = tkt.ok("run", "wiki", "export", "agents/FormattingHelp")
         assert page.strip() == ""
@@ -301,7 +326,7 @@ class TestInit:
         assert config(tkt.db, "index-page") == "/ticket"
         assert config(tkt.db, "default-skin") == ""
         menu = config(tkt.db, "mainmenu")
-        assert "Reports /ticket" in menu
+        assert "{All Reports} /ticket" in menu
         # the wiki's entries come from the wiki plugin's menu config, not the core menu
         assert "Project Wiki" not in menu
         # recent activity is the title link, so it has no menu entry
@@ -312,16 +337,29 @@ class TestInit:
         assert "html[data-theme=dark]" in config(tkt.db, "css")
         css = config(tkt.db, "css")
         assert "a.tkt-facet" in css and "#f2dcdc" not in css
-        assert tkt.sql("select count(*) from reportfmt where owner='tkt' and (sqlcode like '%bgcolor%' or cols <> '');") == "0"
+        assert (
+            tkt.sql("select count(*) from reportfmt where owner='tkt' and (sqlcode like '%bgcolor%' or cols <> '');")
+            == "0"
+        )
         assert "function facets()" in config(tkt.db, "header") and "function zoomButtons()" in config(tkt.db, "header")
-        assert "div.container { max-width: none; width: 84%; }" in css and "header .container { display: flex;" in css
+        assert "div.container { max-width: none; width: 94.7%; }" in css and "header .container { display: flex;" in css
         assert tkt.sql("select count(*) from reportfmt where owner='tkt' and sqlcode like '%subsystem%';") == "7"
         common = config(tkt.db, "ticket-common")
-        assert "set subsystem_choices {\n  automation\n  tests\n  docs\n  cli\n  devx\n  ux\n  ui\n}" in common
+        assert "set subsystem_choices {\n" in common
         assert "Code_Defect" in common
         assert config(tkt.db, "footer") and config(tkt.db, "details")
         titles = tkt.sql("select title from reportfmt order by title;").split("\n")
-        for t in ("All Tickets", "Open Tickets", "Critical and Severe", "Recent Activity", "By Tag", "Blocked", "Recently Closed", "Tagged Tickets", "By State"):
+        for t in (
+            "All Tickets",
+            "Open Tickets",
+            "Critical and Severe",
+            "Recent Activity",
+            "By Tag",
+            "Blocked",
+            "Recently Closed",
+            "Tagged Tickets",
+            "By State",
+        ):
             assert t in titles
         assert 'name="description"' in config(tkt.db, "ticket-newpage")
         edit = config(tkt.db, "ticket-editpage")
@@ -340,10 +378,12 @@ class TestHighlight:
         header = config(tkt.db, "header")
         assert header.count("cdnjs.cloudflare.com/ajax/libs/prism/") == 2
         assert 'integrity="sha384-' in header and "defer" in header
-        assert header.index("prism-core") < header.index('<script nonce="$nonce">\n(function(){')
+        assert header.index("blitz/css.txt") < header.index("prism-core") < header.index("<header>")
         csp = config(tkt.db, "default-csp")
         assert "'nonce-$nonce' https://cdnjs.cloudflare.com" in csp and csp.startswith("default-src 'self'")
-        assert ".token.keyword" in config(tkt.db, "css") and "html[data-theme=dark] .token.keyword" in config(tkt.db, "css")
+        assert ".token.keyword" in config(tkt.db, "css") and "html[data-theme=dark] .token.keyword" in config(
+            tkt.db, "css"
+        )
 
     def test_env_turns_it_off_at_init_and_at_serve(self, tkt):
         r = run("init", db=tkt.db, cwd=tkt.cwd, extra={"TKT_HIGHLIGHT": "0"})
@@ -355,8 +395,14 @@ class TestHighlight:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        p = subprocess.Popen([*TKT, "serve", f"port={port}"], cwd=tkt.cwd, env={**os.environ, "TKT_DB": str(tkt.db)},
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        p = subprocess.Popen(
+            [*TKT, "serve", f"port={port}"],
+            cwd=tkt.cwd,
+            env={**os.environ, "TKT_DB": str(tkt.db)},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
         try:
             assert p.stdout.readline().startswith("http://localhost:")
             assert "prism-core" in config(tkt.db, "header")
@@ -408,8 +454,8 @@ class TestOfflineAssets:
     def test_reports_what_it_could_not_fetch(self, tkt):
         r = run("init", db=tkt.db, cwd=tkt.cwd)
         assert r.returncode == 0, r.stderr
-        assert "page scripts: fetching 54 from file:///nonexistent/tkt-cdn" in r.stderr
-        assert "page scripts: 54 not stored" in r.stderr
+        assert "page scripts: fetching 57 from file:///nonexistent/tkt-cdn" in r.stderr
+        assert "page scripts: 57 not stored" in r.stderr
 
     def test_stores_unpinned_grammars_from_the_mirror(self, tkt, tmp_path):
         env = self.mirror(tmp_path / "cdn", {"prism/1.29.0/components/prism-go.min.js": "Prism.languages.go={};"})
@@ -451,7 +497,9 @@ class TestOfflineAssets:
         bin = tmp_path / "bin"
         bin.mkdir()
         real = shutil.which("fossil")
-        (bin / "fossil").write_text(f'#!/bin/sh\n[ "$1" = uv ] && {{ echo "uv is broken" >&2; exit 1; }}\nexec {real} "$@"\n')
+        (bin / "fossil").write_text(
+            f'#!/bin/sh\n[ "$1" = uv ] && {{ echo "uv is broken" >&2; exit 1; }}\nexec {real} "$@"\n'
+        )
         (bin / "fossil").chmod(0o755)
         r = run("init", db=tkt.db, cwd=tkt.cwd, extra={**env, "PATH": f"{bin}:{os.environ['PATH']}"})
         assert r.returncode == 0, r.stderr
@@ -482,7 +530,9 @@ class TestGithubLinks:
         tkt.ok("init")
         assert "tkt-github" not in config(tkt.db, "header")
 
-    @pytest.mark.parametrize("remote", ["git@github.com:o/r.git", "https://github.com/o/r", "ssh://git@github.com/o/r.git"])
+    @pytest.mark.parametrize(
+        "remote", ["git@github.com:o/r.git", "https://github.com/o/r", "ssh://git@github.com/o/r.git"]
+    )
     def test_init_links_actions_issues_and_main(self, tkt, remote):
         git(tkt.cwd, "init", "-q")
         git(tkt.cwd, "remote", "add", "origin", remote)
@@ -490,9 +540,14 @@ class TestGithubLinks:
         header = config(tkt.db, "header")
         # floated right, so markup order is reversed on screen: github sits beside the sitemap, right of the theme toggle
         assert header.index('class="tkt-github"') < header.index('id="tkt-theme"')
-        for href in ("https://github.com/o/r", "https://github.com/o/r/actions", "https://github.com/o/r/issues", "https://github.com/o/r/tree/main"):
+        for href in (
+            "https://github.com/o/r",
+            "https://github.com/o/r/actions",
+            "https://github.com/o/r/issues",
+            "https://github.com/o/r/tree/main",
+        ):
             assert f'href="{href}"' in header
-        drop = header[header.index('id="tkt-ghdrop"'):]
+        drop = header[header.index('id="tkt-ghdrop"') :]
         assert drop.index(">Actions<") < drop.index(">Issues<") < drop.index(">Main<")
 
     def test_main_follows_the_default_branch(self, tkt):
@@ -515,8 +570,14 @@ class TestGithubLinks:
             port = s.getsockname()[1]
             tkt.fails("serve", f"port={port}", match="is taken")
             assert "tkt-github" not in config(tkt.db, "header")
-        p = subprocess.Popen([*TKT, "serve", f"port={port}"], cwd=tkt.cwd, env={**os.environ, "TKT_DB": str(tkt.db)},
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        p = subprocess.Popen(
+            [*TKT, "serve", f"port={port}"],
+            cwd=tkt.cwd,
+            env={**os.environ, "TKT_DB": str(tkt.db)},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
         try:
             assert p.stdout.readline().startswith("http://localhost:")
             assert 'href="https://github.com/o/r/issues"' in config(tkt.db, "header")
@@ -542,7 +603,9 @@ class TestServeOpensBrowser:
         full = {k: v for k, v in os.environ.items() if k != "TKT_DB"}
         full.update(TKT_DB=str(tkt.db), BROWSER=str(browser), **env)
         parent, child = pty.openpty()
-        proc = subprocess.Popen([*TKT, "serve", f"port={port}"], stdin=subprocess.DEVNULL, stdout=child, stderr=child, env=full, cwd=tkt.cwd)
+        proc = subprocess.Popen(
+            [*TKT, "serve", f"port={port}"], stdin=subprocess.DEVNULL, stdout=child, stderr=child, env=full, cwd=tkt.cwd
+        )
         os.close(child)
         try:
             for _ in range(100):
@@ -578,8 +641,14 @@ class TestServeOpensBrowser:
         browser = tmp_path / "browser"
         browser.write_text(f"#!/bin/sh\nprintf '%s' \"$1\" >{seen}\n")
         browser.chmod(0o755)
-        p = subprocess.Popen([*TKT, "serve", f"port={port}"], cwd=tkt.cwd, env={**os.environ, "TKT_DB": str(tkt.db), "BROWSER": str(browser)},
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        p = subprocess.Popen(
+            [*TKT, "serve", f"port={port}"],
+            cwd=tkt.cwd,
+            env={**os.environ, "TKT_DB": str(tkt.db), "BROWSER": str(browser)},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
         try:
             assert p.stdout.readline().startswith("http://localhost:")
             for _ in range(50):
@@ -603,6 +672,7 @@ class TestNew:
         tkt.fails("new", "title=x", "subsytem=core", match="unknown field: subsytem")
         assert tkt.ok("list", "status=all") == ""
 
+    @pytest.mark.smoke
     def test_defaults(self, tkt):
         a = tkt.new("defaults")
         assert f"{a} | Open | Important | - | defaults" in tkt.show(a)
@@ -811,7 +881,14 @@ class TestSet:
 
     def test_guarded_fields_name_their_verb(self, tkt):
         a = tkt.new("guarded")
-        cases = {"comment": "comment", "icomment": "comment", "description": "edit", "tags": "tag", "blockers": "block", "parent": "parent"}
+        cases = {
+            "comment": "comment",
+            "icomment": "comment",
+            "description": "edit",
+            "tags": "tag",
+            "blockers": "block",
+            "parent": "parent",
+        }
         for field, verb in cases.items():
             tkt.fails("set", a, field, "x", match=f"use: tkt {verb}")
 
@@ -868,6 +945,7 @@ class TestClean:
 
 
 class TestListAndSearch:
+    @pytest.mark.smoke
     def test_default_hides_closed(self, tkt):
         a = tkt.new("open one")
         b = tkt.new("closed one")
@@ -983,6 +1061,19 @@ class TestSql:
     def test_empty_query_fails(self, tkt):
         tkt.fails("sql", match="usage")
 
+    def test_json_rows_by_column_name(self, tkt):
+        tkt.new("kept")
+        rows = json.loads(
+            tkt.ok(
+                "sql",
+                "--json",
+                "select t.title, count(c.tkt_id) as n from ticket t join ticketchng c using (tkt_id) group by t.tkt_id;",
+            )
+        )
+        assert rows == [{"title": "kept", "n": 1}]
+        assert json.loads(tkt.ok("sql", "--json", "select title from ticket where 0;")) == []
+        tkt.fails("sql", "--json", "select nope from ticket;", match="no such column: nope")
+
     def test_write_is_refused_and_rows_survive(self, tkt):
         tkt.new("kept")
         tkt.fails("sql", "delete from ticket;", match="readonly database")
@@ -1009,7 +1100,9 @@ class TestSql:
         for column in ("ticket.blockers", "ticketchng.icomment", "backlink.srctype"):
             assert column in notes
         blocks = [block.splitlines() for block in notes.split("\n\n")]
-        examples = ["\n".join(lines[1:]) for lines in blocks if len(lines) > 1 and lines[1].lstrip().startswith("select")]
+        examples = [
+            "\n".join(lines[1:]) for lines in blocks if len(lines) > 1 and lines[1].lstrip().startswith("select")
+        ]
         assert len(examples) == 2
         blocks_ready = tkt.ok("sql", examples[0])
         assert ready in blocks_ready and waiting not in blocks_ready
@@ -1026,8 +1119,9 @@ class TestLibrary:
             env["TKT_DB"] = str(db)
         env.update(extra or {})
         # the caller's own arguments must not reach tkt's command parser
-        return subprocess.run([BASH, "-c", f'source "$0"\n{script}', str(SCRIPT), *args],
-                              capture_output=True, text=True, env=env)
+        return subprocess.run(
+            [BASH, "-c", f'source "$0"\n{script}', str(SCRIPT), *args], capture_output=True, text=True, env=env
+        )
 
     def test_sourcing_runs_nothing(self):
         r = self.source("echo loaded", args=("bogus-verb", "x"))
@@ -1039,31 +1133,49 @@ class TestLibrary:
         assert r.stdout == "loaded\n" and "Status:" not in r.stdout
 
     def test_sourcing_leaves_shell_options_alone(self):
-        r = self.source('case $- in *e*) echo errexit;; esac; shopt -qo pipefail && echo pipefail; false; echo survived')
+        r = self.source(
+            "case $- in *e*) echo errexit;; esac; shopt -qo pipefail && echo pipefail; false; echo survived"
+        )
         assert r.stdout == "survived\n"
 
     def test_helpers_work_after_locate(self, tkt):
         t = tkt.new("from a plugin")
-        r = self.source('set -eo pipefail; locate; need; sqlq "select title from ticket;"; resolve ' + t[:6] + '; echo; lit "o\'brien"',
-                        db=tkt.db)
+        r = self.source(
+            'set -eo pipefail; locate; need; sqlq "select title from ticket;"; resolve '
+            + t[:6]
+            + '; echo; lit "o\'brien"',
+            db=tkt.db,
+        )
         assert r.returncode == 0, r.stderr
         assert r.stdout == f"from a plugin\n{t}\n'o''brien'"
 
     def test_use_repo_derives_every_path(self, tmp_path):
-        r = self.source('use_repo /p/x/.tkt.fossil; printf "%s\\n" "$REPO" "$PROJECT_DIR" "$CONFIG_FILE" "$DOTENV_FILE" "$EXT_DIR" "$JOBS_DIR" "$PID_FILE"')
-        assert r.stdout.split() == ["/p/x/.tkt.fossil", "/p/x", "/p/x/.tkt/tkt.json", "/p/x/.env",
-                                    "/p/x/.tkt/ext", "/p/x/.tkt/jobs", "/p/x/.tkt/tkt.pid"]
+        r = self.source(
+            'use_repo /p/x/.tkt.fossil; printf "%s\\n" "$REPO" "$PROJECT_DIR" "$CONFIG_FILE" "$DOTENV_FILE" "$EXT_DIR" "$JOBS_DIR" "$PID_FILE"'
+        )
+        assert r.stdout.split() == [
+            "/p/x/.tkt.fossil",
+            "/p/x",
+            "/p/x/.tkt/tkt.json",
+            "/p/x/.env",
+            "/p/x/.tkt/ext",
+            "/p/x/.tkt/jobs",
+            "/p/x/.tkt/tkt.pid",
+        ]
 
     def test_find_repo_search_order(self, tmp_path):
         top = tmp_path / "top"
         (top / "a" / "b").mkdir(parents=True)
         (top / ".tkt.fossil").write_text("")
+
         def find(cwd, db=None):
             env = {k: v for k, v in os.environ.items() if k != "TKT_DB"}
             if db:
                 env["TKT_DB"] = db
-            return subprocess.run([BASH, "-c", 'source "$0"; find_repo', str(SCRIPT)], capture_output=True,
-                                  text=True, env=env, cwd=cwd).stdout
+            return subprocess.run(
+                [BASH, "-c", 'source "$0"; find_repo', str(SCRIPT)], capture_output=True, text=True, env=env, cwd=cwd
+            ).stdout
+
         # the nearest tracker here or above; TKT_DB, relative to here, wins over it
         assert find(top / "a" / "b") == str(top / ".tkt.fossil")
         assert find(top / "a", db="own.fossil") == str(top / "a" / "own.fossil")
@@ -1095,12 +1207,17 @@ class TestPluginEntry:
 
     def test_a_plugin_without_an_entry_file_is_an_error(self, tkt):
         self.ext(tkt, "hollow")
-        tkt.fails("hollow", match=r"plugin hollow has no entry file: .*/\.tkt/plugins/hollow holds no main or web with a supported extension \(sh micropy\)")
+        tkt.fails(
+            "hollow",
+            match=r"plugin hollow has no entry file: .*/\.tkt/plugins/hollow holds no main, web, rpc with a supported extension \(sh micropy py\), nor a web folder or tkt\.json",
+        )
 
     def test_a_plugin_is_told_about_tkt_and_about_itself(self, tkt):
         d = self.ext(tkt, "facts")
-        (d / "main.sh").write_text('printf "%s\\n" "$TKT_PLUGIN_NAME" "$TKT_PLUGIN_DIR" "$TKT_PLUGIN_URL" "$TKT_DB"; [ -f "$TKT_LIB" ] && [ -x "$TKT_SELF" ]\n')
-        assert tkt.ok("facts").splitlines() == ["facts", str(d), "/ext/tkt/ext/facts", str(tkt.db)]
+        (d / "main.sh").write_text(
+            'printf "%s\\n" "$TKT_PLUGIN_NAME" "$TKT_PLUGIN_DIR" "$TKT_PLUGIN_URL" "$TKT_DB"; [ -f "$TKT_LIB" ] && [ -x "$TKT_SELF" ]\n'
+        )
+        assert tkt.ok("facts").splitlines() == ["facts", str(d), "/ext/tkt/plugin/facts", str(tkt.db)]
 
     def test_a_plugin_with_only_a_web_entry_offers_no_verb_and_no_init(self, tkt):
         (self.ext(tkt, "pageonly") / "web.sh").write_text("echo ran >&2\n")
@@ -1113,8 +1230,8 @@ class TestPluginEntry:
         (d / "main.sh").write_text('echo "command $*"\n')
         (d / "web.sh").write_text('printf "Content-Type: text/plain\\r\\n\\r\\npage %s" "$SCRIPT_NAME"\n')
         assert tkt.ok("both", "x") == "command x\n"
-        assert cgi(tkt, "/ext/both/web.sh")[1] == "page /ext/tkt/ext/both/web.sh"
-        assert cgi(tkt, "/ext/both")[1] == "page /ext/tkt/ext/both"
+        assert cgi(tkt, "/plugin/both")[1] == "page /ext/tkt/plugin/both"
+        assert cgi(tkt, "/plugin/both/web.sh")[1] == "page /ext/tkt/plugin/both"
 
     def test_an_entry_file_without_an_extension_is_not_one(self, tkt):
         legacy = self.ext(tkt, "legacy") / "main"
@@ -1134,6 +1251,13 @@ class TestConfigLayers:
 
     pytestmark = pytest.mark.skipif(shutil.which("jq") is None, reason="the config needs jq")
 
+    ACTIONS = ["test-action", "clean-jobs", "tickets-clean"]
+    HARNESS = ["ticket-elaborate"]
+
+    @pytest.fixture(autouse=True)
+    def _actions(self, tkt):
+        install_plugins(tkt.db.parent, "actions", "harness", "mcp", "bots", "ircd")
+
     def own(self, tkt, config):
         (tkt.db.parent / ".tkt").mkdir(exist_ok=True)
         (tkt.db.parent / ".tkt" / "tkt.json").write_text(config if isinstance(config, str) else json.dumps(config))
@@ -1149,36 +1273,58 @@ class TestConfigLayers:
         return {"TKT_PLUGINS": str(far)}
 
     def rows(self, tkt, extra=None):
-        out = run("action", "list", db=tkt.db, extra=extra).stdout
-        return [[c.strip() for c in line.strip("|").split("|")] for line in out.splitlines()[2:]]
+        out = run("actions", "list", "-f", "json", db=tkt.db, extra=extra).stdout
+        return [
+            [a["name"], a["label"], a["icon"], a["scope"], "yes" if a["comment"] else "", "`%s`" % a["command"]]
+            for a in json.loads(out or "[]")
+        ]
 
     def names(self, tkt, extra=None):
         return [r[0] for r in self.rows(tkt, extra)]
 
-    def test_tkt_gives_clean_jobs_with_no_file_at_all(self, tkt):
-        assert self.names(tkt) == ["clean-jobs"]
+    def test_the_actions_plugin_gives_clean_jobs_with_no_file_at_all(self, tkt):
+        assert self.names(tkt) == self.ACTIONS + self.HARNESS
 
-    def test_a_trackers_records_go_after_the_ones_it_inherits(self, tkt):
+    def test_a_trackers_own_actions_go_before_the_plugins(self, tkt):
         self.own(tkt, {"actions": [{"name": "mine", "command": ["true"]}]})
-        assert self.names(tkt) == ["clean-jobs", "mine"]
+        assert self.names(tkt) == ["mine"] + self.ACTIONS + self.HARNESS
 
     def test_a_record_with_an_inherited_name_replaces_it_whole_and_in_place(self, tkt):
-        self.own(tkt, {"actions": [{"name": "mine", "command": ["true"]}, {"name": "clean-jobs", "command": ["echo", "x"]}]})
-        first = self.rows(tkt)[0]
+        self.own(
+            tkt,
+            {
+                "plugins": {
+                    "actions": {
+                        "actions": [
+                            {"name": "clean-jobs", "command": ["echo", "x"]},
+                            {"name": "mine", "command": ["true"]},
+                        ]
+                    }
+                }
+            },
+        )
+        first = next(r for r in self.rows(tkt) if r[0] == "clean-jobs")
         # the label falls back to the name and the icon is gone: nothing of the inherited record is left
         assert first[0] == "clean-jobs" and first[1] == "clean-jobs" and first[2] == "" and first[5] == "`echo x`"
-        assert self.names(tkt) == ["clean-jobs", "mine"]
+        assert self.names(tkt) == self.ACTIONS + ["mine"] + self.HARNESS
 
     def test_enabled_false_removes_an_inherited_record(self, tkt):
-        self.own(tkt, {"actions": [{"name": "clean-jobs", "enabled": False}, {"name": "mine", "command": ["true"]}]})
-        assert self.names(tkt) == ["mine"]
+        self.own(
+            tkt,
+            {
+                "actions": [{"name": "mine", "command": ["true"]}],
+                "plugins": {"actions": {"actions": [{"name": "clean-jobs", "enabled": False}]}},
+            },
+        )
+        assert self.names(tkt) == ["mine"] + [n for n in self.ACTIONS if n != "clean-jobs"] + self.HARNESS
 
     def test_an_empty_list_still_inherits(self, tkt):
         self.own(tkt, {"actions": []})
-        assert self.names(tkt) == ["clean-jobs"]
+        assert self.names(tkt) == self.ACTIONS + self.HARNESS
 
     def test_a_list_of_plain_values_is_one_value_and_the_nearer_wins(self, tkt, tmp_path):
         extra = self.far(tmp_path, folder={"agent": ["far", "{prompt}"]})
+
         def command(name):
             return next(r[5] for r in self.rows(tkt, extra) if r[0] == name)
 
@@ -1189,10 +1335,10 @@ class TestConfigLayers:
 
     def test_a_plugin_brings_its_own_config_and_the_tracker_can_change_it(self, tkt, tmp_path):
         extra = self.far(tmp_path, greet={"actions": [{"name": "hello", "command": ["echo", "hi"]}]})
-        assert self.names(tkt, extra) == ["clean-jobs", "hello"]
-        assert self.names(tkt) == ["clean-jobs"]
+        assert self.names(tkt, extra) == self.ACTIONS + self.HARNESS + ["hello"]
+        assert self.names(tkt) == self.ACTIONS + self.HARNESS
         self.own(tkt, {"plugins": {"greet": {"actions": [{"name": "hello", "enabled": False}]}}})
-        assert self.names(tkt, extra) == ["clean-jobs"]
+        assert self.names(tkt, extra) == self.ACTIONS + self.HARNESS
 
     def test_a_plugins_config_is_that_of_the_copy_that_won(self, tkt, tmp_path):
         extra = self.far(tmp_path, greet={"actions": [{"name": "hello", "command": ["echo", "hi"]}]})
@@ -1200,21 +1346,26 @@ class TestConfigLayers:
         own.mkdir(parents=True)
         (own / "main.sh").write_text("echo own\n")
         (own / "tkt.json").write_text(json.dumps({"actions": [{"name": "mine", "command": ["true"]}]}))
-        assert self.names(tkt, extra) == ["clean-jobs", "mine"]
+        assert self.names(tkt, extra) == self.ACTIONS + ["mine"] + self.HARNESS
 
     def test_a_layer_that_is_not_json_is_skipped(self, tkt, tmp_path):
-        extra = self.far(tmp_path, folder="// only a comment\n{ nope", greet={"actions": [{"name": "hello", "command": ["true"]}]})
-        assert self.names(tkt, extra) == ["clean-jobs", "hello"]
+        extra = self.far(
+            tmp_path, folder="// only a comment\n{ nope", greet={"actions": [{"name": "hello", "command": ["true"]}]}
+        )
+        assert self.names(tkt, extra) == self.ACTIONS + self.HARNESS + ["hello"]
         self.own(tkt, "{ nope")
-        r = run("action", "list", db=tkt.db, extra=extra)
+        r = run("actions", "list", db=tkt.db, extra=extra)
         assert "is not valid json" in r.stderr and "so it is ignored" in r.stderr
-        assert self.names(tkt, extra) == ["clean-jobs", "hello"]
+        assert self.names(tkt, extra) == self.ACTIONS + self.HARNESS + ["hello"]
 
-    def test_comment_lines_are_allowed_in_every_layer(self, tkt, tmp_path):
-        extra = self.far(tmp_path, greet='// a plugin explains itself\n{"actions": [\n  // one action\n  {"name": "hello", "command": ["true"]}\n]}\n')
+    def test_a_layer_with_comment_lines_is_not_json(self, tkt, tmp_path):
+        extra = self.far(
+            tmp_path, greet='// a plugin explains itself\n{"actions": [{"name": "hello", "command": ["true"]}]}\n'
+        )
         self.own(tkt, '// so does a tracker\n{"actions": [{"name": "mine", "command": ["true"]}]}\n')
-        # top-level actions are listed before the plugins' own, as ever
-        assert self.names(tkt, extra) == ["clean-jobs", "mine", "hello"]
+        assert self.names(tkt, extra) == self.ACTIONS + self.HARNESS
+        r = run("actions", "list", db=tkt.db, extra=extra)
+        assert "comments are no longer allowed" in r.stderr
 
 
 class TestOldPluginLayout:
@@ -1312,10 +1463,25 @@ class TestSkill:
         (far / "greet").mkdir(parents=True)
         (far / "greet" / "main.sh").write_text("echo hi\n")
         (far / "greet" / "skill.md").write_text("## Greet\n\nSay hi.\n")
-        r = run("skill", "install", extra={"HOME": str(tmp_path / "h"), "CLAUDE_CONFIG_DIR": "", "TKT_PLUGINS": str(far)})
+        r = run(
+            "skill", "install", extra={"HOME": str(tmp_path / "h"), "CLAUDE_CONFIG_DIR": "", "TKT_PLUGINS": str(far)}
+        )
         assert r.returncode == 0, r.stderr
         installed = (tmp_path / "h" / ".claude" / "skills" / "tkt" / "SKILL.md").read_text()
         assert "\n## Plugins\n" in installed and "\n### Greet\n\nSay hi.\n" in installed
+
+    def test_a_plugins_skill_components_join_in_sort_order(self, tmp_path):
+        far = tmp_path / "far"
+        (far / "greet" / "skill").mkdir(parents=True)
+        (far / "greet" / "main.sh").write_text("echo hi\n")
+        (far / "greet" / "skill.md").write_text("## Greet\n\nSay hi.\n")
+        (far / "greet" / "skill" / "20-wave.md").write_text("## Wave\n\nWave too.\n")
+        (far / "greet" / "skill" / "10-bow.prompt").write_text("## Bow\n\nBow first.\n")
+        (far / "greet" / "skill" / "notes.txt").write_text("## Not a component\n")
+        printed = run("skill", cwd=tmp_path, extra={"TKT_PLUGINS": str(far)}).stdout
+        # one sort by name less extension, .md and .prompt alike; a lone skill.md sorts as main
+        assert "\n### Bow\n\nBow first.\n\n### Wave\n\nWave too.\n\n### Greet\n\nSay hi.\n" in printed
+        assert "Not a component" not in printed
 
     def test_install_honors_claude_config_dir(self, tmp_path):
         r = run("skill", "install", extra={"CLAUDE_CONFIG_DIR": str(tmp_path / "cfg")})
@@ -1394,7 +1560,7 @@ class TestColor:
 
     def test_help_is_colored_on_terminal_with_the_same_text(self, tkt):
         out = run_tty("help", db=tkt.db)
-        assert "\x1b[1maction\x1b[0m" in out and "\x1b[36m<id>\x1b[0m" in out and "\x1b[33m$EDITOR" in out
+        assert "\x1b[1mcomment\x1b[0m" in out and "\x1b[36m<id>\x1b[0m" in out and "\x1b[33m$EDITOR" in out
         plain = re.sub(r"\x1b\[[0-9]+m", "", out).replace("\r", "")
         assert plain == run("help").stdout
         assert "\x1b[" not in run("help").stdout
@@ -1414,6 +1580,7 @@ class TestServer:
     def test_status_fails_with_nothing_serving(self, tkt):
         tkt.fails("status", match="nothing serving")
 
+    @pytest.mark.smoke
     def test_start_serves_in_the_background_until_stop(self, tkt):
         import socket
         import urllib.request
@@ -1487,22 +1654,26 @@ class TestServer:
                 assert f"port {port} is taken" in r.stderr
 
 
-def actions_page(*actions):
-    """The actions list, for put_actions."""
-    return list(actions)
+# where the actions plugin's pages are, under tkt's own handler, and the address a browser sees for them
+ACTIONS = "/plugin/actions"
+ACTIONS_URL = "/ext/tkt" + ACTIONS
 
 
-def put_actions(tkt, actions):
-    """A .tkt.json beside the tracker holding these actions, under leading // comments as tkt init writes them, with the
-    action tkt itself gives switched off so a test sees only its own."""
-    import json
-
-    actions = [{"name": "clean-jobs", "enabled": False}, *actions]
-    (tkt.db.parent / ".tkt.json").write_text("// a comment\n  // an indented one\n" + json.dumps({"actions": actions}, indent=2) + "\n")
-
-
-def cgi(tkt, path="", query="", body="", method=None, referer="http://localhost:1/tktview/x", shell=None, extra=None):
-    """One request to tkt as fossil's /ext CGI runs it: no arguments, the request in the environment and on stdin."""
+def cgi(
+    tkt,
+    path="",
+    query="",
+    body="",
+    method=None,
+    referer="http://localhost:1/tktview/x",
+    shell=None,
+    extra=None,
+    raw=False,
+):
+    """One request to tkt as fossil's extroot runs it: no arguments, the request in the environment and on stdin. A
+    path outside /plugin is one of the actions plugin's pages, unless raw asks for tkt's own handler to see it as it is."""
+    if not raw and not path.startswith("/plugin/"):
+        path = ACTIONS + path
     env = {
         "GATEWAY_INTERFACE": "CGI/1.0",
         "FOSSIL_REPOSITORY": tkt.db.name,
@@ -1517,7 +1688,9 @@ def cgi(tkt, path="", query="", body="", method=None, referer="http://localhost:
         "FOSSIL_USER": os.environ.get("TKT_USER", os.environ.get("USER", "")),
     }
     env.update(extra or {})
-    r = subprocess.run([shell or BASH, str(SCRIPT)], input=body, capture_output=True, text=True, env=env, cwd=tkt.db.parent)
+    r = subprocess.run(
+        [shell or BASH, str(SCRIPT)], input=body, capture_output=True, text=True, env=env, cwd=tkt.db.parent
+    )
     head, _, page = r.stdout.replace("\r\n", "\n").partition("\n\n")
     headers = dict(line.split(": ", 1) for line in head.splitlines())
     return headers, page
@@ -1531,407 +1704,6 @@ def wait_for(path, timeout=10):
     raise AssertionError(f"{path} never appeared")
 
 
-@pytest.mark.skipif(shutil.which("jq") is None, reason="actions need jq")
-class TestActions:
-    def put(self, tkt, *actions):
-        put_actions(tkt, actions_page(*actions))
-
-    def jobs(self, tkt):
-        return sorted((tkt.db.parent / ".tkt" / "jobs").iterdir())
-
-    def test_none_configured(self, tkt):
-        (tkt.db.parent / ".tkt.json").unlink(missing_ok=True)
-        r = tkt("action", "list")
-        # with no file there is still the one action tkt itself gives
-        assert r.stdout.splitlines() == ["| Action | Label | Icon | Scope | Comment | Command |", "| --- | --- | --- | --- | --- | --- |",
-                                         "| clean-jobs | Clean Jobs | archive | project |  | `tkt action clean --keep 0` |"]
-        assert "tkt init writes a starting one" in r.stderr
-
-    def test_init_writes_a_default_with_clean_jobs(self, tkt):
-        conf = tkt.db.parent / ".tkt" / "tkt.json"
-        conf.unlink(missing_ok=True)
-        assert "wrote " + str(conf) in tkt("init").stderr
-        assert conf.read_text().startswith("// tkt project actions")
-        r = tkt("action", "list")
-        assert "| clean-jobs | Clean Jobs | archive | project |  | `tkt action clean --keep 0` |" in r.stdout
-        assert "from " + str(conf) in r.stderr
-
-    def test_init_never_overwrites_the_config(self, tkt):
-        conf = tkt.db.parent / ".tkt.json"
-        conf.write_text("mine")
-        tkt.ok("init")
-        assert conf.read_text() == "mine"
-
-    def test_dot_tkt_config_is_preferred_over_the_old_file(self, tkt):
-        self.put(tkt, {"name": "old", "command": ["true"]})
-        new = tkt.db.parent / ".tkt" / "tkt.json"
-        new.parent.mkdir(exist_ok=True)
-        new.write_text(json.dumps({"actions": [{"name": "new", "command": ["true"]}]}))
-        out = tkt.ok("action", "list")
-        assert "| new |" in out and "| old |" not in out
-
-    def test_init_moves_the_old_jobs_and_ext_dirs(self, tkt):
-        # what sat in the old extension folder was plugins, so it ends up in the folder of plugins
-        moves = ((".jobs", "jobs"), (".ext", "plugins"))
-        for old, new in moves:
-            (Path(f"{tkt.db}{old}") / "j1").mkdir(parents=True)
-        tkt.ok("init")
-        for old, new in moves:
-            assert not Path(f"{tkt.db}{old}").exists() and (tkt.db.parent / ".tkt" / new / "j1").is_dir()
-
-    def test_listed_from_the_file(self, tkt):
-        self.put(tkt, {"name": "hi", "label": "Say hi", "icon": "hand-stop", "comment": True, "command": ["echo", "hi", "{ticket}"]})
-        assert "| hi | Say hi | hand-stop | ticket | yes | `echo hi {ticket}` |" in tkt.ok("action", "list")
-
-    def test_invalid_entries_are_skipped(self, tkt):
-        self.put(tkt, {"name": "Bad Name", "command": ["true"]}, {"name": "nocmd"}, {"name": "empty", "command": []},
-                 {"name": "ok", "icon": "../x", "command": ["true"]})
-        rows = [l for l in tkt.ok("action", "list").splitlines()[2:]]
-        assert rows == ["| ok | ok |  | project |  | `true` |"]
-
-    def test_invalid_json_says_so(self, tkt):
-        (tkt.db.parent / ".tkt.json").write_text("// fine\n{nope")
-        r = tkt("action", "list")
-        # the broken file is ignored, and what tkt itself gives is still there
-        assert len(r.stdout.splitlines()) == 3 and "clean-jobs" in r.stdout
-        assert ".tkt.json is not valid json" in r.stderr
-
-    def test_the_old_wiki_page_is_ignored_with_a_note(self, tkt):
-        tkt.ok("run", "wiki", "create", "config/Actions", "-", "--mimetype", "text/x-markdown", input="```json\n[{\"name\": \"wiki\", \"command\": [\"true\"]}]\n```\n")
-        r = tkt("action", "list")
-        assert "| wiki |" not in r.stdout
-        assert "config/Actions wiki page is no longer read" in r.stderr
-
-    def test_clean_retires_all_but_the_newest(self, tkt, tmp_path):
-        jobs = tkt.db.parent / ".tkt" / "jobs"
-        for i in range(5):
-            d = jobs / f"2026010{i}-000000-x"
-            d.mkdir(parents=True)
-            (d / "action").write_text("x")
-            (d / "exit").write_text("0")
-        running = jobs / "20250101-000000-run"
-        running.mkdir()
-        (running / "pid").write_text(str(os.getpid()))
-        out = run("action", "clean", "--keep", "2", db=tkt.db, cwd=tkt.cwd, extra={"TMPDIR": str(tmp_path)}).stdout
-        assert "retired 3 job(s)" in out
-        assert sorted(p.name for p in jobs.iterdir()) == ["20250101-000000-run", "20260103-000000-x", "20260104-000000-x"]
-        retired = tmp_path / "tkt-jobs" / tkt.db.parent.name
-        assert sorted(p.name for p in retired.iterdir()) == ["20260100-000000-x", "20260101-000000-x", "20260102-000000-x"]
-        assert "nothing to retire" in tkt.ok("action", "clean", "--keep", "9")
-
-    def test_clean_rejects_a_bad_count(self, tkt):
-        assert "not a count" in tkt("action", "clean", "--keep", "x").stderr
-
-    def test_needs_jq(self, tkt, no_git_path):
-        if os.environ.get("TKT_CMD"):
-            pytest.skip("a distribution carries its own jq")
-        r = run("action", "list", db=tkt.db, path=no_git_path)
-        assert r.returncode != 0 and "actions need jq" in r.stderr
-
-    def test_run_streams_the_log_and_fills_placeholders(self, tkt):
-        id = tkt.new("target")
-        self.put(tkt, {"name": "show", "command": ["printf", "[%s]\\n", "an arg with spaces", "{ticket}", "{repo}"]})
-        r = tkt("action", "run", "show", id)
-        assert r.returncode == 0, r.stderr
-        assert r.stdout.splitlines() == ["[an arg with spaces]", f"[{id}]", f"[{tkt.db}]"]
-
-    def test_run_runs_from_the_tracker_directory(self, tkt):
-        self.put(tkt, {"name": "pwd", "command": ["pwd", "-P"]})
-        assert tkt.ok("action", "run", "pwd").strip() == str(tkt.db.parent.resolve())
-
-    def test_run_exits_with_the_actions_code(self, tkt):
-        self.put(tkt, {"name": "three", "command": ["sh", "-c", "echo out; exit 3"]})
-        r = tkt("action", "run", "three")
-        assert r.returncode == 3
-        assert r.stdout == "out\n"
-        assert "exit 3" in r.stderr
-
-    def test_run_unknown_action_fails(self, tkt):
-        tkt.fails("action", "run", "nope", match="no action named nope")
-
-    def test_comment_posts_the_result_to_the_ticket(self, tkt):
-        id = tkt.new("target")
-        self.put(tkt, {"name": "say", "comment": True, "command": ["echo", "said it"]})
-        tkt.ok("action", "run", "say", id)
-        shown = tkt.show(id)
-        assert "action `say` exited 0" in shown and "said it" in shown
-
-    def test_usage(self, tkt):
-        tkt.fails("action", match="usage: tkt action")
-        tkt.fails("action", "run", match="usage: tkt action")
-
-    def test_scope_is_inferred_from_the_ticket_placeholder(self, tkt):
-        self.put(tkt, {"name": "proj", "command": ["true"]}, {"name": "tick", "command": ["echo", "id={ticket}"]})
-        rows = tkt.ok("action", "list").splitlines()[2:]
-        assert rows == ["| proj | proj |  | project |  | `true` |", "| tick | tick |  | ticket |  | `echo id={ticket}` |"]
-
-    def test_a_ticket_action_needs_a_ticket(self, tkt):
-        self.put(tkt, {"name": "tick", "command": ["echo", "{ticket}"]})
-        tkt.fails("action", "run", "tick", match="tick is a ticket action")
-        assert not (tkt.db.parent / ".tkt" / "jobs").exists()
-
-    def test_a_project_action_takes_a_ticket_as_context(self, tkt):
-        id = tkt.new("target")
-        self.put(tkt, {"name": "proj", "command": ["echo", "plain"]})
-        assert tkt.ok("action", "run", "proj", id) == "plain\n"
-        [job] = self.jobs(tkt)
-        assert (job / "ticket").read_text() == id
-
-    def test_comment_without_a_ticket_says_it_was_not_posted(self, tkt):
-        self.put(tkt, {"name": "proj", "comment": True, "command": ["true"]})
-        r = tkt("action", "run", "proj")
-        assert r.returncode == 0 and "comment not posted: no ticket" in r.stderr
-
-    def test_comment_posted_is_recorded(self, tkt):
-        id = tkt.new("target")
-        self.put(tkt, {"name": "proj", "comment": True, "command": ["true"]})
-        r = tkt("action", "run", "proj", id)
-        assert f"comment posted to {id}" in r.stderr
-        [job] = self.jobs(tkt)
-        assert "succeeded" in (job / "post.log").read_text() and "succeeded" not in (job / "log").read_text()
-
-    def test_tkt_placeholder_is_this_script(self, tkt):
-        self.put(tkt, {"name": "self", "command": ["echo", "{tkt}"]})
-        assert names_this_tkt(tkt.ok("action", "run", "self").strip())
-
-    def test_plain_tkt_in_a_job_is_this_one(self, tkt):
-        self.put(tkt, {"name": "which", "command": ["sh", "-c", "command -v tkt; tkt version"]})
-        found, version = tkt.ok("action", "run", "which").splitlines()
-        assert found == str(tkt.db.parent / ".tkt" / "ext" / "tkt") and names_this_tkt(found)
-        assert version.startswith("tkt ")
-
-    def test_tkt_inside_a_job_says_so(self, tkt):
-        id = tkt.new("target")
-        self.put(tkt, {"name": "peek", "command": ["sh", "-c", "tkt show {ticket} 2>&1 >/dev/null"]})
-        out = tkt.ok("action", "run", "peek", id)
-        [job] = self.jobs(tkt)
-        assert f"running inside project action peek, job {job.name}" in out
-        assert "running inside" not in tkt("show", id).stderr
-
-    def test_job_records(self, tkt):
-        self.put(tkt, {"name": "hi", "command": ["echo", "hi"]})
-        tkt.ok("action", "run", "hi")
-        [job] = self.jobs(tkt)
-        assert (job / "action").read_text() == "hi"
-        assert (job / "exit").read_text().strip() == "0"
-        assert (job / "log").read_text() == "hi\n"
-
-
-@pytest.mark.skipif(shutil.which("jq") is None, reason="actions need jq")
-class TestActionsCgi:
-    @pytest.fixture
-    def ticket(self, tkt):
-        id = tkt.new("target")
-        put_actions(tkt, actions_page(
-            {"name": "hi", "label": "Say <hi>", "comment": True, "command": ["echo", "hi", "{ticket}"]},
-            {"name": "slow", "command": ["sleep", "30"]},
-            {"name": "noisy", "command": ["seq", "1", "500"]},
-        ))
-        return id
-
-    def job_of(self, headers):
-        return headers["Location"].rsplit("/", 1)[1]
-
-    def test_index_is_skinned_and_lists_buttons(self, tkt, ticket):
-        h, page = cgi(tkt, query=f"ticket={ticket}")
-        assert h["Status"] == "200"
-        assert page.startswith("<div class='fossil-doc' data-title='Actions'>")
-        assert page.count("<button ") == 3
-        assert "Say &lt;hi&gt;" in page
-        assert f'value="{ticket}"' in page
-
-    def test_buttons_are_bare(self, tkt, ticket):
-        h, page = cgi(tkt, "/buttons", f"ticket={ticket}")
-        assert "fossil-doc" not in page
-        # the row a ticket's page fetches holds ticket actions only; project actions stay on the actions page
-        assert page.startswith('<div class="tkt-actions">') and page.count("<button ") == 1 and "Say &lt;hi&gt;" in page
-
-    def test_no_actions_no_buttons(self, tkt):
-        _, page = cgi(tkt, "/buttons", "ticket=")
-        assert page == ""
-
-    def test_run_redirects_to_its_job(self, tkt, ticket):
-        h, _ = cgi(tkt, "/run/hi", body=f"ticket={ticket}")
-        assert h["Status"] == "303 See Other"
-        job = self.job_of(h)
-        wait_for((tkt.db.parent / ".tkt" / "jobs") / job / "exit")
-        _, page = cgi(tkt, f"/job/{job}")
-        assert "exit 0" in page and f"hi {ticket}" in page
-        assert "tkt-reload" not in page
-        assert "action `hi` exited 0" in tkt.show(ticket)
-        assert tkt.sql("select user from event where type='t' order by mtime desc limit 1;").strip("'") == os.environ.get("TKT_USER", os.environ["USER"])
-
-    def test_a_running_action_is_not_started_twice(self, tkt, ticket):
-        first = self.job_of(cgi(tkt, "/run/slow", body="ticket=")[0])
-        try:
-            second = self.job_of(cgi(tkt, "/run/slow", body="ticket=")[0])
-            assert first == second
-            _, page = cgi(tkt, f"/job/{first}")
-            assert "running" in page and '<meta name="tkt-reload" content="2">' in page
-        finally:
-            pid = int(((tkt.db.parent / ".tkt" / "jobs") / first / "pid").read_text())
-            os.kill(pid, 9)
-            subprocess.run(["pkill", "-9", "-f", "^sleep 30$"])
-
-    def test_a_killed_job_shows_as_died(self, tkt, ticket):
-        job = self.job_of(cgi(tkt, "/run/slow", body="ticket=")[0])
-        pid = int(((tkt.db.parent / ".tkt" / "jobs") / job / "pid").read_text())
-        os.kill(pid, 9)
-        subprocess.run(["pkill", "-9", "-f", "^sleep 30$"])
-        time.sleep(0.2)
-        _, page = cgi(tkt, f"/job/{job}")
-        assert "died" in page and "tkt-reload" not in page
-        assert self.job_of(cgi(tkt, "/run/slow", body="ticket=")[0]) != job
-        subprocess.run(["pkill", "-9", "-f", "^sleep 30$"])
-
-    def test_long_logs_show_their_tail(self, tkt, ticket):
-        job = self.job_of(cgi(tkt, "/run/noisy", body="ticket=")[0])
-        wait_for((tkt.db.parent / ".tkt" / "jobs") / job / "exit")
-        _, page = cgi(tkt, f"/job/{job}")
-        assert "last 200 of 500 lines" in page and "<pre>301\n" in page and "\n300\n" not in page
-        _, page = cgi(tkt, f"/job/{job}", "full=1")
-        assert "<pre>1\n" in page and "500 lines" in page and "last 200" not in page
-
-    def test_job_page_is_cards_linking_back(self, tkt, ticket):
-        job = self.job_of(cgi(tkt, "/run/hi", body=f"ticket={ticket}")[0])
-        wait_for((tkt.db.parent / ".tkt" / "jobs") / job / "exit")
-        _, page = cgi(tkt, f"/job/{job}")
-        assert 'class="tkt-card tkt-card-fields"' in page and 'class="tkt-card tkt-card-log"' in page
-        assert 'class="tkt-fold"' in page and 'class="tkt-copy"' in page
-        assert '<span class="tkt-jobstate tkt-jobstate-ok">exit 0</span>' in page
-        assert f'href="/ext/tkt?ticket={ticket}"' in page
-        assert "Started:" in page and "took" in page
-
-    def test_ticket_actions_show_only_with_a_ticket(self, tkt, ticket):
-        _, page = cgi(tkt)
-        assert page.count("<button ") == 2 and ">Say" not in page
-        assert "From a ticket&rsquo;s page: Say &lt;hi&gt;." in page
-        _, page = cgi(tkt, "/buttons", "ticket=")
-        assert page == ""
-        _, page = cgi(tkt, "/buttons", f"ticket={ticket}")
-        assert page.count("<button ") == 1 and ">Say" in page
-        _, page = cgi(tkt, query=f"ticket={ticket}")
-        assert page.count("<button ") == 3
-
-    def test_a_ticket_action_refuses_no_ticket(self, tkt, ticket):
-        h, page = cgi(tkt, "/run/hi", body="ticket=")
-        assert h["Status"] == "400" and "ticket action" in page
-
-    def test_a_ticket_action_runs_once_per_ticket(self, tkt, ticket):
-        put_actions(tkt, actions_page(
-            {"name": "wait", "command": ["sh", "-c", "sleep 30", "{ticket}"]}, {"name": "slow", "command": ["sleep", "30"]}))
-        other = tkt.new("other")
-        try:
-            a = self.job_of(cgi(tkt, "/run/wait", body=f"ticket={ticket}")[0])
-            assert self.job_of(cgi(tkt, "/run/wait", body=f"ticket={ticket}")[0]) == a
-            assert self.job_of(cgi(tkt, "/run/wait", body=f"ticket={other}")[0]) != a
-            p = self.job_of(cgi(tkt, "/run/slow", body=f"ticket={ticket}")[0])
-            assert self.job_of(cgi(tkt, "/run/slow", body=f"ticket={other}")[0]) == p
-        finally:
-            for job in (tkt.db.parent / ".tkt" / "jobs").iterdir():
-                try:
-                    os.kill(int((job / "pid").read_text()), 9)
-                except ProcessLookupError:
-                    pass
-            subprocess.run(["pkill", "-9", "-f", "^sleep 30"])
-            subprocess.run(["pkill", "-9", "-f", "^sh -c sleep 30"])
-
-    def test_job_page_says_where_the_comment_went(self, tkt, ticket):
-        job = self.job_of(cgi(tkt, "/run/hi", body=f"ticket={ticket}")[0])
-        wait_for((tkt.db.parent / ".tkt" / "jobs") / job / "exit")
-        _, page = cgi(tkt, f"/job/{job}")
-        assert f"Comment:</td><td class=\"tktDspValue\">posted to {ticket}" in page
-        put_actions(tkt, actions_page({"name": "proj", "comment": True, "command": ["true"]}))
-        job = self.job_of(cgi(tkt, "/run/proj", body="ticket=")[0])
-        wait_for((tkt.db.parent / ".tkt" / "jobs") / job / "exit")
-        _, page = cgi(tkt, f"/job/{job}")
-        assert "not posted: no ticket" in page
-
-    def test_index_lists_jobs_as_a_report(self, tkt, ticket):
-        _, page = cgi(tkt)
-        assert "No jobs yet." in page
-        job = self.job_of(cgi(tkt, "/run/hi", body=f"ticket={ticket}")[0])
-        wait_for((tkt.db.parent / ".tkt" / "jobs") / job / "exit")
-        _, page = cgi(tkt)
-        assert 'class="tkt-card tkt-card-report"' in page and '<table class="report">' in page
-        assert f'<a href="/ext/tkt/job/{job}">{job}</a>' in page and f'<a href="/tktview/{ticket}">{ticket}</a>' in page
-
-    @pytest.mark.parametrize("kw,status", [
-        (dict(path="/run/hi", method="GET"), "405"),
-        (dict(path="/run/hi", body="ticket=", referer="http://evil.example/"), "403"),
-        (dict(path="/run/hi", body="ticket=", referer=""), "403"),
-        (dict(path="/run/nope", body="ticket="), "404"),
-        (dict(path="/run/hi", body="ticket=zz"), "400"),
-        (dict(path="/run/hi", body="ticket=abcdef"), "400"),
-        (dict(query="ticket=../x"), "400"),
-        (dict(path="/job/nope"), "404"),
-        (dict(path="/job/.."), "400"),
-        (dict(path="/elsewhere"), "404"),
-    ])
-    def test_refusals(self, tkt, ticket, kw, status):
-        h, page = cgi(tkt, **kw)
-        assert h["Status"] == status
-        assert page.startswith("<div class='fossil-doc'") and page.rstrip().endswith("</div>")
-
-    def test_runs_under_the_system_bash(self, tkt, ticket):
-        # fossil starts the script with an empty PATH, so env finds /bin/bash, which is 3.2 on macOS
-        h, page = cgi(tkt, query=f"ticket={ticket}", shell="/bin/bash")
-        assert h["Status"] == "200" and page.count("<button ") == 3
-
-    def test_jobs_get_the_server_users_home_and_local_bin(self, tkt):
-        put_actions(tkt, actions_page({"name": "env", "command": ["sh", "-c", "echo $HOME; echo $PATH"]}))
-        job = cgi(tkt, "/run/env", body="ticket=")[0]["Location"].rsplit("/", 1)[1]
-        wait_for((tkt.db.parent / ".tkt" / "jobs") / job / "exit")
-        home, path = ((tkt.db.parent / ".tkt" / "jobs") / job / "log").read_text().splitlines()
-        assert home == os.path.expanduser("~")
-        assert path.split(":")[:2] == [str(tkt.db.parent / ".tkt" / "ext"), f"{home}/.local/bin"]
-
-    def test_header_has_the_page_reload_toggle(self, tkt):
-        header = config(tkt.db, "header")
-        assert "function reloadToggle()" in header and "'Page Reload: '" in header
-        assert "'Zoom in','Page Reload','Toggle dark mode'" in header
-
-    def test_ticket_view_fetches_the_buttons(self, tkt):
-        view = config(tkt.db, "ticket-viewpage")
-        assert "/ext/tkt/buttons?ticket=" in view and 'nonce=\\"$nonce\\"' in view
-
-
-@pytest.mark.skipif(shutil.which("jq") is None, reason="actions need jq")
-class TestActionsServed:
-    def test_serve_runs_tkt_as_ext_cgi(self, tkt):
-        """The whole path through a real fossil server: its /ext reaches tkt, whose buttons start a job."""
-        import socket
-        import urllib.request
-
-        id = tkt.new("target")
-        put_actions(tkt, actions_page({"name": "hi", "label": "Hi", "command": ["echo", "served"]}))
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        p = subprocess.Popen([*TKT, "serve", f"port={port}"], cwd=tkt.cwd, env={**os.environ, "TKT_DB": str(tkt.db), "TKT_OPEN": "0"},
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        base = f"http://localhost:{port}"
-        try:
-            for _ in range(100):
-                with socket.socket() as s:
-                    if s.connect_ex(("127.0.0.1", port)) == 0:
-                        break
-                time.sleep(0.1)
-            assert names_this_tkt(tkt.db.parent / ".tkt" / "ext" / "tkt")
-            page = urllib.request.urlopen(f"{base}/ext/tkt?ticket={id}").read().decode()
-            assert "<title>" in page and "<button title=\"Hi\">Hi</button>" in page
-            req = urllib.request.Request(f"{base}/ext/tkt/run/hi", data=f"ticket={id}".encode(), headers={"Referer": f"{base}/tktview/{id}"})
-            with urllib.request.urlopen(req) as r:
-                assert "/ext/tkt/job/" in r.url
-            [job] = (tkt.db.parent / ".tkt" / "jobs").iterdir()
-            wait_for(job / "exit")
-            assert (job / "log").read_text() == "served\n"
-        finally:
-            p.terminate()
-            p.wait(timeout=10)
-            tkt.ok("stop")
-
-
 class TestPluginWeb:
     """tkt's own web handler serves a plugin's page and files from wherever the search finds the plugin."""
 
@@ -1941,25 +1713,51 @@ class TestPluginWeb:
         d = plugins / name
         (d / "web").mkdir(parents=True, exist_ok=True)
         if entry:
-            (d / "main.sh").write_text(entry)
+            (d / "web.sh").write_text(entry)
         return d
 
     def own(self, tkt):
         return tkt.db.parent / ".tkt" / "plugins"
 
+    @pytest.mark.smoke
     def test_a_page_runs_with_its_own_address_path_and_body(self, tkt):
         self.plugin(self.own(tkt))
-        h, page = cgi(tkt, "/ext/echo/main.sh/sub/path", body="posted")
+        h, page = cgi(tkt, "/plugin/echo/sub/path", body="posted")
         assert h["Content-Type"] == "text/plain"
-        assert page == "/ext/tkt/ext/echo/main.sh|/sub/path|CGI/1.0|posted"
-        assert cgi(tkt, "/ext/echo")[1] == "/ext/tkt/ext/echo||CGI/1.0|"
+        assert page == "/ext/tkt/plugin/echo|/sub/path|CGI/1.0|posted"
+        assert cgi(tkt, "/plugin/echo")[1] == "/ext/tkt/plugin/echo||CGI/1.0|"
+        assert cgi(tkt, "/plugin/echo/web.sh/sub/path")[1] == "/ext/tkt/plugin/echo|/sub/path|CGI/1.0|"
+
+    def test_a_path_with_no_file_goes_to_the_page(self, tkt):
+        self.plugin(self.own(tkt))
+        assert cgi(tkt, "/plugin/echo/missing.css")[1] == "/ext/tkt/plugin/echo|/missing.css|CGI/1.0|"
+
+    def test_a_command_is_never_a_page(self, tkt):
+        """A plugin with only a main has no page at its own address or its main's, though its files are still served."""
+        d = self.own(tkt) / "cmd"
+        (d / "web").mkdir(parents=True)
+        (d / "main.sh").write_text(self.PAGE)
+        (d / "web" / "a.txt").write_text("a file\n")
+        h, page = cgi(tkt, "/plugin/cmd")
+        assert h["Status"] == "404" and "plugin cmd has no page" in page
+        h, page = cgi(tkt, "/plugin/cmd/main.sh")
+        assert h["Status"] == "404" and "plugin cmd has no page, and no file web/main.sh" in page
+        assert cgi(tkt, "/plugin/cmd/a.txt")[1] == "a file\n"
 
     def test_a_static_file_is_served_with_its_type(self, tkt):
         d = self.plugin(self.own(tkt))
         (d / "web" / "css").mkdir()
         (d / "web" / "css" / "x.css").write_text("a{}\n")
-        h, page = cgi(tkt, "/ext/echo/css/x.css")
+        h, page = cgi(tkt, "/plugin/echo/css/x.css")
         assert h["Content-Type"] == "text/css; charset=utf-8" and page == "a{}\n"
+
+    def test_a_schema_is_served_from_beside_the_plugins_config(self, tkt):
+        d = self.plugin(self.own(tkt))
+        (d / "web" / "tkt.schema.json").write_text('{"in": "web"}\n')
+        assert cgi(tkt, "/plugin/echo/tkt.schema.json")[1] == "/ext/tkt/plugin/echo|/tkt.schema.json|CGI/1.0|"
+        (d / "tkt.schema.json").write_text('{"in": "root"}\n')
+        h, page = cgi(tkt, "/plugin/echo/tkt.schema.json")
+        assert h["Content-Type"] == "application/json" and page == '{"in": "root"}\n'
 
     def test_a_micropython_page_is_served(self, tkt):
         """A second language, end to end through a real server: a plugin with only a page, whose entry is MicroPython."""
@@ -1981,19 +1779,23 @@ class TestPluginWeb:
         r = tkt("start", f"port={port}")
         try:
             assert r.returncode == 0, r.stderr
-            page = urllib.request.urlopen(f"http://localhost:{port}/ext/tkt/ext/hello/web.micropy/sub?x=1", timeout=10).read().decode()
+            page = (
+                urllib.request.urlopen(f"http://localhost:{port}/ext/tkt/plugin/hello/sub?x=1", timeout=10)
+                .read()
+                .decode()
+            )
             # fossil wraps a plain-text reply in the site's skin, so the plugin's line arrives inside a page
-            assert "hello from hello at /ext/tkt/ext/hello/web.micropy/sub?x=1" in page
+            assert "hello from hello at /ext/tkt/plugin/hello/sub?x=1" in page
             tkt.fails("hello", match="unknown verb: hello")
         finally:
             tkt("stop")
 
     def test_only_the_web_folder_has_an_address(self, tkt):
-        d = self.plugin(self.own(tkt))
+        d = self.plugin(self.own(tkt), entry=None)
         (d / "sql").mkdir()
         (d / "sql" / "schema.sql").write_text("create table t(x);\n")
         (d / "skill.md").write_text("## Echo\n")
-        for path in ("/ext/echo/sql/schema.sql", "/ext/echo/skill.md", "/ext/echo/web/x", "/ext/echo/main"):
+        for path in ("/plugin/echo/sql/schema.sql", "/plugin/echo/skill.md", "/plugin/echo/web/x", "/plugin/echo/main"):
             h, page = cgi(tkt, path)
             assert h["Status"] == "404" and "create table" not in page and "Echo" not in page, path
 
@@ -2004,66 +1806,18 @@ class TestPluginWeb:
         own = self.plugin(self.own(tkt), entry=None)
         (own / "web" / "b.txt").write_text("own b\n")
         extra = {"TKT_PLUGINS": str(tmp_path / "far")}
-        assert cgi(tkt, "/ext/echo/main.sh", extra=extra)[1].startswith("/ext/tkt/ext/echo/main.sh|")
-        assert cgi(tkt, "/ext/echo/a.txt", extra=extra)[1] == "far a\n"
-        assert cgi(tkt, "/ext/echo/b.txt", extra=extra)[1] == "own b\n"
+        assert cgi(tkt, "/plugin/echo", extra=extra)[1].startswith("/ext/tkt/plugin/echo|")
+        assert cgi(tkt, "/plugin/echo/a.txt", extra=extra)[1] == "far a\n"
+        assert cgi(tkt, "/plugin/echo/b.txt", extra=extra)[1] == "own b\n"
 
     def test_refusals(self, tkt):
         self.plugin(self.own(tkt))
         self.plugin(self.own(tkt), name="hollow", entry=None)
         for path, status, says in (
-            ("/ext/nope/main.sh", "404", "no plugin nope"),
-            ("/ext/tkt/main.sh", "404", "no plugin tkt"),
-            ("/ext/echo/missing.css", "404", "no file missing.css in plugin echo"),
-            ("/ext/echo/../../tkt.json", "400", "bad path"),
-            ("/ext/hollow/main.sh", "404", "plugin hollow has no entry file"),
+            ("/plugin/nope/web.sh", "404", "no plugin nope"),
+            ("/plugin/tkt/web.sh", "404", "no plugin tkt"),
+            ("/plugin/echo/../../tkt.json", "400", "bad path"),
+            ("/plugin/hollow/web.sh", "404", "plugin hollow has no page, and no file web/web.sh"),
         ):
             h, page = cgi(tkt, path)
             assert h["Status"] == status and says in page, path
-
-
-class TestActionIcons:
-    pytestmark = pytest.mark.skipif(shutil.which("jq") is None, reason="actions need jq")
-
-    def test_icon_is_a_cdn_image_beside_a_titled_label(self, tkt):
-        put_actions(tkt, [{"name": "go", "label": "Go & run", "icon": "player-play", "command": ["true"]}])
-        _, page = cgi(tkt)
-        assert '<button title="Go &amp; run"><img class="tkt-action-icon" src="https://cdn.jsdelivr.net/npm/@tabler/icons@' in page
-        assert '/outline/player-play.svg" alt="" width="16" height="16">Go &amp; run</button>' in page
-
-    def test_config_card_shows_the_file(self, tkt):
-        put_actions(tkt, [{"name": "go", "command": ["true"]}])
-        _, page = cgi(tkt)
-        assert 'id="config"' in page and "// a comment" in page
-
-
-@pytest.mark.skipif(shutil.which("jq") is None, reason="actions need jq")
-class TestSkillActions:
-    AGENT = ["claude", "-p", "{prompt}", "--allowedTools", "Bash(tkt:*)"]
-
-    def conf(self, tkt, **c):
-        import json
-        (tkt.db.parent / ".tkt.json").write_text("// x\n" + json.dumps(c))
-
-    def test_skill_expands_through_the_agent(self, tkt):
-        self.conf(tkt, agent=self.AGENT, actions=[{"name": "groom", "skill": ["groom"]}, {"name": "rev", "skill": ["review", "closely"]}])
-        out = tkt.ok("action", "list")
-        assert "| groom | groom |  | ticket |  | `claude -p /tkt {ticket} groom --allowedTools Bash(tkt:*)` |" in out
-        assert "`claude -p /tkt {ticket} review closely --allowedTools" in out
-
-    def test_skill_runs_the_agent_with_the_ticket(self, tkt):
-        id = tkt.new("target")
-        self.conf(tkt, agent=["printf", "[%s]\\n", "{prompt}"], actions=[{"name": "groom", "skill": ["groom"]}])
-        r = tkt("action", "run", "groom", id)
-        assert f"[/tkt {id[:10]} groom]" in r.stdout
-
-    def test_without_an_agent_skill_actions_are_skipped(self, tkt):
-        self.conf(tkt, actions=[{"name": "groom", "skill": ["groom"]}, {"name": "ok", "command": ["true"]}])
-        out = tkt.ok("action", "list")
-        assert "| ok |" in out and "groom" not in out
-        self.conf(tkt, agent=["claude", "-p"], actions=[{"name": "groom", "skill": ["groom"]}])
-        assert "groom" not in tkt.ok("action", "list")
-
-    def test_command_wins_over_skill(self, tkt):
-        self.conf(tkt, agent=self.AGENT, actions=[{"name": "both", "skill": ["groom"], "command": ["true"]}])
-        assert "| both | both |  | project |  | `true` |" in tkt.ok("action", "list")

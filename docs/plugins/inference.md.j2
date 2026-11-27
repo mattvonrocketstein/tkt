@@ -1,0 +1,24 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+A page that lists each inference server and the models it serves.
+{%- endblock %}
+{% block web -%}
+**Inference** in the Agents menu shows an Inference Servers card with a tab per service whose `kind` is `inference`, disabled ones included. A tab fetches its models the first time it's shown, from `/models?server=<name>` under the page; `/models` alone gives every server's as json.
+
+Models are listed through each server's OpenAI-compatible api, so any engine works:
+
+```bash
+curl -s http://127.0.0.1:11434/v1/models
+```
+
+An engine with more to say adds it by model id: for `ollama`, family, parameters, quantization and size.
+
+An agent whose `backend` is one of these services is asked through the same api; see its bots under [bots]({{ site }}/plugins/bots/).
+{%- endblock %}
+{% block config -%}
+The plugin's defaults, from [tkt.json](tkt.json): three monitored inference servers, with `llama` and `localai` disabled.
+
+{{ self.defaults() }}
+
+See [Services]({{ site }}/config/#services) for their keys.
+{% endblock %}

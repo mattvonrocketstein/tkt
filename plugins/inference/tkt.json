@@ -1,0 +1,57 @@
+{
+  "menu": [
+    {
+      "label": "Inference",
+      "icon": "cpu",
+      "group": "agents"
+    }
+  ],
+  "services": {
+    "ollama": {
+      "label": "Ollama",
+      "description": "A local server that pulls and runs open-weight models on demand. See the [Ollama docs](https://docs.ollama.com).",
+      "type": "monitored",
+      "port": 11434,
+      "cmd": [
+        "ollama",
+        "serve"
+      ],
+      "env": {
+        "OLLAMA_HOST": "127.0.0.1:{port}"
+      },
+      "kind": "inference",
+      "engine": "ollama",
+      "base_url": "http://localhost:11434/v1",
+      "health": "/api/version"
+    },
+    "llama": {
+      "label": "llama.cpp",
+      "description": "The `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp): a lightweight server for one GGUF model at a time, with an OpenAI-compatible API under `/v1`. See the [server docs](https://github.com/ggml-org/llama.cpp/tree/master/tools/server).",
+      "type": "monitored",
+      "port": 8080,
+      "enabled": false,
+      "cmd": [
+        "llama-server",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}"
+      ],
+      "kind": "inference",
+      "engine": "llama.cpp",
+      "base_url": "http://localhost:8080/v1",
+      "health": "/health"
+    },
+    "localai": {
+      "label": "LocalAI",
+      "description": "A drop-in, OpenAI-compatible local server that runs models across several backends, for text, images and audio. See the [LocalAI docs](https://localai.io/docs/).",
+      "type": "monitored",
+      "port": 8080,
+      "enabled": false,
+      "kind": "inference",
+      "engine": "localai",
+      "base_url": "http://localhost:8080/v1",
+      "health": "/readyz"
+    }
+  }
+}

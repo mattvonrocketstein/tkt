@@ -1,0 +1,181 @@
+{
+  "core": true,
+  "docs": {
+    "base_url": "/ext/tkt/plugin/static/docs"
+  },
+  "site": {
+    "logo": {
+      "icon": "cube-grid",
+      "thinking": "cube-grid-spread",
+      "group": [
+        "Kanban",
+        "IRC",
+        "Services",
+        "Plugins",
+        "------",
+        "project",
+        "admin",
+        "agents",
+        "------",
+        "coordination",
+        "MCP",
+        "JSON-RPC",
+        "------",
+        "core",
+        "display"
+      ]
+    },
+    "home": {
+      "label": "{project_name}"
+    }
+  },
+  "shortcut": [
+    {
+      "key": "?",
+      "call": "keysHelp",
+      "label": "help",
+      "hint": "this list of keys"
+    },
+    {
+      "key": "d",
+      "group": "display",
+      "label": "display menu"
+    },
+    {
+      "key": "/",
+      "url": "/search",
+      "label": "search",
+      "hint": "search tickets, wiki and forum"
+    },
+    {
+      "key": ".",
+      "call": "toggleShy",
+      "label": "more menu",
+      "hint": "show or hide the menu entries and footer details kept out of the way"
+    },
+    {
+      "key": "\\",
+      "call": "ui.console.quake.toggle",
+      "label": "quake console",
+      "hint": "drop a console from the header's page subtitle, or put it away"
+    },
+    {
+      "key": ",",
+      "call": "siteMenu",
+      "label": "site menu",
+      "hint": "open the logo's menu, from anywhere on the page"
+    },
+    {
+      "key": "h",
+      "url": "/rptview?title=Recent+Activity",
+      "label": "home",
+      "hint": "the project's home, its recent activity"
+    },
+    {
+      "key": "n",
+      "url": "/tktnew",
+      "label": "new ticket"
+    }
+  ],
+  "menu_groups": {
+    "new": {
+      "label": "New",
+      "icon": "square-dashed-plus"
+    },
+    "core": {
+      "label": "Core",
+      "icon": "stack",
+      "members": [
+        "All Reports"
+      ]
+    },
+    "admin": {
+      "label": "Admin",
+      "icon": "crown"
+    },
+    "agents": {
+      "label": "Agents",
+      "icon": "robot"
+    },
+    "coordination": {
+      "label": "Coordination",
+      "icon": "messages",
+      "members": [
+        "Project Wiki"
+      ]
+    },
+    "lab": {
+      "label": "Lab",
+      "icon": "flask"
+    }
+  },
+  "websocket": {
+    "description": "Follows a job log or a service log under .tkt, its path there the arg, from its last 200 lines.",
+    "args": [
+      "irc.log",
+      "hub.log"
+    ]
+  },
+  "menu": [
+    {
+      "label": "Search",
+      "icon": "search",
+      "tooltip": "Search (/)",
+      "url": "/search"
+    },
+    {
+      "label": "Docs",
+      "icon": "info-circle",
+      "url": "/ext/tkt/plugin/static/docs",
+      "section": "site"
+    },
+    {
+      "label": "UI Components",
+      "icon": "components",
+      "group": "lab",
+      "shy": true
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "*"
+      ],
+      "css": [
+        "ui.css",
+        "ref.css"
+      ],
+      "js": [
+        "ui.js",
+        "ui-shortcuts.js",
+        "urn.js",
+        "urn-browser.js",
+        "ref.js"
+      ]
+    },
+    {
+      "pages": [
+        "rptview"
+      ],
+      "js": [
+        "report.js"
+      ]
+    },
+    {
+      "pages": [
+        "tktview"
+      ],
+      "js": [
+        "ticket.js"
+      ]
+    },
+    {
+      "pages": [
+        "tktnew"
+      ],
+      "js": [
+        "tktnew.js"
+      ]
+    }
+  ]
+}

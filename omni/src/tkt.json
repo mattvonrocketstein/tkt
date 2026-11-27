@@ -1,0 +1,11 @@
+{
+  "subsystems": [
+    "automation",
+    "tests",
+    "docs",
+    "cli",
+    "devx",
+    "ux",
+    "ui"
+  ]
+}

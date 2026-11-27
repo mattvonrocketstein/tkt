@@ -1,0 +1,14 @@
+Mention completion: a word that starts with @ completes from the buffer's members, kept as a mention.
+- The completed word is @<nick> and a space, anywhere on the line, and never gets a nick's colon.
+
+--- a/components/app.js
++++ b/components/app.js
+@@ -1778,5 +1778,8 @@
+ 		if (!buf || !buf.members) {
+ 			return [];
+ 		}
++		if (prefix.startsWith("@")) {
++			return fromList(buf.members.keys(), prefix.slice(1)).map((nick) => "@" + nick + " ");
++		}
+ 		return fromList(buf.members.keys(), prefix);
+ 	}

@@ -1,0 +1,72 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+websocketd in a container, carrying each plugin's `websocket.js` as a named socket over one websocket per page. The [static](static.md) plugin and the [ui](ui.md) plugin's log streams use it.
+
+<a id="diagrams"></a>
+## Diagrams
+
+```mermaid
+flowchart LR
+  page["page"] -- "http :9096" --> fossil["fossil (host)"]
+  page -- "ws :18096" --> ingress
+  agent["agents (host)"] -- "http :18096/mcp" --> ingress
+  subgraph net["docker network tkt-&lt;id&gt;"]
+    ingress["ingress (nginx)"] -- "/" --> hub["hub: websocketd, hub.js"]
+    ingress -- "/irc" --> ircd["ircd.irc.tkt"]
+    ingress -- "/mcp" --> gateway["gateway.mcp.tkt"]
+    hub -- "ircd socket" --> ircd
+    hub -- "mcp socket" --> gateway
+  end
+```
+{%- endblock %}
+{% block cli_notes %}
+
+The `hub` service runs `tkt hub up`, so it starts and stops with the rest:
+
+```bash
+tkt services start hub
+```
+
+`up` needs docker. Each tracker gets its own compose project, from [docker-compose.yml](docker-compose.yml).
+{%- endblock %}
+{% block web -%}
+**Sockets** in the lab menu lists websocketd's config and every socket the plugins contribute. `/demo` opens each socket with its example args, all over the page's one websocket.
+
+A page opens a socket through the ui plugin; the object it gets back is shaped like a `WebSocket`:
+
+```javascript
+tkt.ui.hub().then(function (mux) {
+  var s = mux.open('hub', 'clock');
+  s.onmessage = function (e) { console.log(e.data); };
+  s.send('500');
+});
+```
+{%- endblock %}
+{% block config -%}
+The plugin's defaults, from [tkt.json](tkt.json):
+
+{{ self.defaults() }}
+
+A plugin contributes a socket with a `websocket.js` at its root. Its `websocket` entry describes it for the Sockets page, and is passed to the script:
+
+```json
+"websocket": {"description": "What the socket does", "args": ["echo", "clock"]}
+```
+
+The script runs under tkt's own JS, one process per open socket. Each line on stdin is a message from the page, and each line it says is one back:
+
+```javascript
+const { say, stdin } = await import(std.getenv('HUB_LIB'));
+stdin((line) => say(line.toUpperCase()));
+```
+
+| Variable | Value |
+| --- | --- |
+| `TKT_SOCKET` | the socket's name |
+| `TKT_SOCKET_ARG` | the arg the page opened it with |
+| `TKT_SOCKET_CONFIG` | the plugin's `websocket` entry, as json |
+| `TKT_SOCKET_DIR` | the script's folder |
+| `TKT_PROJECT`, `TKT_DIR` | the project and its `.tkt`, mounted read-only |
+
+The hub's own [websocket.js](websocket.js) is the example: `echo` and `clock`.
+{% endblock %}

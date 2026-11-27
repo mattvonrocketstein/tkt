@@ -1,0 +1,35 @@
+# The bots, run as the bots service; they reach the ircd service's Ergo as ircd.irc.tkt on the tracker's network
+name: tkt-bots
+
+services:
+  bot:
+    image: tkt-irc/bot:spike
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM debian:bookworm-slim
+        WORKDIR /tmp
+    # the host's own tkt binary, started through sh since an ape needs a shell
+    entrypoint: ["/bin/sh", "-c", "exec \"$$0\" \"$$@\"", "/opt/tkt/tkt"]
+    command: ["bots", "bots"]
+    volumes:
+      - ${TKT_BIN:?the host tkt binary}:/opt/tkt/tkt:ro
+    init: true
+    user: "65534:65534"
+    environment:
+      HOME: /tmp
+      TKT_SELF: /opt/tkt/tkt
+      TKT_DB: /tmp/bot/.tkt.fossil
+      IRC_HOST: ircd.irc.tkt
+      IRC_PORT: "6667"
+      TKT_URL: http://host.docker.internal:${TKT_PORT:-9080}
+    networks:
+      default:
+        aliases: [bot.irc.tkt]
+    restart: unless-stopped
+
+# the tracker's one network, shared with its other services' stacks so they reach each other by service name
+networks:
+  default:
+    name: ${TKT_NETWORK:?the tracker's docker network}
+    external: true

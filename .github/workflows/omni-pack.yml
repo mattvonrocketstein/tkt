@@ -1,4 +1,4 @@
-# Copy this checkout's payload and the fossil omni-build.yml kept into the pinned amk, smoke the result and its image, and keep both; dev.yml and release.yml call this, then omni-test.yml.
+# Copy this checkout's payload and the fossil omni-build.yml kept into the pinned amk, put on the path here as a host's own would be, smoke the result and its image, and keep both; dev.yml and release.yml call this, then omni-test.yml.
 name: Omni pack
 on:
   workflow_call:
@@ -37,14 +37,16 @@ jobs:
         with:
           path: omni/*.ape
           key: omni-amk-${{ hashFiles('omni/Makefile') }}
-      # Fetches the release when the cache missed, then checks its digest against the pin either way.
-      - name: Fetch and verify the pinned amk
-        run: make omni.amk
-      # The binary's banner must name the version the pin does; a mismatch means the release asset is not that release.
-      - name: The amk is the pinned version
+      # The build takes amk from the path, and a runner has none: fetch the release when the cache missed, check its digest against the pin either way, and put it on the path.
+      - name: Put the pinned amk on the path
+        run: |
+          make omni.amk.pinned
+          echo "$PWD/omni/pinned" >> "$GITHUB_PATH"
+      # The banner of the amk the build will find must name the version the pin does; a mismatch means the release asset is not that release.
+      - name: The amk on the path is the pinned version
         run: |
           v=$(make -s -C omni --eval='v: ; @echo $(amk.version)' v)
-          sh "omni/amk-$v.ape" --version | sed -n 2p | grep -F "(amk $v"
+          sh "$(command -v amk)" --version | sed -n 2p | grep -F "(amk $v"
       # The -o flag keeps make from recompiling fossil, which this job has no toolchain for.
       - name: Pack and smoke
         run: make -C omni -o build/fossil repack smoke

@@ -1,0 +1,17 @@
+Tag classes: each +tkt/<key> client tag on a message is a class on its log line, tkt-irc-tag-<key>--<value>.
+- The value keeps letters, digits, - and _, each other character becoming _, so the page's css can match it.
+- Which tags show, and how, is the page's css and script; gamja only names them.
+
+--- a/components/buffer.js
++++ b/components/buffer.js
+@@ -402,4 +402,10 @@
+ 		if (this.props.continuation) {
+ 			lineClass += " continuation";
+ 		}
++		for (let [key, value] of Object.entries(msg.tags || {})) {
++			if (key.startsWith("+tkt/")) {
++				let clean = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "_");
++				lineClass += " tkt-irc-tag-" + clean(key.slice(5)) + "--" + clean(value === true ? "1" : value);
++			}
++		}
+

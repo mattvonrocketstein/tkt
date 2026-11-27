@@ -1,0 +1,40 @@
+/* a link a tkt.ref provider found in text; a provider sets --tkt-ref-icon on a.tkt-ref-<name> */
+a.tkt-ref { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; text-decoration-color: currentColor; }
+a.tkt-ref:hover { text-decoration-style: solid; }
+a.tkt-ref::after {
+  content: ""; display: inline-block; width: .8em; height: .8em; margin-left: .15em; vertical-align: -.05em;
+  background-color: currentColor; opacity: .55;
+  -webkit-mask: var(--tkt-ref-icon, url("/uv/plugin/ui/icons/external-link.svg")) center / contain no-repeat;
+  mask: var(--tkt-ref-icon, url("/uv/plugin/ui/icons/external-link.svg")) center / contain no-repeat;
+}
+a.tkt-ref:hover::after { opacity: .9; }
+
+/* a urn's parts; the scheme, kind, provider and ref are kept but hidden unless a variation shows them */
+.tkt-ref-urn { display: none; }
+.tkt-ref-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+.tkt-ref-chip .tkt-ref-sep { opacity: .5; }
+
+/* a urn found in text: its kind, or a src urn's provider, then its last segment; the whole urn is its title */
+.tkt-ref-chip-compact { display: inline-flex; align-items: baseline; padding: 0 .35em; border-radius: 4px; font-size: .9em;
+  background: color-mix(in srgb, currentColor 8%, transparent); color: inherit; text-decoration: none; }
+a.tkt-ref-chip-compact:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+.tkt-ref-chip-compact .tkt-ref-kind, .tkt-ref-chip-compact .tkt-ref-provider { display: inline; opacity: .55; }
+.tkt-ref-chip-src .tkt-ref-kind { display: none; }
+.tkt-ref-chip-compact .tkt-ref-dir, .tkt-ref-chip-compact .tkt-ref-sep { display: none; }
+.tkt-ref-chip-compact .tkt-ref-leaf { font-weight: 600; }
+
+/* the subtitle's chip: larger, its path leading, the other parts dimmed */
+.tkt-ref-chip-subtitle { display: inline-flex; align-items: baseline; gap: 0; font-size: 15px; letter-spacing: -.01em;
+  padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, currentColor 7%, transparent); }
+.tkt-ref-chip-subtitle .tkt-ref-urn { display: inline; opacity: .45; font-size: .82em; font-weight: 400; }
+.tkt-ref-chip-subtitle .tkt-ref-dir { opacity: .8; font-weight: 500; }
+.tkt-ref-chip-subtitle .tkt-ref-leaf { font-weight: 650; }
+/* a chip whose path is gone from the working tree: tinted red, with no chat icon */
+.tkt-ref-chip.tkt-ref-chip-missing { color: #bf616a; background: color-mix(in srgb, #bf616a 14%, transparent); }
+html .tkt-ref-chip-missing > button.tkt-ref-chat { display: none; }
+/* a src:git chip's chat icon, hidden until chat icons are toggled on */
+.tkt-ref-chip > button.tkt-ref-chat { display: none; align-self: center; margin-left: .4em; padding: 0 2px; }
+html[data-tkt-ref-chat] .tkt-ref-chip > button.tkt-ref-chat { display: inline-flex; }
+.tkt-ref-chip > button.tkt-ref-chat .tkt-ui-icon { width: 14px; height: 14px; }
+.tkt-ref-chip-subtitle a.tkt-ref-crumb { color: inherit; text-decoration: none; border-radius: 3px; }
+.tkt-ref-chip-subtitle a.tkt-ref-crumb:hover { opacity: 1; text-decoration: underline; background: color-mix(in srgb, currentColor 10%, transparent); }
