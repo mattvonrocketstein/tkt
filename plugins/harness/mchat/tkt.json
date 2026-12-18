@@ -1,0 +1,25 @@
+{
+  "label": "mchat",
+  "mchat": {
+    "websocket": {
+      "description": "The mchat service on the hub: each line in and out a json message of its protocol, every mchat seen by every client.",
+      "args": [
+        ""
+      ]
+    }
+  },
+  "services": {
+    "mchat": {
+      "label": "mchat",
+      "description": "The one list of mchats, chats with models over their own transports: open until closed, lost when it stops.",
+      "enabled": true,
+      "type": "managed",
+      "port": "{port}+9017",
+      "cmd": [
+        "tkt",
+        "harness",
+        "mchat-up"
+      ]
+    }
+  }
+}

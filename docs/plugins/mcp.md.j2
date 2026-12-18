@@ -1,21 +1,25 @@
 {% extends "includes/plugin.md.j2" %}
 {% block intro -%}
-Runs [mcpjungle](https://github.com/mcpjungle/mcpjungle), an MCP gateway, in docker as a tkt service. Docker is all it needs. The gateway's servers come from config and are registered fresh on every start, so nothing drifts. A server can run tkt and the tools it carries, such as its python, at the same version as the host.
 
-By default it serves one server, `tkt`, which publishes each enabled plugin's skill components as prompts named `<plugin>/<component>`: `skill/20-boards.md` (or `.prompt`) in kanban is `kanban/boards`, and a lone `skill.md` is `<plugin>/main`.
+The MCP plugin is a thin facade on [mcpjungle](https://github.com/mcpjungle/mcpjungle), a dockerized MCP gateway, run as a [tkt service](services.md). The gateway routes between subservers,  declared as config, registered fresh on every start, so nothing drifts.  Technically subservers can use http or stdio for transport, and themselves use `npx` or `uvx` or `dockerx` as usual, but depending on what you want to accomplish mcpjungle might need to share the docker socket with the host.  Not to be confused with [jsonrpc](jsonrpc.md) or [the harness](harness.md) at large, which gives agents the prompts and tools this gateway serves.
+
+By default `plugins/mcp` serves one server, `tkt`, which publishes each enabled plugin's skill components as prompts named `<plugin>/<component>`: `skill/20-boards.md` (or `.prompt`) in kanban is `kanban/boards`, and a lone `skill.md` is `<plugin>/main`.  Other plugins add servers of their own, as [git](git.md) and [openwiki](openwiki.md) do; see [Contributions](#contributions).
 
 <a id="diagrams"></a>
 ## Diagrams
 
 ```mermaid
+---
+title: Servers, the gateway and its clients
+---
 flowchart LR
   config["tkt config: plugins.mcp"] -- "servers, mounts" --> up["tkt mcp up (host)"]
   up -- "servers/*.json" --> state["state folder"]
   up -- "mcpjungle register" --> gateway
-  agent["agents (host)"] -- "http :18096/mcp" --> ingress
-  page["MCP page"] -- "ws :18096, mcp socket" --> hub
+  agent["agents (host)"] -- "http :3333/mcp" --> ingress
+  page["MCP page"] -- "ws :3333, mcp socket" --> hub
   subgraph net["docker network tkt-&lt;id&gt;"]
-    ingress["ingress (nginx)"] -- "/mcp" --> gateway["gateway.mcp.tkt:8080 (mcpjungle)"]
+    ingress["ingress (nginx)"] -- "/mcp, names as server/name" --> gateway["gateway.mcp.tkt:8080 (mcpjungle)"]
     hub["hub: websocket.js"] -- "JSON-RPC over http" --> gateway
     gateway -- "stdio" --> skills["tkt server: skills.py"]
   end
@@ -47,7 +51,57 @@ Servers go under `plugins.mcp.servers`, keyed by name. Each value is what `mcpju
 }
 ```
 
-Another plugin can add servers or mounts from its own config.
+Another plugin can add servers from its own config; see [Contributions](#contributions).
 
 Prompts and resources pass through the gateway. Restart the service after a server's prompts change.
 {% endblock %}
+{% block tools -%}
+This plugin declares no tkt tools, the [harness tools]({{ site }}/plugins/harness/#domain-model) a plugin's `tools.py` makes. It serves MCP tools instead: those of every server on the gateway. Some come from other plugins, such as [git](git.md)'s `mcp-server-git`, which lets an agent read the project's history; see [Contributions](#contributions). A harness tool is published here as an MCP tool too, at `urn:tkt:mcp:tools:<name>`.
+{%- endblock %}
+{% block body -%}
+<a id="contributions"></a>
+## Contributions
+
+Any plugin can put an MCP server on the gateway, as part of the [plugin contract]({{ site }}/plugin-overview/#contract). It lists the server under `servers` in its own `tkt.json`, in the same shape as `plugins.mcp.servers`. The config merge files it there, marked with the plugin it came from, and the next `tkt mcp up` registers it.
+
+A contributed server gets two things the gateway's own don't:
+
+| # | It gets | So that |
+| --- | --- | --- |
+| G1 | host fields in its words: `{project}`, `{uid}`, `{gid}`, `{compose_project}`, and each of its plugin's own scalar config values | a docker command can mount the project and run as the user |
+| G2 | a tool group of its own name | an agent can be given that server alone |
+
+<a id="contributions-git"></a>
+### Case study: git
+
+The [git](git.md) plugin serves `mcp-server-git` over the project's repo, read-only, in a container with no network. Its `tkt.json` has the image as its own config, and the server names it as `{image}`; trimmed:
+
+```json
+{
+  "image": "tkt-git/cgit:spike",
+  "init": ["build"],
+  "requires": {"tools": ["docker", "git"]},
+  "servers": {
+    "git": {
+      "transport": "stdio",
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "--network", "none", "--user", "{uid}:{gid}",
+               "--label", "com.docker.compose.project={compose_project}",
+               "-w", "{project}", "-v", "{project}:{project}:ro",
+               "{image}", "mcp-server-git", "--repository", "{project}"]
+    }
+  }
+}
+```
+
+Its `build` phase makes the image, `requires` says what the host needs, and the compose label lets a stop find the container. [openwiki](openwiki.md) does the same with a writable checkout and its own `{version}`.
+
+```bash
+tkt config plugins.mcp.servers.git
+```
+{% endblock %}
+{% block base_container -%}
+| Image | Base | Adds | Size |
+| --- | --- | --- | --- |
+| `tkt-mcp/gateway:spike` | [debian:bookworm-slim](https://hub.docker.com/_/debian) | [MCPJungle](https://github.com/mcpjungle/MCPJungle) (latest), the [docker 27](https://hub.docker.com/_/docker) cli | 240 MB |
+{%- endblock %}

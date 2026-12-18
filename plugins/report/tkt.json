@@ -1,0 +1,20 @@
+{
+  "description": "The tracker's reports, as pages and as urns.",
+  "core": true,
+  "main": "/ext/tkt/plugin/report",
+  "urn_actions": [
+    {
+      "name": "related",
+      "label": "Related Resources",
+      "icon": "star",
+      "ui": "ui.related",
+      "urn": [
+        "urn:tkt:ticket:*",
+        "urn:tkt:wiki:*"
+      ],
+      "tags": [
+        "topology"
+      ]
+    }
+  ]
+}

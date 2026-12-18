@@ -27,13 +27,15 @@ jobs:
         run: make omni.deps
       - name: Unpack
         run: make omni.unpack
-      - name: Compile fossil
-        run: make -C omni build/fossil
-      # Fossil alone: omni-pack.yml copies it and the payload into amk, as make omni.repack does locally.
-      - name: Upload fossil
+      - name: Compile fossil and ctags
+        run: make -C omni build/fossil build/ctags
+      # The compiled binaries alone: omni-pack.yml copies them and the payload into amk, as make omni.repack does locally.
+      - name: Upload fossil and ctags
         uses: actions/upload-artifact@v7
         with:
           name: tkt-fossil
-          path: omni/build/fossil
+          path: |
+            omni/build/fossil
+            omni/build/ctags
           if-no-files-found: error
           retention-days: 14

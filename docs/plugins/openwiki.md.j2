@@ -1,0 +1,105 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+[OpenWiki](https://github.com/langchain-ai/openwiki) as generated docs for the project: claude writes and updates the wiki through OpenWiki's skill and MCP server.  Everything lives in the openwiki workspace, `.tkt/openwiki`:
+
+| Path | What it is | Committed |
+| --- | --- | --- |
+| `wiki/` | The wiki cache, regenerated on demand | Optional, so others need not run it |
+| `checkout/` | OpenWiki's working copy: a throwaway clone of the project, refreshed by every run | Never |
+| `seed/`, `state/`, `visualizer/` | The seed, OpenWiki's state, the visualizer's export | Never |
+
+```bash
+tkt openwiki init --provision
+tkt openwiki step
+```
+
+OpenWiki's MCP server is a guest of the [mcp](mcp.md) gateway, and its brief comes from `plugins.openwiki.instructions`.  It needs the [harness](harness.md) and [anthropic](anthropic.md) plugins.
+
+<a id="diagrams"></a>
+## Diagrams
+
+```mermaid
+---
+title: Host, docker and .tkt/openwiki
+---
+flowchart LR
+  subgraph host["HOST"]
+    project["project (git)"]
+    claude["claude"]
+  end
+  subgraph home["WORKSPACE: &lt;project&gt;/.tkt/openwiki"]
+    clone["checkout/ (working copy)"] <-- "copy in, copy back" --> wiki["wiki/ (wiki cache)"] -- "export" --> viz["visualizer/"]
+  end
+  subgraph docker["DOCKER"]
+    gateway["gateway.mcp.tkt"] -- "docker run -i" --> server["OpenWiki MCP"]
+    cli["cli export"]
+    web["web.openwiki.tkt"]
+  end
+  project -- "fetch, seed" --> clone
+  claude -- "writes pages" --> clone
+  claude -- "/mcp/groups/openwiki" --> gateway
+  server -. "mount" .- clone
+  cli -. "mount" .- wiki
+  web -. "mount" .- viz
+  wiki -. "git commit, optional" .-> project
+```
+
+The life of the wiki, by command: set up once, provisioned once, grown by steps, then kept up as the project moves.
+
+```mermaid
+---
+title: "Project AutoDocs: Flow & Sync"
+---
+flowchart TB
+  subgraph legend["KEY"]
+    direction LR
+    k1["$ command"]:::cmd ~~~ k2(["what it does"]):::effect ~~~ k3[/"people at work"/]:::human ~~~ k4[("files")]:::data ~~~ k5{"a check"}:::check
+  end
+  legend ~~~ setup
+  subgraph setup["SETUP"]
+    init["$ tkt init"]:::cmd --> owinit["$ tkt openwiki init"]:::cmd
+    owinit --> build(["build the cli image, pull nginx"]):::effect
+    build --> prep(["make the workspace if missing, refresh the working copy, draw the seed"]):::effect
+    prep --> placeholder(["placeholder page: not provisioned"]):::effect
+  end
+  subgraph provision["PROVISION, once"]
+    prov["$ tkt openwiki init --provision"]:::cmd --> gen(["claude generates a first, partial load"]):::effect
+  end
+  subgraph grow["GROW"]
+    steps{"$ tkt openwiki steps<br/>any pending?"}:::check
+    steps -- "yes" --> step["$ tkt openwiki step"]:::cmd
+    step --> focused(["a focused update per step, up to --max-cost"]):::effect
+    focused --> steps
+  end
+  share[/"optional: git commit .tkt/openwiki/wiki"/]:::human
+  subgraph keep["KEEP UP"]
+    dev[/"project devs commit"/]:::human --> behind["$ tkt openwiki status"]:::cmd
+    behind --> late(["N commits behind"]):::effect
+    late --> update["$ tkt openwiki update"]:::cmd
+    update -- "and again" --> dev
+  end
+  subgraph corpus["REFINE THE CORPUS"]
+    refine[/"wiki pages and tickets in tkt"/]:::human --> add["$ tkt openwiki add"]:::cmd
+    add --> seed[("seed/: tkt_wiki/, tkt_tickets/")]:::data
+  end
+  placeholder --> prov
+  gen --> steps
+  steps -- "no" --> share
+  share --> dev
+  seed -. "read by every step and update" .-> grow
+  classDef cmd font-family:monospace,stroke:#88c0d0,stroke-width:2px
+  classDef effect font-style:italic,stroke-dasharray:3 3
+  classDef human stroke:#ebcb8b,stroke-width:2px
+  classDef data stroke:#a3be8c,stroke-width:2px
+  classDef check font-family:monospace,stroke:#88c0d0
+```
+{%- endblock %}
+{% block web -%}
+**OpenWiki** in the Project menu shows the wiki's visualizer, the index's metadata, and OpenWiki's MCP tools, with **Provision** or **Step** in its menubar.
+{%- endblock %}
+{% block base_container -%}
+| Image | Base | Adds | Size |
+| --- | --- | --- | --- |
+| `tkt-openwiki/cli:0.9.0` | [node:22-bookworm-slim](https://hub.docker.com/_/node) | [openwiki](https://github.com/langchain-ai/openwiki) 0.9.0 | 891 MB |
+| `nginx:1.27-alpine` | [nginx:1.27-alpine](https://hub.docker.com/_/nginx) | | 77 MB |
+{%- endblock %}

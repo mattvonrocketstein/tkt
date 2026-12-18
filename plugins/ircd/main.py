@@ -1,14 +1,13 @@
 """ircd's command, tkt ircd: Ergo from docker-compose.yml, run in the foreground as the ircd service.
 
-init builds the image when the config enables the ircd service; up runs the stack, down and ps manage it.
+init --build builds the image when the config enables the ircd service; up runs the stack, down and ps manage it.
 """
 
 import json
 import os
-import shutil
 import sys
 
-from libtkt import config, die, note
+from libtkt import die
 from libtkt.ircd import plugin, util
 
 stack = plugin.compose
@@ -22,7 +21,11 @@ HELP = {
         {"name": "down", "summary": "stop and remove the server's container"},
         {"name": "ps", "summary": "the server's container"},
         {"name": "version", "summary": "the running ircd's server name and version, as json"},
-        {"name": "init", "summary": "build the image, when the ircd service is enabled; tkt init runs it"},
+        {
+            "name": "init",
+            "args": "[--build]",
+            "summary": "build the image, when the ircd service is enabled; tkt init runs it",
+        },
     ],
 }
 REPO = os.environ.get("TKT_DB") or ""
@@ -42,15 +45,9 @@ def main(args):
     if not REPO:
         die("no tracker: run this as tkt ircd")
     if verb == "init":
-        if config("services.ircd.enabled") is not True:
-            return 0
-        if not shutil.which("docker"):
-            note("docker is not on PATH, so the image is not built")
-            return 0
-        note("building the image for compose project %s" % stack.project)
-        return stack.build("--quiet")
+        return stack.init(args[1:])
     if verb == "up":
-        return stack.up("--no-color", "--force-recreate")
+        return stack.up("--no-color")
     if verb == "down":
         return stack.down()
     if verb == "ps":

@@ -1,0 +1,100 @@
+Fold invites: a channel's run of invites folds with its joins and quits, one clause per inviter, and every folded line is marked so it shows as a pill until hovered.
+- A folded line gets the fold class and a data-fold-label, such as "4 invites" or "joins and quits", for the pill's text.
+- An invite in the server buffer is addressed to you, and stays a line of its own.
+
+--- a/components/buffer.js
++++ b/components/buffer.js
+@@ -81,13 +81,15 @@
+  * Unimportant and noisy messages that may clutter the discussion should be
+  * folded.
+  */
+-function canFoldMessage(msg) {
++function canFoldMessage(msg, buf) {
+ 	switch (msg.command) {
+ 	case "JOIN":
+ 	case "PART":
+ 	case "QUIT":
+ 	case "NICK":
+ 		return true;
++	case "INVITE":
++		return buf.type !== BufferType.SERVER;
+ 	}
+ 	return false;
+ }
+@@ -440,6 +442,15 @@
+ 	return l;
+ }
+
++// the pill a folded line shows until hovered, e.g. "4 invites" or "joins and quits"
++function foldLabel(byCommand, total) {
++	let invites = byCommand["INVITE"].length;
++	if (invites === total) {
++		return invites + " invites";
++	}
++	return invites > 0 ? "invites, joins and quits" : "joins and quits";
++}
++
+ class FoldGroup extends Component {
+ 	shouldComponentUpdate(nextProps) {
+ 		return this.props.messages[0] !== nextProps.messages[0] ||
+@@ -467,6 +478,7 @@
+ 			"PART": [],
+ 			"QUIT": [],
+ 			"NICK": [],
++			"INVITE": [],
+ 		};
+ 		msgs.forEach((msg) => {
+ 			byCommand[msg.command].push(msg);
+@@ -474,6 +486,25 @@
+
+ 		let first = true;
+ 		let content = [];
++
++		let invitees = new Map();
++		byCommand["INVITE"].forEach((msg) => {
++			let set = invitees.get(msg.prefix.name) || new Set();
++			set.add(msg.params[0]);
++			invitees.set(msg.prefix.name, set);
++		});
++		invitees.forEach((nicks, inviter) => {
++			if (first) {
++				first = false;
++			} else {
++				content.push(", ");
++			}
++			content.push(createNick(inviter));
++			content.push(" has invited ");
++			content.push(createNickList([...nicks], createNick));
++			content.push(" to the channel");
++		});
++
+ 		["JOIN", "PART", "QUIT"].forEach((cmd) => {
+ 			if (byCommand[cmd].length === 0) {
+ 				return;
+@@ -535,7 +566,7 @@
+ 		}
+
+ 		return html`
+-			<div class="logline" data-key=${msgs[0].key}>
++			<div class="logline fold" data-key=${msgs[0].key} data-fold-label=${foldLabel(byCommand, msgs.length)}>
+ 				${timestamp}
+ 				${" "}
+ 				${content}
+@@ -828,7 +859,7 @@
+ 		buf.messages.forEach((msg) => {
+ 			let sep = [];
+
+-			if (settings.bufferEvents === BufferEventsDisplayMode.HIDE && canFoldMessage(msg)) {
++			if (settings.bufferEvents === BufferEventsDisplayMode.HIDE && canFoldMessage(msg, buf)) {
+ 				return;
+ 			}
+
+@@ -859,7 +890,7 @@
+ 			}
+
+ 			// TODO: consider checking the time difference too
+-			if (settings.bufferEvents === BufferEventsDisplayMode.FOLD && canFoldMessage(msg)) {
++			if (settings.bufferEvents === BufferEventsDisplayMode.FOLD && canFoldMessage(msg, buf)) {
+ 				foldMessages.push(msg);
+ 				return;
+ 			}

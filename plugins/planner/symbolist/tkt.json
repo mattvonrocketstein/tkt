@@ -1,0 +1,28 @@
+{
+  "label": "Symbolist",
+  "routes": {
+    "src": {
+      "symbolist": "/ext/tkt/plugin/planner/symbolist/{src}?symbol={symbol}&line={line}"
+    }
+  },
+  "actions": [
+    {
+      "name": "symbolist-xref",
+      "label": "Symbolist xref",
+      "icon": "search",
+      "scope": "plugin",
+      "timeout": 300,
+      "rpc": "planner.symbolist.xref"
+    }
+  ],
+  "urn_actions": [
+    {
+      "name": "symbolist",
+      "label": "Symbolist",
+      "icon": "search",
+      "hint": "This file's definitions, and the files that mention them",
+      "ui": "planner.symbolist",
+      "urn": "urn:tkt:src:fs::*.*"
+    }
+  ]
+}

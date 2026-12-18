@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dboard plugin",
+  "description": "The dboard plugin's part of tkt config: plugins.dboard, over the plugin schema all plugins share.",
+  "$ref": "../plugman/tkt.schema.json#/$defs/plugin",
+  "x-defaultProperties": [
+    "enabled",
+    "boards"
+  ],
+  "properties": {
+    "boards": {
+      "title": "Dashboards",
+      "description": "Dashboards, by name; each is a grid of containers. Any plugin contributes one.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z0-9\\-]+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/dboard"
+      }
+    }
+  },
+  "$defs": {
+    "dboard": {
+      "title": "Dashboard",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api",
+        "containers"
+      ],
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "api": {
+          "title": "Data API",
+          "description": "The path the view fetches its data from, as json of kinds, each a list of rows.",
+          "type": "string"
+        },
+        "when": {
+          "title": "When",
+          "description": "Sql; the dashboard shows only while it finds a row.",
+          "type": "string"
+        },
+        "grid": {
+          "title": "Grid",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "columns": {
+              "title": "Columns",
+              "description": "With areas, the grid's columns; without, the most columns its panes flow into, newspaper style.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "areas": {
+              "title": "Areas",
+              "description": "Rows of grid-template-areas, each a line of area names. Without them the panes flow as a newspaper.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "containers": {
+          "title": "Containers",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/container"
+          }
+        }
+      }
+    },
+    "container": {
+      "title": "Container",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "enum": [
+            "kind",
+            "urn",
+            "session"
+          ]
+        },
+        "channel": {
+          "title": "Channel",
+          "description": "For a session container: the irc channel its session widget joins.",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "description": "For a kind container: the kind of the api's rows it draws as chips.",
+          "type": "string"
+        },
+        "urn": {
+          "title": "URN",
+          "description": "For a urn container: the urn whose listing, as the urn browser has it, it draws as chips.",
+          "type": "string"
+        },
+        "limit": {
+          "title": "Limit",
+          "description": "For a urn container: at most this many chips; all without it.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "paged": {
+          "title": "Paged",
+          "description": "For a urn container with a limit: every chip, limit to a page, with a pager.",
+          "type": "boolean"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "area": {
+          "title": "Area",
+          "description": "Its grid area's name.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

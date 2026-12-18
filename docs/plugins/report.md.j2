@@ -1,0 +1,9 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+The tracker's reports, as urns of the form `urn:tkt:report:<name>`.
+
+Not to be confused with [dboard](dboard.md) dashboards, which it links to. See also [ticket](ticket.md).
+{%- endblock %}
+{% block web -%}
+`/report` lists the reports, and each one is served at its own address under it.
+{%- endblock %}

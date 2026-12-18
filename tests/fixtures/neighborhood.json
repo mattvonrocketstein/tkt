@@ -1,0 +1,102 @@
+{
+  "tickets": [
+    {
+      "id": "9a1c0de001",
+      "title": "DEMO: field guide to a ticket body",
+      "type": "Feature_Request",
+      "status": "WIP",
+      "subsystem": "ui",
+      "priority": "",
+      "severity": "Important",
+      "tags": "demo example",
+      "parent": "",
+      "blockers": "",
+      "description": "# Field guide\n\nWaiting on urn:tkt:ticket:9a1c0de002 for the diagram style, then the states in 9a1c0de003.",
+      "mtime": 2460000.0
+    },
+    {
+      "id": "9a1c0de002",
+      "title": "DEMO: example ticket with a pikchr diagram",
+      "type": "Documentation",
+      "status": "WIP",
+      "subsystem": "docs",
+      "priority": "Low",
+      "severity": "Cosmetic",
+      "tags": "demo example",
+      "parent": "9a1c0de001",
+      "blockers": "",
+      "description": "# Pikchr\n\nA box and an arrow.",
+      "mtime": 2460000.1
+    },
+    {
+      "id": "9a1c0de003",
+      "title": "DEMO: a state diagram in pikchr",
+      "type": "Documentation",
+      "status": "Review",
+      "subsystem": "",
+      "priority": "",
+      "severity": "Minor",
+      "tags": "demo example",
+      "parent": "9a1c0de001",
+      "blockers": "9a1c0de002",
+      "description": "# States\n\nThe kettle switches itself off.",
+      "mtime": 2460000.3
+    },
+    {
+      "id": "9a1c0de004",
+      "title": "DEMO: mermaid mindmap of scientific fields",
+      "type": "Feature_Request",
+      "status": "Open",
+      "subsystem": "ui",
+      "priority": "",
+      "severity": "Important",
+      "tags": "demo",
+      "parent": "9a1c0de002",
+      "blockers": "",
+      "description": "# Mindmap\n\nDrawn in the style of 9a1c0de002.",
+      "mtime": 2460000.4
+    },
+    {
+      "id": "9a1c0de005",
+      "title": "DEMO: kettle app settings page with a temperature unit choice",
+      "type": "Feature_Request",
+      "status": "Open",
+      "subsystem": "ux",
+      "priority": "",
+      "severity": "Minor",
+      "tags": "demo split",
+      "parent": "",
+      "blockers": "9a1c0de003 9a1c0de006",
+      "description": "# Settings\n\nThe page, then the unit choice.",
+      "mtime": 2460000.5
+    },
+    {
+      "id": "9a1c0de006",
+      "title": "DEMO: rollback slots",
+      "type": "Documentation",
+      "status": "Open",
+      "subsystem": "ux",
+      "priority": "High",
+      "severity": "Minor",
+      "tags": "demo rollback",
+      "parent": "9a1c0de001",
+      "blockers": "",
+      "description": "# Rollback\n\nDragged under partitions.",
+      "mtime": 2460000.2
+    },
+    {
+      "id": "9a1c0de007",
+      "title": "DEMO: partitions",
+      "type": "Documentation",
+      "status": "Open",
+      "subsystem": "docs",
+      "priority": "",
+      "severity": "Minor",
+      "tags": "demo",
+      "parent": "9a1c0de001",
+      "blockers": "",
+      "description": "# Partitions\n\nTwo slots.",
+      "mtime": 2460000.6
+    }
+  ]
+}

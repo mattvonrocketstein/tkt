@@ -1,33 +1,43 @@
 <!-- header # tkt "tkt" | Basic Example #basic-example | Why {{ site }}/but-why/ | Install #install | Config {{ site }}/config/ | Usage #usage | Web UI #web-ui | Agents #agents | Dev {{ site }}/dev/ -->
 <!-- /header -->
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/icon-dark.svg"><img src="docs/img/icon.svg" width="30%" alt="tkt"></picture></p>
+<strong>tkt</strong> is an alternative front-end to fossil[^fossil], and optionally, an [alternate *distribution mechanism*]({{ site }}/distro/) for fossil and fossil extensions.  It's opinionated, preconfigured, and mainly seeking to optimize for project management *(bug-tracking, kanban, project-docs, and project-actions)* and coordination *(forums, chat)* in a way that is **simple, local-first, and friendly for agents as well as humans**.  
 
-<strong>tkt</strong> is an alternative front-end to fossil[^fossil], and optionally, an [alternate *distribution mechanism*]({{ site }}/distro/) for fossil and fossil extensions.  It's opinionated, preconfigured, and mainly seeking to optimize for project management *(bug-tracking, project-docs, and project-actions)* and coordination *(forums, chat)* in a way that is **simple, local-first, and friendly for agents as well as humans**.  
+<p align="center"><a href="{{ site }}/gallery/#dboard"><img src="docs/img/shots/dboard-dark.png" width="80%" alt="The default dashboard"></a></p>
 
-In case you're not familiar with upstream, the basic features we're building on are:
+**The [slim distribution]({{ site }}/distro#slim)** for `tkt` is like a kernel or bootloader.. it covers the core of [the CLI](#basic-example), bundles [a skill](#skill), improves web UX, and otherwise sets up support for extensions.  It's shell-script that wraps fossil, configures it, and understands [structured plugins]({{ site }}/plugins/), written in any language.  Requires bash and fossil, also [available as a container]({{ site }}/distro#containers).  Using it directly is fine for minimalists, but by itself this is a tool or a framework.
+
+**The [omnibus distribution]({{ site }}/distro#omnibus)** is a platform layer, and besides bundling an APE[^ape] executable for fossil itself, it describes an MCP server, a code browser, and a *[rich, addressable graph representation]({{ site }}/api/#urns)* for *tickets, symbols, files, and jobs* that is available to an agent harness inside a polyglot VM[^amk].  What?!  Look: In short, it bundles enough plugins to turn your bugtracker into a **context forge that's project-aware.**. If we're doing elevator pitches, you could also say it's *a bugtracker crossed with a [local IRC]({{ site }}/plugins/ircd/)*, where ad-hoc channels for topics, [tickets]({{ site }}/plugins/ticket/), [wiki pages]({{ site }}/plugins/wiki/), or [kanban boards]({{ site }}/plugins/kanban/) can be joined by whatever robots *(or: tools, prompts, roles, agents, models)* that you might want to invite.  Some of the other fun parts: [prompt library]({{ site }}/plugins/harness/#prompts), a layer for [websocket]({{ site }}/plugins/hub) integrations, a [planning layer]({{ site }}/plugins/planner/) *(drives OpenSpec[^openspec])*, a semantic layer [for auto-docs]({{ site }}/plugins/openwiki/) *(drives OpenWiki)*, a bunch of tools for [mapping code]({{ site }}/plugins/planner/#symbolist), a [data api]({{ site }}/api/).  Yup it [hosts, connects, and browses mcp]({{ site }}/plugins/mcp/) too, and supports basic [jobs and workflows]({{ site }}/plugins/jobs/#agent-actions), etc.  Some plugins need docker; the omnibus is also [available as a container]({{ site }}/distro#containers), and as service-ensemble via [docker compose]({{ site }}/distro#compose).
+
+<a id="good-bones"></a>
+### Good Bones
+
+In case you're not familiar with upstream fossil, the basic features we're building on are:
 
 * Single-file tool, 
 * No-frills SQL under the hood
 * Simple CLI / a Web UI / markdown support
-* Full distributed version control, forums, chat, wiki, .. 
+* Wiki, forums, chat, full distributed version control, ..  
 
-Unlike the upstream, `tkt` is less focused on version-control (you're probably using git). Fossil *does* ship with capabilities for project management, coordination, and extensions.. but by default it's somewhat unstructured and second-class.  Fossil isn't buggy, but the default workflow model and UX are [kind of weird]({{ site }}/but-why/), and more like a framework than a solution.  Fossil is however *very flexible*, with a sophisticated and expressive backend.. so with the right glue it's more than capable of presenting a very different kind of model.  
+<a id="new-mission"></a>
+### New Mission
+
+Unlike the upstream, `tkt` is less focused on version-control (you're probably using git). Fossil *does* ship with capabilities for project management, coordination, and extensions.. but by default extensions are somewhat unstructured and second-class.  Fossil isn't buggy, but the default workflow model and UX are [kind of weird]({{ site }}/but-why/), more like a framework than a solution.  Fossil is however *very flexible*, with a sophisticated and expressive backend.. so with the right glue it's more than capable of presenting a very different kind of model.  
 
 Some of the improvements/extensions that `tkt` adds:
 
 * Tickets get a concept of tagging and subtickets,
-* Syntax-highlighting in markdown code-fences,
-* Tickets and wiki support mermaid diagrams
+* Syntax-highlighting in markdown code-fences,[^prism]
+* Tickets and wiki support mermaid diagrams,[^mermaid]
 * [Simplified CLI](#basic-example)
-* Related [skills for Claude / pi](#skills)
-* A [plugin system](plugins/)
+* A [plugin system]({{ site }}/plugin-overview/)
+* [Skills for Claude / pi](#skill)
 
 <a id="basic-example"></a>
 
 ## Basic Example
 
-See [Usage](#usage) for more, but you get the idea:  Ideal for ultralight in-repo or offline usage by human(s). Also ideal for [agents](#agents), who are already bash / SQL natives anyway. 
+Ideal for ultralight in-repo or offline usage by human(s). Also ideal for [agents](#agent-rules), who are already bash / SQL natives anyway.  See [Quick Tour](#tour) for more, but you get the idea:
 
 ```bash
 # CLI
@@ -47,7 +57,7 @@ echo "select status, count(*) as n from ticket group by status;" | tkt sql
 tkt serve
 ```
 
-This is about as simple as it gets.  One tool, many workflows, no hassle with auth or APIs.  Track the DB to share tickets with other devs.  Ignore the DB for a private local, no clutter on jira/github issues.  You can even use it *per task* for complex work that needs more structure than a TODO list.. and then just throw away the tracker when you're done.
+This is about as simple as it gets.  One tool, many workflows, no hassle with auth or APIs.  Track the DB file in git to share tickets with other devs.  Ignore the DB for a private local knowledge-base, and zero clutter on your project's official jira / github issue tracker.  You can even use it *per task* for complex work that needs more structure than a TODO list.. and then just throw away the tracker when you're done.
 
 <a id="install"></a>
 ## Install
@@ -108,7 +118,7 @@ tkt sql --schema
 tkt sql "select substr(tkt_uuid,1,10) as id, title from ticket where status = 'Open';"
 ```
 
-For the browser, see [Web UI](#web-ui).
+For the browser, see [Serving](#serving).
 
 <a id="cli"></a>
 ### CLI
@@ -142,11 +152,11 @@ For `todo` and `triage`, FMT is `txt`, `md`, or `json`.
 | `tkt tag <id> <tag...>` | Replace the tag set; `--clear` empties it |
 | `tkt block <id> <id...>` | Replace what the ticket waits on; `--clear` empties it |
 | `tkt parent <id> <id>` | Make the ticket a subtask of another; `--clear` removes it |
-| `tkt set <id> <field> [value...]` | Write one other field; the value comes from arguments or stdin |
-| `tkt close <id> [resolution=...]` | Close the ticket; stdin is the closing comment; resolution defaults to `Fixed` |
+| `tkt set <id> <field> [value...]\|--clear` | Write one other field; the value comes from arguments or stdin |
+| `tkt close <id> [--cascade] [resolution=...]` | Close the ticket; stdin is the closing comment; resolution defaults to `Fixed`; `--cascade` closes its open subtasks too |
 | `tkt clean [--force]` | Purge closed tickets after listing them and asking; `--force` skips the prompt |
 
-Undo a `tkt clean` with `tkt run purge undo <id>`.
+Undo a `tkt clean` with `tkt run purge undo <id>`. The tickets and comments these verbs write are the [ticket plugin]({{ site }}/plugins/ticket/#cli)'s kinds.
 
 **SQL**
 
@@ -180,9 +190,9 @@ For `put`, `--base` refuses if the page changed since that version.
 
 | Verb | Purpose |
 | --- | --- |
-| `tkt actions list [-f json]` | The [project actions]({{ site }}/plugins/actions/), from `.tkt/tkt.json` and the plugins; needs jq |
-| `tkt actions run <name> [<id>]` | Run one as its web button does, streaming its log; exits with its code |
-| `tkt actions clean [--keep <n>]` | Retire all but the newest `n` finished jobs, 20 by default, to `$TMPDIR/tkt-jobs/` |
+| `tkt jobs list [-f json]` | The [project actions]({{ site }}/plugins/jobs/), from `.tkt/tkt.json` and the plugins; needs jq |
+| `tkt jobs run <name> [<id>]` | Run one as its web button does, streaming its log; exits with its code |
+| `tkt jobs clean [--keep <n>]` | Retire all but the newest `n` finished jobs, 20 by default, to `$TMPDIR/tkt-jobs/` |
 
 **Anything else**
 
@@ -200,7 +210,7 @@ $ tkt new title=x subsytem=core
 tkt: unknown field: subsytem (known: title type status severity priority subsystem tags foundin)
 ```
 
-`tkt init` offers `automation`, `tests`, `docs`, `cli`, `devx`, `ux`, and `ui` as subsystems in the web ui. Change the list under Admin > Tickets > Common; a later `tkt init` keeps your version.
+A tracker starts with no subsystems. A project lists its own, and more statuses and other choices, in `.tkt/tkt.json`: see [Contributions]({{ site }}/plugins/ticket/#contributions). Edits under Admin > Tickets > Common are kept by a later `tkt init`.
 
 Any unique uuid prefix works as an `<id>`. An ambiguous or unknown prefix fails.
 
@@ -260,7 +270,7 @@ Writes still go through the verbs, which record each change in fossil's history.
 <a id="output"></a>
 ### Output
 
-The `show`, `list`, `search`, and `todo` verbs print markdown; `list` also takes `-f json`, and `todo` takes `-f json` or `-f md` for a header row. Every plugin command follows the same [CLI contract]({{ site }}/dev/#cli-contract). On a terminal they add color: status, critical severity, ids, and headings. Color is off when output is piped, when `TERM` is `dumb`, or when `NO_COLOR` or `NOCOLOR` is set, so scripts and agents always get plain text.
+The `show` verb prints markdown, and `list`, `search` and `todo` a markdown table; all four also take `-f json`. Every plugin command follows the same [CLI contract]({{ site }}/dev/#cli-contract). On a terminal they add color: status, critical severity, ids, and headings. Color is off when output is piped, when `TERM` is `dumb`, or when `NO_COLOR` or `NOCOLOR` is set, so scripts and agents always get plain text.
 
 <a id="limits"></a>
 ### Limits
@@ -268,7 +278,7 @@ The `show`, `list`, `search`, and `todo` verbs print markdown; `list` also takes
 - A value that is a single word starting with a dash, such as `-q`, is refused, because fossil would read it as one of its own options. Multi-word values such as a markdown bullet list are fine.
 - The `tkt run` verb passes its arguments to fossil unchanged, destructive commands included. It is the escape hatch, not part of the safe surface.
 
-<!-- header web-ui "Web UI" | Gallery {{ site }}/gallery/ | Serving #serving | Project Actions {{ site }}/plugins/actions/ | What Init Changes #init-changes -->
+<!-- header web-ui "Web UI" | Gallery {{ site }}/gallery/ | Serving #serving | Project Actions {{ site }}/plugins/jobs/ | What Init Changes #init-changes -->
 <!-- /header -->
 
 <a id="gallery"></a>
@@ -281,7 +291,7 @@ Running `tkt serve` starts fossil's web server in the foreground. The first line
 
 ```text
 $ tkt serve
-http://localhost:9080/ticket
+http://localhost:3333/ticket
 ```
 
 A second line names the tracker and the server's pid, then fossil's own startup line follows.
@@ -294,58 +304,35 @@ tkt status
 tkt stop
 ```
 
-Every project defaults to port 9080, so serving two projects at once collides; `serve` refuses a taken port and says how to change it. To give each project its own port, see [Port]({{ site }}/config/#port) on the Config page.
+Every project defaults to port 3333, so serving two projects at once collides; `serve` refuses a taken port and says how to change it. To give each project its own port, see [Port]({{ site }}/config/#port) on the Config page.
 
 To keep it running without a terminal, use `tkt start`. It starts the same server apart from the terminal, waits until it answers, prints the url and returns; `tkt status` and `tkt stop` work on it as on any other. When the server does not come up, it prints what `serve` said and fails.
 
 ```text
 $ tkt start
-http://localhost:9080/ticket
+http://localhost:3333/ticket
 ```
 
 <a id="actions"></a>
-Project actions, buttons that run project commands such as tests or an agent on a ticket, come from the bundled [actions plugin]({{ site }}/plugins/actions/).
+Project actions, buttons that run project commands such as tests or an agent on a ticket, come from the bundled [jobs plugin]({{ site }}/plugins/jobs/).
 
 <a id="init-changes"></a>
 ### What Init Changes
 
-Running `tkt init` trims the web UI down to a tracker:
+Running `tkt init` makes fossil's web UI a tracker's. It is safe to run again.
 
-> **Screenshots:** the ticket list, reports and new-ticket form are in the [Gallery]({{ site }}/gallery/#ticket-lists).
+> **Screenshots:** the ticket list, reports and new-ticket form are in the [Gallery]({{ site }}/gallery/#light-dark).
 
-| Feature | Behavior |
-| --- | --- |
-| Home page | The root url goes straight to the ticket list |
-| Ticket view | **Close** or **Reopen**, and **Edit or comment**, open the edit form with the fields already set |
-| New ticket form | The body goes to the description, and tags can be set |
-| Edit form | Appends a markdown comment, and replaces the description in place |
+| # | Part | After init |
+| --- | --- | --- |
+| I1 | Home page | The root url opens the ticket list |
+| I2 | Ticket pages | The view has **Close** or **Reopen** and **Edit or comment**; the forms take markdown and tags |
+| I3 | Reports | **Open Tickets**, **Recent Activity**, **By Tag**, **Blocked** and more beside fossil's **All Tickets**; sort by a column, or click a status, severity or tag to filter |
+| I4 | Skin | Fossil's `blitz` with a **Dark** and **Light** theme, kept per browser |
+| I5 | Page scripts | Prism and mermaid are stored in the tracker, so highlighting and diagrams work offline |
+| I6 | Access | Visitors who are not logged in can read tickets and wiki pages |
 
-**Reports.** The ticket home page lists these beside Fossil's own **All Tickets**:
-
-- **Open Tickets**, ordered by severity
-- **Critical and Severe**
-- **Recent Activity**, for the last 30 days
-- **By Tag**, with one row per tag
-- **Blocked**
-- **Recently Closed**
-- **Tagged Tickets**
-
-Rows are not color-coded: sort by any column, or click a status, severity, or tag to filter.
-
-**Skin.** Fossil's built-in `blitz`, linked from the header rather than copied, with a dark theme layered on top.
-
-- **Dark** and **Light** in the menu flip the theme; it starts from the browser's color-scheme preference and the choice is kept in local storage, so it is per browser.
-- A browser that used the old `?skin=` links still holds Fossil's skin cookie, which overrides the repository skin; open any page with `?skin=` once to clear it.
-
-**Page scripts.** Prism, for syntax highlighting, and mermaid, for diagrams, are fetched from cdnjs once and stored in the tracker as Fossil unversioned files, so the web UI works offline.
-
-- The three main scripts must match hashes pinned in `tkt`.
-- Prism grammars are stored for about 50 common languages; a fence in any other language stays plain.
-- Storing them adds about 2MB to the tracker.
-- If the fetch fails, pages load the scripts from cdnjs, and a later `tkt init` tries again.
-- `TKT_HIGHLIGHT=0` and `TKT_MERMAID=0` leave each one out.
-
-Blockers and parents stay command-line only, since `tkt block` and `tkt parent` are what check the ids.
+What init stores, and what each plugin adds to it, is under [Init]({{ site }}/plugin-overview/#contract-init) in the Plugin Overview.
 
 <!-- header agents "Agents & AI" | Rules for Agents #agent-rules | Claude Code Skill #skill | Pi Skill #pi-skill -->
 <!-- /header -->
@@ -413,6 +400,10 @@ Why fossil needs the glue at all, and which of its traps `tkt` works around, is 
 
 [^fossil]: [fossil-scm.org](https://fossil-scm.org)
 [^amk]: [github.com/Robot-Wranglers/ape-make](https://github.com/Robot-Wranglers/ape-make)
-[^agentskills]: [agentskills.io](https://agentskills.io)
+[^ape]: [justine.lol/ape.html](https://justine.lol/ape.html)
+[^prism]: [prismjs.com](https://prismjs.com)
+[^mermaid]: [mermaid.js.org](https://mermaid.js.org)
+[^openspec]: [github.com/Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec)
+[^agentskills]:[agentskills.io](https://agentskills.io)
 [^pi]: [pi.dev](https://pi.dev)
  

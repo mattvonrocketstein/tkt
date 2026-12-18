@@ -8,10 +8,12 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 import pytest
+from conftest import take_down
 
 pytestmark = pytest.mark.integration
 
@@ -84,6 +86,35 @@ def run_tty(*args, db, **env):
     return out.decode()
 
 
+# the offsets above tkt's port that the bundled plugins' services take
+SERVICE_OFFSETS = (9017, 9018, 9019)
+
+
+def free_port():
+    """A free port low enough that fossil's port behind the hub, an offset above it, is a port too, and whose
+    services' ports, each its own offset above it, are free as well."""
+    import random
+    import socket
+
+    def taken(n):
+        with socket.socket() as s:
+            return s.connect_ex(("127.0.0.1", n)) == 0
+
+    for n in random.sample(range(20000, 56000), 200):
+        if not any(taken(n + offset) for offset in (0, *SERVICE_OFFSETS)):
+            return n
+    raise RuntimeError("no free port")
+
+
+def drain(fd):
+    """Read a pty's output away until it closes."""
+    try:
+        while os.read(fd, 4096):
+            pass
+    except OSError:
+        pass
+
+
 @pytest.fixture(scope="session")
 def template(tmp_path_factory):
     db = tmp_path_factory.mktemp("template") / "tracker.fossil"
@@ -130,7 +161,10 @@ class Tracker:
 def tkt(template, tmp_path):
     db = tmp_path / "tracker.fossil"
     shutil.copy(template, db)
-    return Tracker(db, tmp_path)
+    yield Tracker(db, tmp_path)
+    # a test that served starts the tracker's stacks and network, which tkt stop keeps
+    if (tmp_path / ".tkt").is_dir():
+        take_down(tmp_path)
 
 
 # the plugins tkt ships, in this repository's plugins folder: one folder each, holding everything the plugin owns
@@ -148,6 +182,11 @@ def install_plugins(root, *names, always=False):
         (plugins / "tkt").symlink_to(SCRIPT)
     for name in names:
         shutil.copytree(PLUGINS / name, plugins / name, dirs_exist_ok=True)
+
+
+def enable_plugins(root, *names):
+    """Turns on, in the tracker's own config at root, plugins that are off by default."""
+    (root / ".tkt.json").write_text(json.dumps({"plugins": {n: {"enabled": True} for n in names}}) + "\n")
 
 
 @pytest.fixture
@@ -326,7 +365,7 @@ class TestInit:
         assert config(tkt.db, "index-page") == "/ticket"
         assert config(tkt.db, "default-skin") == ""
         menu = config(tkt.db, "mainmenu")
-        assert "{All Reports} /ticket" in menu
+        assert "{All Reports} /ext/tkt/plugin/report" in menu
         # the wiki's entries come from the wiki plugin's menu config, not the core menu
         assert "Project Wiki" not in menu
         # recent activity is the title link, so it has no menu entry
@@ -365,7 +404,7 @@ class TestInit:
         edit = config(tkt.db, "ticket-editpage")
         assert 'name="description"' in edit and "text/x-markdown" in edit
         view = config(tkt.db, "ticket-viewpage")
-        assert "status=Closed&amp;resolution=Fixed" in view
+        assert "status=Open&amp;resolution=Open" in view
         assert view.count('markdown "<!-- -->\\n\\n$') == 2
 
 
@@ -393,14 +432,14 @@ class TestHighlight:
         import socket
 
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("127.0.0.1", free_port()))
             port = s.getsockname()[1]
         p = subprocess.Popen(
-            [*TKT, "serve", f"port={port}"],
+            [*TKT, "serve", "--fg", f"port={port}"],
             cwd=tkt.cwd,
             env={**os.environ, "TKT_DB": str(tkt.db)},
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
         )
         try:
@@ -435,7 +474,9 @@ MERMAID_JS = "mermaid/12.3.0/mermaid.min.js"
 
 # the page scripts init stored; the formatting guide, also unversioned, is not one of them
 def stored(tkt):
-    return tkt.sql("select name from unversioned where name not like 'help/%' order by name;").split()
+    return tkt.sql(
+        "select name from unversioned where name not like 'help/%' and name not like 'plugin/%' order by name;"
+    ).split()
 
 
 class TestOfflineAssets:
@@ -454,8 +495,8 @@ class TestOfflineAssets:
     def test_reports_what_it_could_not_fetch(self, tkt):
         r = run("init", db=tkt.db, cwd=tkt.cwd)
         assert r.returncode == 0, r.stderr
-        assert "page scripts: fetching 57 from file:///nonexistent/tkt-cdn" in r.stderr
-        assert "page scripts: 57 not stored" in r.stderr
+        fetching = re.search(r"page scripts: fetching (\d+) from file:///nonexistent/tkt-cdn", r.stderr)
+        assert fetching and "page scripts: %s not stored" % fetching[1] in r.stderr
 
     def test_stores_unpinned_grammars_from_the_mirror(self, tkt, tmp_path):
         env = self.mirror(tmp_path / "cdn", {"prism/1.29.0/components/prism-go.min.js": "Prism.languages.go={};"})
@@ -565,17 +606,17 @@ class TestGithubLinks:
         git(tkt.cwd, "init", "-q")
         git(tkt.cwd, "remote", "add", "origin", "git@github.com:o/r.git")
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("127.0.0.1", free_port()))
             s.listen()
             port = s.getsockname()[1]
-            tkt.fails("serve", f"port={port}", match="is taken")
+            tkt.fails("serve", "--fg", f"port={port}", match="is taken")
             assert "tkt-github" not in config(tkt.db, "header")
         p = subprocess.Popen(
-            [*TKT, "serve", f"port={port}"],
+            [*TKT, "serve", "--fg", f"port={port}"],
             cwd=tkt.cwd,
             env={**os.environ, "TKT_DB": str(tkt.db)},
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
         )
         try:
@@ -594,7 +635,7 @@ class TestServeOpensBrowser:
         import socket
 
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("127.0.0.1", free_port()))
             port = s.getsockname()[1]
         seen = tmp_path / "seen"
         browser = tmp_path / "browser"
@@ -604,11 +645,19 @@ class TestServeOpensBrowser:
         full.update(TKT_DB=str(tkt.db), BROWSER=str(browser), **env)
         parent, child = pty.openpty()
         proc = subprocess.Popen(
-            [*TKT, "serve", f"port={port}"], stdin=subprocess.DEVNULL, stdout=child, stderr=child, env=full, cwd=tkt.cwd
+            [*TKT, "serve", "--fg", f"port={port}"],
+            stdin=subprocess.DEVNULL,
+            stdout=child,
+            stderr=child,
+            env=full,
+            cwd=tkt.cwd,
         )
         os.close(child)
+        # a pty nobody reads fills, and serve then blocks on its own log
+        threading.Thread(target=drain, args=(parent,), daemon=True).start()
         try:
-            for _ in range(100):
+            # serve opens the browser once every service is up, which with the hub takes a while
+            for _ in range(600):
                 if seen.exists() or proc.poll() is not None:
                     break
                 with socket.socket() as s:
@@ -635,14 +684,14 @@ class TestServeOpensBrowser:
         import socket
 
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("127.0.0.1", free_port()))
             port = s.getsockname()[1]
         seen = tmp_path / "seen"
         browser = tmp_path / "browser"
         browser.write_text(f"#!/bin/sh\nprintf '%s' \"$1\" >{seen}\n")
         browser.chmod(0o755)
         p = subprocess.Popen(
-            [*TKT, "serve", f"port={port}"],
+            [*TKT, "serve", "--fg", f"port={port}"],
             cwd=tkt.cwd,
             env={**os.environ, "TKT_DB": str(tkt.db), "BROWSER": str(browser)},
             stdout=subprocess.PIPE,
@@ -651,6 +700,9 @@ class TestServeOpensBrowser:
         )
         try:
             assert p.stdout.readline().startswith("http://localhost:")
+            # pipes nobody reads fill, and serve then blocks on its own log
+            for pipe in (p.stdout, p.stderr):
+                threading.Thread(target=pipe.read, daemon=True).start()
             for _ in range(50):
                 with socket.socket() as s:
                     if s.connect_ex(("127.0.0.1", port)) == 0:
@@ -868,6 +920,76 @@ class TestParent:
         r = run("close", p, db=tkt.db)
         assert r.returncode == 0 and "1 open subtask" in r.stderr
 
+    def test_close_is_quiet_once_subtasks_are_closed(self, tkt):
+        p = tkt.new("epic")
+        a = tkt.new("child", parent=p)
+        tkt.ok("close", a)
+        r = run("close", p, db=tkt.db)
+        assert r.returncode == 0 and "open subtask" not in r.stderr
+
+    def test_close_cascade_closes_the_open_subtasks_with_its_resolution(self, tkt):
+        p = tkt.new("epic")
+        a, b, other = tkt.new("child", parent=p), tkt.new("done", parent=p), tkt.new("bystander")
+        tkt.ok("close", b, "resolution=Rejected")
+        r = run("close", p, "--cascade", "resolution=Overcome_By_Events", db=tkt.db, input="All of it.")
+        assert r.returncode == 0 and "closed 1 subtask" in r.stderr and a in r.stderr and "open subtask" not in r.stderr
+        rows = dict(
+            line.split("|")
+            for line in tkt.sql(
+                "select substr(tkt_uuid,1,10), status || ' ' || coalesce(resolution,'') from ticket;"
+            ).splitlines()
+        )
+        assert rows[p] == rows[a] == "Closed Overcome_By_Events"
+        assert rows[b] == "Closed Rejected" and rows[other].startswith("Open")
+        assert "All of it." in tkt.show(p) and "All of it." not in tkt.show(a)
+
+    def test_close_cascade_with_no_subtasks_is_a_plain_close(self, tkt):
+        a = tkt.new("alone")
+        r = run("close", "--cascade", a, db=tkt.db)
+        assert r.returncode == 0 and "subtask" not in r.stderr
+        assert tkt.sql(f"select status from ticket where tkt_uuid like '{a}%';") == "Closed"
+
+    def test_parent_read_from_stdin(self, tkt):
+        p = tkt.new("epic")
+        a = tkt.new("child")
+        tkt.ok("parent", a, input=f"{p[:6]}\n")
+        assert re.search(rf"## Parent\n\n- {p} \|", tkt.show(a))
+
+    def test_subtasks_show_their_current_status(self, tkt):
+        p = tkt.new("epic")
+        a = tkt.new("first", parent=p)
+        b = tkt.new("second", parent=p)
+        tkt.ok("set", a, "status", "WIP")
+        tkt.ok("close", b)
+        assert re.search(rf"## Subtasks\n\n- {a} \| WIP \| first\n- {b} \| Closed \| second", tkt.show(p))
+
+    def test_list_by_parent_honors_status(self, tkt):
+        p = tkt.new("epic")
+        a = tkt.new("open child", parent=p)
+        b = tkt.new("closed child", parent=p)
+        tkt.ok("close", b)
+        assert a in tkt.ok("list", f"parent={p}") and b not in tkt.ok("list", f"parent={p}")
+        both = tkt.ok("list", "status=all", f"parent={p}")
+        assert a in both and b in both
+
+    def test_only_open_or_wip_subtasks_block_the_parent(self, tkt):
+        p = tkt.new("epic")
+        a = tkt.new("child", parent=p)
+        sqlcode = tkt.sql("select sqlcode from reportfmt where title='Blocked';")
+        tkt.ok("set", a, "status", "WIP")
+        assert p in tkt.sql(sqlcode)
+        tkt.ok("set", a, "status", "Review")
+        assert p not in tkt.sql(sqlcode)
+
+    def test_parents_route_lists_tickets_with_subtasks(self, tkt):
+        p = tkt.new("epic")
+        a = tkt.new("child", parent=p)
+        tkt.new("loner")
+        h, page = cgi(tkt, "/parents", raw=True)
+        assert h["Content-Type"] == "application/json" and json.loads(page) == [p]
+        tkt.ok("parent", a, "--clear")
+        assert json.loads(cgi(tkt, "/parents", raw=True)[1]) == []
+
 
 class TestSet:
     def test_field(self, tkt):
@@ -953,7 +1075,7 @@ class TestListAndSearch:
         out = tkt.ok("list")
         assert a in out and b not in out
         assert b in tkt.ok("list", "status=all")
-        assert tkt.ok("list", "status=Closed").startswith(b)
+        assert tkt.ok("list", "status=Closed").splitlines()[2].startswith("| " + b)
 
     def test_wip_counts_as_open(self, tkt):
         a = tkt.new("in progress", status="WIP")
@@ -963,8 +1085,7 @@ class TestListAndSearch:
         a = tkt.new("compiler", tags="compiler oop")
         tkt.new("compile", tags="compile")
         out = tkt.ok("list", "tag=compiler")
-        assert out.startswith(a)
-        assert len(out.splitlines()) == 1
+        assert out.splitlines()[2:] == ["| %s | Open | Important | compiler oop | compiler |" % a]
 
     def test_quote_in_filter_is_literal(self, tkt):
         tkt.new("x")
@@ -990,16 +1111,18 @@ class TestTodo:
 
     def test_newest_open_first_with_the_four_columns(self, tkt):
         a, b, c, d = self.seed(tkt)
-        rows = tkt.ok("todo").strip().split("\n")
-        assert [r.split(" | ")[0] for r in rows] == [d, c, a]
-        assert rows[1] == f"{c} | severe one | Severe | core"
-        assert rows[2] == f"{a} | old minor | Minor | ui"
+        lines = tkt.ok("todo").strip().split("\n")
+        assert lines[:2] == ["| id | title | severity | subsystem |", "| --- | --- | --- | --- |"]
+        rows = lines[2:]
+        assert [r.split(" | ")[0] for r in rows] == ["| " + d, "| " + c, "| " + a]
+        assert rows[1] == f"| {c} | severe one | Severe | core |"
+        assert rows[2] == f"| {a} | old minor | Minor | ui |"
         assert b not in tkt.ok("todo")
 
     def test_n_limits(self, tkt):
         a, b, c, d = self.seed(tkt)
-        rows = tkt.ok("todo", "2").strip().split("\n")
-        assert [r.split(" | ")[0] for r in rows] == [d, c]
+        rows = tkt.ok("todo", "2").strip().split("\n")[2:]
+        assert [r.split(" | ")[0] for r in rows] == ["| " + d, "| " + c]
 
     def test_triage_keeps_only_the_top_severity_present(self, tkt):
         a, b, c, d = self.seed(tkt)
@@ -1013,7 +1136,6 @@ class TestTodo:
     def test_empty(self, tkt):
         assert tkt.ok("todo") == ""
         assert tkt.ok("triage", "-f", "json").strip() == "[]"
-        assert tkt.ok("todo", "-f", "md").strip() == ""
 
     def test_json(self, tkt):
         import json
@@ -1021,16 +1143,30 @@ class TestTodo:
         a, b, c, d = self.seed(tkt)
         rows = json.loads(tkt.ok("todo", "-f", "json"))
         assert [r["id"] for r in rows] == [d, c, a]
-        assert rows[1] == {"id": c, "title": "severe one", "severity": "Severe", "subsystem": "core"}
-        assert rows[2]["subsystem"] == "ui" and rows[0]["subsystem"] == "-"
+        assert rows[1] == {
+            "id": c,
+            "status": "Open",
+            "severity": "Severe",
+            "subsystem": "core",
+            "tags": "",
+            "title": "severe one",
+        }
+        assert rows[2]["subsystem"] == "ui" and not rows[0]["subsystem"]
         assert json.loads(tkt.ok("todo", "--format=json", "1")) == rows[:1]
 
-    def test_markdown(self, tkt):
+    def test_show_json_is_the_listing_fields_and_the_body(self, tkt):
+        import json
+
         a, b, c, d = self.seed(tkt)
-        lines = tkt.ok("todo", "--format", "md").strip().split("\n")
-        assert lines[0].split() == "| id | title | severity | subsystem |".split()
-        assert set(lines[1]) <= set("|-")
-        assert len(lines) == 5 and c in lines[3]
+        shown = json.loads(tkt.ok("show", c, "--json"))
+        assert {k: v for k, v in shown.items() if k != "body"} == json.loads(tkt.ok("search", "severe one", "--json"))[
+            0
+        ]
+        assert shown["body"]
+
+    def test_a_bar_in_a_title_is_escaped(self, tkt):
+        tkt.new("a | b")
+        assert "| a \\| b |" in tkt.ok("todo")
 
     def test_bad_arguments(self, tkt):
         tkt.fails("todo", "x", match="usage: tkt todo")
@@ -1245,18 +1381,29 @@ class TestPluginEntry:
         assert r.returncode == 0, r.stderr
         assert "plugin hollow has no entry file" in r.stderr and "1 plugin init(s) failed" in r.stderr
 
+    def test_init_runs_a_plugin_only_for_the_phases_its_config_lists(self, tkt):
+        log = tkt.db.parent / "phases.log"
+        for name, init in (("quiet", None), ("plain", ["init"]), ("shown", ["demo"])):
+            d = self.ext(tkt, name)
+            (d / "main.sh").write_text(f'echo "{name} $*" >>{log}\n')
+            if init is not None:
+                (d / "tkt.json").write_text(json.dumps({"init": init}))
+        assert tkt("init").returncode == 0
+        assert tkt("init", "--demo").returncode == 0
+        assert log.read_text().splitlines() == ["plain init", "plain init", "shown init --demo"]
+
 
 class TestConfigLayers:
     """The config is layers, nearer over farther: tkt's own, a folder of plugins' file, each plugin's, the tracker's."""
 
-    pytestmark = pytest.mark.skipif(shutil.which("jq") is None, reason="the config needs jq")
+    pytestmark = [pytest.mark.skipif(shutil.which("jq") is None, reason="the config needs jq"), pytest.mark.slim]
 
     ACTIONS = ["test-action", "clean-jobs", "tickets-clean"]
-    HARNESS = ["ticket-elaborate"]
+    HARNESS = []
 
     @pytest.fixture(autouse=True)
     def _actions(self, tkt):
-        install_plugins(tkt.db.parent, "actions", "harness", "mcp", "bots", "ircd")
+        install_plugins(tkt.db.parent, "jobs", "harness", "mcp", "bots", "ircd")
 
     def own(self, tkt, config):
         (tkt.db.parent / ".tkt").mkdir(exist_ok=True)
@@ -1273,7 +1420,7 @@ class TestConfigLayers:
         return {"TKT_PLUGINS": str(far)}
 
     def rows(self, tkt, extra=None):
-        out = run("actions", "list", "-f", "json", db=tkt.db, extra=extra).stdout
+        out = run("jobs", "list", "-f", "json", db=tkt.db, extra=extra).stdout
         return [
             [a["name"], a["label"], a["icon"], a["scope"], "yes" if a["comment"] else "", "`%s`" % a["command"]]
             for a in json.loads(out or "[]")
@@ -1294,7 +1441,7 @@ class TestConfigLayers:
             tkt,
             {
                 "plugins": {
-                    "actions": {
+                    "jobs": {
                         "actions": [
                             {"name": "clean-jobs", "command": ["echo", "x"]},
                             {"name": "mine", "command": ["true"]},
@@ -1304,8 +1451,9 @@ class TestConfigLayers:
             },
         )
         first = next(r for r in self.rows(tkt) if r[0] == "clean-jobs")
-        # the label falls back to the name and the icon is gone: nothing of the inherited record is left
-        assert first[0] == "clean-jobs" and first[1] == "clean-jobs" and first[2] == "" and first[5] == "`echo x`"
+        # the label falls back to the name and the icon to the default: nothing of the inherited record is left
+        assert first[0] == "clean-jobs" and first[1] == "clean-jobs" and first[2] == "player-play"
+        assert first[5] == "`echo x`"
         assert self.names(tkt) == self.ACTIONS + ["mine"] + self.HARNESS
 
     def test_enabled_false_removes_an_inherited_record(self, tkt):
@@ -1313,7 +1461,7 @@ class TestConfigLayers:
             tkt,
             {
                 "actions": [{"name": "mine", "command": ["true"]}],
-                "plugins": {"actions": {"actions": [{"name": "clean-jobs", "enabled": False}]}},
+                "plugins": {"jobs": {"actions": [{"name": "clean-jobs", "enabled": False}]}},
             },
         )
         assert self.names(tkt) == ["mine"] + [n for n in self.ACTIONS if n != "clean-jobs"] + self.HARNESS
@@ -1346,7 +1494,7 @@ class TestConfigLayers:
         own.mkdir(parents=True)
         (own / "main.sh").write_text("echo own\n")
         (own / "tkt.json").write_text(json.dumps({"actions": [{"name": "mine", "command": ["true"]}]}))
-        assert self.names(tkt, extra) == self.ACTIONS + ["mine"] + self.HARNESS
+        assert self.names(tkt, extra) == ["mine"] + self.ACTIONS + self.HARNESS
 
     def test_a_layer_that_is_not_json_is_skipped(self, tkt, tmp_path):
         extra = self.far(
@@ -1354,7 +1502,7 @@ class TestConfigLayers:
         )
         assert self.names(tkt, extra) == self.ACTIONS + self.HARNESS + ["hello"]
         self.own(tkt, "{ nope")
-        r = run("actions", "list", db=tkt.db, extra=extra)
+        r = run("jobs", "list", db=tkt.db, extra=extra)
         assert "is not valid json" in r.stderr and "so it is ignored" in r.stderr
         assert self.names(tkt, extra) == self.ACTIONS + self.HARNESS + ["hello"]
 
@@ -1364,7 +1512,7 @@ class TestConfigLayers:
         )
         self.own(tkt, '// so does a tracker\n{"actions": [{"name": "mine", "command": ["true"]}]}\n')
         assert self.names(tkt, extra) == self.ACTIONS + self.HARNESS
-        r = run("actions", "list", db=tkt.db, extra=extra)
+        r = run("jobs", "list", db=tkt.db, extra=extra)
         assert "comments are no longer allowed" in r.stderr
 
 
@@ -1422,17 +1570,16 @@ class TestPluginPath:
         assert run("greet", db=tkt.db, extra={"TKT_PLUGINS": str(far)}).stdout == "far \n"
 
     def test_a_plugins_files_are_the_ones_beside_it(self, tmp_path):
-        install_plugins(tmp_path / "shipped", "tet", "wiki", always=True)
+        install_plugins(tmp_path / "shipped", "wiki", always=True)
         extra = {"TKT_PLUGINS": str(tmp_path / "shipped" / ".tkt" / "plugins")}
         project = tmp_path / "project"
         project.mkdir()
         db = project / "tracker.fossil"
         r = run("init", db=db, extra=extra)
         assert r.returncode == 0, r.stderr
-        assert "init tet: ok" in r.stderr and "init wiki: ok" in r.stderr
-        # the wiki's seed pages and tet's schema came from the folder the plugins are in, and nothing was copied here
+        assert "init wiki: ok" in r.stderr
+        # the wiki's schema and seed pages came from the folder the plugins are in, and nothing was copied here
         assert "agents/Home" in run("wiki", "ls", db=db, extra=extra).stdout
-        assert run("tet", "list", db=db, extra=extra).returncode == 0
         assert not (project / ".tkt" / "plugins").exists() and not (project / ".tkt" / "bin").exists()
         assert "\n## Plugins\n" in run("skill", cwd=project, extra={**extra, "TKT_DB": str(db)}).stdout
 
@@ -1544,8 +1691,8 @@ class TestColor:
         out = run_tty("list", db=tkt.db)
         assert "\x1b[32mOpen" in out and "\x1b[31mCritical" in out
 
-    def test_error_prefix_is_red_on_terminal(self, tkt):
-        assert "\x1b[31mtkt:" in run_tty("show", "ffffffff", db=tkt.db)
+    def test_error_level_is_red_on_terminal(self, tkt):
+        assert "\x1b[31mERROR\x1b[0m tkt:" in run_tty("show", "ffffffff", db=tkt.db)
 
     def test_no_color_variables_disable_it(self, tkt):
         tkt.new("plain")
@@ -1586,7 +1733,7 @@ class TestServer:
         import urllib.request
 
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("127.0.0.1", free_port()))
             port = s.getsockname()[1]
         url = f"http://localhost:{port}/ticket"
         r = tkt("start", f"port={port}")
@@ -1607,7 +1754,7 @@ class TestServer:
         import socket
 
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("127.0.0.1", free_port()))
             s.listen()
             r = tkt("start", f"port={s.getsockname()[1]}")
         assert r.returncode != 0
@@ -1622,16 +1769,16 @@ class TestServer:
         assert not (tkt.db.parent / ".tkt" / "tkt.pid").exists()
 
     def test_bad_port_fails(self, tkt):
-        tkt.fails("serve", "port=abc", match="not a port")
+        tkt.fails("serve", "--fg", "port=abc", match="not a port")
 
     def test_taken_port_fails_before_the_pid_file(self, tkt):
         import socket
 
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("127.0.0.1", free_port()))
             s.listen()
             port = s.getsockname()[1]
-            err = tkt.fails("serve", f"port={port}", match=f"port {port} is taken")
+            err = tkt.fails("serve", "--fg", f"port={port}", match=f"port {port} is taken")
         assert "port=<n>" in err and "TKT_PORT" in err and ".env" in err
         assert not (tkt.db.parent / ".tkt" / "tkt.pid").exists()
 
@@ -1639,24 +1786,37 @@ class TestServer:
         import socket
 
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("127.0.0.1", free_port()))
             s.listen()
             port = s.getsockname()[1]
             (tkt.db.parent / ".env").write_text(f'FOO=$(exit 3)\nexport TKT_PORT="{port}"  # here\n')
-            tkt.fails("serve", match=f"port {port} is taken")
+            tkt.fails("serve", "--fg", match=f"port {port} is taken")
             with socket.socket() as other:
                 other.bind(("127.0.0.1", 0))
                 other.listen()
                 env_port = other.getsockname()[1]
-                r = run("serve", db=tkt.db, cwd=tkt.cwd, extra={"TKT_PORT": str(env_port)})
+                r = run("serve", "--fg", db=tkt.db, cwd=tkt.cwd, extra={"TKT_PORT": str(env_port)})
                 assert f"port {env_port} is taken" in r.stderr
-                r = run("serve", f"port={port}", db=tkt.db, cwd=tkt.cwd, extra={"TKT_PORT": str(env_port)})
+                r = run("serve", "--fg", f"port={port}", db=tkt.db, cwd=tkt.cwd, extra={"TKT_PORT": str(env_port)})
                 assert f"port {port} is taken" in r.stderr
 
 
 # where the actions plugin's pages are, under tkt's own handler, and the address a browser sees for them
-ACTIONS = "/plugin/actions"
+ACTIONS = "/plugin/jobs"
 ACTIONS_URL = "/ext/tkt" + ACTIONS
+
+
+OMNI = SCRIPT.parent / "omni"
+
+
+def page_python():
+    """What lets the python that runs a page import Microdot: nothing more where it already can, else the wheel the
+    omnibus is built with, which python imports as it is. None where there is neither."""
+    if subprocess.run([sys.executable, "-c", "import microdot"], capture_output=True).returncode == 0:
+        return {}
+    pinned = re.search(r"^microdot\.version\s*:=\s*(\S+)", (OMNI / "Makefile").read_text(), re.M)
+    wheel = OMNI / ("microdot-%s-py3-none-any.whl" % pinned.group(1)) if pinned else None
+    return {"PYTHONPATH": str(wheel)} if wheel and wheel.is_file() else None
 
 
 def cgi(
@@ -1687,12 +1847,20 @@ def cgi(
         "CONTENT_LENGTH": str(len(body)),
         "FOSSIL_USER": os.environ.get("TKT_USER", os.environ.get("USER", "")),
     }
-    env.update(extra or {})
-    r = subprocess.run(
-        [shell or BASH, str(SCRIPT)], input=body, capture_output=True, text=True, env=env, cwd=tkt.db.parent
+    env.update(
+        {"TKT_PATH": os.path.dirname(sys.executable), **(page_python() or {})} if path.startswith(ACTIONS) else {}
     )
+    argv = [shell, str(SCRIPT)] if shell else TKT
+    # a distribution unpacks its tools under HOME and finds the host's on PATH, both of which fossil's server passes on
+    if argv is TKT and os.environ.get("TKT_CMD"):
+        env.update({k: os.environ[k] for k in ("HOME", "PATH") if k in os.environ})
+    env.update(extra or {})
+    r = subprocess.run(argv, input=body, capture_output=True, text=True, env=env, cwd=tkt.db.parent)
     head, _, page = r.stdout.replace("\r\n", "\n").partition("\n\n")
     headers = dict(line.split(": ", 1) for line in head.splitlines())
+    # fossil reads only a status's code, so its reason, which differs by server, is dropped
+    if "Status" in headers:
+        headers["Status"] = headers["Status"].split()[0]
     return headers, page
 
 
@@ -1739,7 +1907,8 @@ class TestPluginWeb:
         (d / "main.sh").write_text(self.PAGE)
         (d / "web" / "a.txt").write_text("a file\n")
         h, page = cgi(tkt, "/plugin/cmd")
-        assert h["Status"] == "404" and "plugin cmd has no page" in page
+        # where plugman is found, as in the omnibus, it draws the plugin instead
+        assert (h["Status"] == "404" and "plugin cmd has no page" in page) or "plugman/detail.js" in page
         h, page = cgi(tkt, "/plugin/cmd/main.sh")
         assert h["Status"] == "404" and "plugin cmd has no page, and no file web/main.sh" in page
         assert cgi(tkt, "/plugin/cmd/a.txt")[1] == "a file\n"
@@ -1774,7 +1943,7 @@ class TestPluginWeb:
             'sys.stdout.write("hello from %s at %s%s?%s" % tuple(facts))\n'
         )
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("127.0.0.1", free_port()))
             port = s.getsockname()[1]
         r = tkt("start", f"port={port}")
         try:

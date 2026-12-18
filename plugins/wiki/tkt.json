@@ -1,12 +1,35 @@
 {
+  "description": "`tkt wiki` for reading and writing the project pages agents keep current.",
+  "init": [
+    "init"
+  ],
   "core": true,
+  "route": "/w",
   "urn_browser": true,
-  "main": "/rptview?title=Wiki+Pages",
+  "main": "/ext/tkt/plugin/wiki",
+  "kinds": {
+    "wiki": {
+      "icon": "template"
+    }
+  },
   "shortcut": [
     {
       "key": "w",
-      "url": "/rptview?title=Wiki+Pages",
-      "label": "wiki"
+      "url": "/w",
+      "label": "wiki",
+      "hint": "the index of wiki pages"
+    },
+    {
+      "key": "r w",
+      "call": "randomWiki",
+      "label": "random wiki page",
+      "hint": "land at a wiki page picked at random"
+    },
+    {
+      "key": "F2",
+      "call": "ui.rsrc.rename",
+      "label": "rename",
+      "hint": "rename this page's resource in the locbar"
     }
   ],
   "menu": [
@@ -20,24 +43,72 @@
     {
       "label": "Project Wiki",
       "icon": "hexagon-letter-w",
-      "url": "/rptview?title=Wiki+Pages",
+      "url": "/w",
       "cap": "j"
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "wiki"
+      ],
+      "js": [
+        "ui.js"
+      ]
+    },
+    {
+      "pages": [
+        "info"
+      ],
+      "js": [
+        "restore.js"
+      ]
     }
   ],
   "actions": [
     {
-      "name": "template-echo",
-      "label": "Echo Template Name",
-      "icon": "template",
-      "scope": "template",
-      "command": "echo template: {wiki_page}"
+      "name": "wiki-archive-janitor",
+      "label": "Archive Janitor",
+      "hint": "Clean Archive",
+      "icon": "vacuum-cleaner",
+      "command": "tkt wiki archive clean"
     },
     {
-      "name": "wiki-elaborate",
-      "label": "Elaborate",
+      "name": "clone-create",
+      "group": "Template",
+      "label": "Clone/Create",
+      "hint": "Template: Clone/Create",
+      "icon": "flip-horizontal",
+      "urn": "urn:tkt:wiki:templates/*",
+      "script": "await window.tkt.wiki.ui.clone_create(ctx, log);"
+    },
+    {
+      "name": "page-split",
+      "label": "Split page",
+      "icon": "arrows-split",
+      "urn": "urn:tkt:wiki:*",
+      "tags": [
+        "structure"
+      ],
+      "prompt": "@{plugin_dir}/prompts/page-split.prompt"
+    },
+    {
+      "name": "page-links",
+      "group": "rsrc",
+      "shy": true,
+      "label": "Update Links",
+      "hint": "point links to this page's old name at its new one",
+      "icon": "link",
+      "urn": "urn:tkt:wiki:*",
+      "prompt": "@{plugin_dir}/prompts/page-links.prompt"
+    },
+    {
+      "name": "wiki-template-sync",
+      "group": "rsrc",
+      "label": "Sync With Template",
       "icon": "sparkles",
-      "scope": "instance",
-      "prompt": "@{plugin_dir}/prompts/wiki-elaborate.prompt"
+      "urn": "urn:tkt:wiki:*",
+      "prompt": "@{plugin_dir}/prompts/wiki-template-sync.prompt"
     }
   ]
 }

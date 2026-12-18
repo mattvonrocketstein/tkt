@@ -1,4 +1,4 @@
-# cgit over the project's own repo, read-only, run as the git service; the hub's ingress serves it under /git/
+# cgit over the project's own repo, read-only, run as the git service; the hub's ingress serves it under /_/git/
 name: tkt-git
 
 configs:
@@ -6,8 +6,8 @@ configs:
     content: |
       root-title=${TKT_GIT_TITLE:-project}
       root-desc=history, trees and diffs of the working repo
-      virtual-root=/git/
-      css=/git/cgit.css
+      virtual-root=/_/git/
+      css=/_/git/cgit.css
       logo=
       favicon=
       enable-index-links=1
@@ -48,7 +48,7 @@ configs:
       server.document-root = "/usr/share/webapps/cgit"
       server.modules = ("mod_cgi", "mod_rewrite", "mod_setenv")
       include "/etc/lighttpd/mime-types.conf"
-      url.rewrite-once = ("^/git/(cgit\.(css|png)|tkt\.css)$" => "/$1", "^/git/(.*)$" => "/cgit.cgi/$1")
+      url.rewrite-once = ("^/_/git/(cgit\.(css|png)|tkt\.css)$" => "/$1", "^/_/git/(.*)$" => "/cgit.cgi/$1")
       cgi.assign = (".cgi" => "")
       setenv.add-environment = ("CGIT_CONFIG" => "/etc/cgitrc", "HOME" => "/tmp")
 
@@ -60,7 +60,7 @@ configs:
   # the theme a tkt page posts to its frame, kept for the frame's next page; bare, cgit follows the system's
   head_include:
     content: |
-      <link rel='stylesheet' type='text/css' href='/git/tkt.css'/>
+      <link rel='stylesheet' type='text/css' href='/_/git/tkt.css'/>
       <script>
       (function () {
         var root = document.documentElement, key = 'tkt-theme', got = null;
@@ -210,12 +210,14 @@ configs:
 
 services:
   git:
-    image: tkt-git/cgit:spike
+    image: ${TKT_GIT_IMAGE:?the cgit image, plugins.git.image}
     build:
       context: .
       dockerfile_inline: |
         FROM alpine:3.21
-        RUN apk add --no-cache cgit lighttpd git py3-markdown py3-pygments py3-docutils groff
+        RUN apk add --no-cache cgit lighttpd git py3-markdown py3-pygments py3-docutils groff py3-pip
+        # the git mcp server the gateway runs from this image, over the project's tree
+        RUN pip install --no-cache-dir --break-system-packages mcp-server-git
         USER nobody
         EXPOSE 8080
         CMD ["lighttpd", "-D", "-f", "/etc/lighttpd/cgit.conf"]
@@ -237,12 +239,12 @@ services:
       - ${TKT_GIT_DIR:?the project's git folder}:/opt/project/.git:ro
     init: true
     networks:
-      default:
+      tkt:
         aliases: [git.git.tkt]
     restart: unless-stopped
 
 # the tracker's one network, shared with its other services' stacks so they reach each other by service name
 networks:
-  default:
-    name: ${TKT_NETWORK:?the tracker's docker network}
+  tkt:
+    name: ${TKT_NETWORK:-tkt-network}
     external: true

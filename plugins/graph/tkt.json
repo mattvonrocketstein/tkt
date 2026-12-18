@@ -1,0 +1,21 @@
+{
+  "description": "A graph of pages drawn from any graph json, with a reader beside it: OpenWiki's graph contract, read by whoever makes one.",
+  "label": "Graph",
+  "core": true,
+  "landing": "",
+  "skin": [
+    {
+      "pages": [
+        "*"
+      ],
+      "js": [
+        "graph.js",
+        "tuning.js",
+        "demo.js"
+      ],
+      "css": [
+        "graph.css"
+      ]
+    }
+  ]
+}

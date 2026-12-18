@@ -4,13 +4,13 @@ import json
 import os
 import re
 from html import escape as esc
-from wsgiref.handlers import CGIHandler
 
 # Microdot comes with the python the tkt binary carries; a host's own python3 has it only if someone installed it there
-from microdot.wsgi import Microdot, Response, redirect
+from microdot.wsgi import Microdot
 
 from libtkt import config, ui
-from libtkt.kanban import NAME, Board, boards, card_fields, card_tags, card_title, lane_rows
+from libtkt.kanban import NAME, Board, boards, plugin, card_fields, card_tags, card_title, lane_rows
+from libtkt.views import BaseView, ViewPane, answers_json, as_json, serve, skinned, wanted_json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -52,13 +52,11 @@ def lane_move(lane):
     return json.dumps({"set": lane_set(lane), "add": add, "remove": remove})
 
 
-def board_actions(board, tickets):
-    """This plugin's plugin-scoped actions as buttons, each posting the board as its context to the actions plugin. A
-    batch action names the lane whose tickets it takes, and shows only on a board with that lane; its moves map a
-    verdict to the lane the board moves those cards to."""
-    found = config("plugins.%s.actions" % NAME) or []
-    found = [a for a in found if not (isinstance(a, dict) and a.get("each") and a.get("lane") not in tickets)]
-    run = HOME + "/ext/tkt/plugin/actions/run/"
+def board_actions(board):
+    """This plugin's plugin-scoped actions as buttons, each posting the board as its context to the actions plugin; a
+    batch action, one run for each ticket of a lane, is the board's by its urn action instead."""
+    found = [a for a in config("plugins.%s.actions" % NAME) or [] if not (isinstance(a, dict) and a.get("each"))]
+    run = HOME + "/ext/tkt/plugin/jobs/run/"
 
     def icon(a):
         name = str(a.get("icon") or "")
@@ -70,15 +68,8 @@ def board_actions(board, tickets):
 
     def opening(a):
         if "command" not in a and isinstance(a.get("script"), str):
-            return '<form class="tkt-action-script" data-script="%s">' % esc(a["script"])
-        if a.get("each"):
-            moves = a.get("moves") if isinstance(a.get("moves"), dict) else {}
-            return (
-                '<form method="post" action="%s%s" class="tkt-action-batch" data-action="%s" data-moves="%s">'
-                '<input type="hidden" name="ctx_tickets" value="%s">'
-                % (esc(run), esc(a["name"]), esc(a["name"]), esc(json.dumps(moves)), esc(" ".join(tickets[a["lane"]])))
-            )
-        return '<form method="post" action="%s%s">' % (esc(run), esc(a["name"]))
+            return '<form class="tkt-action-script tkt-submenu-kept" data-script="%s">' % esc(a["script"])
+        return '<form method="post" action="%s%s" class="tkt-submenu-kept">' % (esc(run), esc(a["name"]))
 
     forms = "".join(
         '%s<input type="hidden" name="ctx_board" value="%s"><button title="%s">%s%s</button></form>'
@@ -98,77 +89,79 @@ def board_actions(board, tickets):
     return '<div class="submenu">%s</div>\n' % forms if forms else ""
 
 
-def card(kind, label, body, spa=None):
+def card(kind, label, body, spa=None, attrs=None):
     """A card as tkt's own pages draw one, with its fold and copy controls; spa makes it the page's whole view."""
-    return ui.card(label, body, kind=kind, controls=True, spa=spa)
+    return ui.card(label, body, kind=kind, controls=True, spa=spa, attrs=attrs)
 
 
-def skinned(title, body, status=200):
-    """A page fossil wraps in the site's skin, which it does for html that opens with this div."""
-    return Response(
-        "<div class='fossil-doc' data-title='%s'>\n%s</div>\n" % (esc(title), body),
-        status,
-        {"Content-Type": "text/html; charset=utf-8"},
-    )
+class Boards(BaseView):
+    """Every board as a link; its json is each board's brief."""
+
+    at, title = "urn:tkt:kanban", "Kanban"
+
+    def page_json(self, request):
+        return [Board("kanban", name).brief() for name in boards()]
+
+    def page_html(self, request):
+        found = boards()
+        if not found:
+            body = "<p>No boards. Add one under <code>plugins.%s.boards</code> in tkt.json.</p>\n" % esc(NAME)
+        else:
+            rows = "".join(
+                '<li><a href="%s/%s">%s</a> <span class="tkt-card-meta">%s lanes</span></li>\n'
+                % (esc(BASE), esc(name), esc(str(board.get("label") or name)), len(board.get("lanes") or []))
+                for name, board in found.items()
+            )
+            body = '<ul class="tkt-kanban-boards">\n%s</ul>\n' % rows
+        return card("tkt-card-rsrc tkt-card-report", "Kanban", body)
 
 
-def fail(status, message):
-    return skinned(str(status), "<p>%s</p>\n" % esc(message), status)
+class BoardView(BaseView):
+    """One board: its lanes from the config, each holding the tickets its query finds; its card marks its urn, since a
+    board swap replaces the card."""
+
+    title, marked = "Kanban", False
+
+    def __init__(self, name, board):
+        self.name, self.board = name, board
+
+    def page_urn(self, request):
+        return Board("kanban", self.name)
+
+    def page_html(self, request):
+        return board_page(self.name, self.board)
 
 
 @app.get("/")
+@answers_json
 def route_home(request):
-    """The default board: the board named default, else the first; the board index when there are none."""
-    found = boards()
-    if not found:
-        return route_boards(request)
-    return redirect("%s/%s" % (BASE, "default" if "default" in found else next(iter(found))))
+    """The default board: the board named default, else the first; the board index when there are none, or as json."""
+    if wanted_json(request):
+        return Boards().respond(request)
+    return ViewPane(boards(), BASE).home() or Boards().respond(request)
 
 
-@app.get("/boards")
-def route_boards(request):
-    """Every board as a link."""
-    found = boards()
-    if not found:
-        body = "<p>No boards. Add one under <code>plugins.%s.boards</code> in tkt.json.</p>\n" % esc(NAME)
-    else:
-        rows = "".join(
-            '<li><a href="%s/%s">%s</a> <span class="tkt-card-meta">%s lanes</span></li>\n'
-            % (esc(BASE), esc(name), esc(str(board.get("label") or name)), len(board.get("lanes") or []))
-            for name, board in found.items()
-        )
-        body = '<ul class="tkt-kanban-boards">\n%s</ul>\n' % rows
-    return skinned("Kanban", card("tkt-card-report", "Kanban", body))
+Boards.route(app, "/boards")
 
 
 @app.get("/<path:name>")
+@answers_json
 def route_board(request, name):
-    """One board: its lanes from the config, each holding the tickets its query finds."""
-    found = boards()
-    board = found.get(name) if re.fullmatch("[a-z0-9-]+", name) else None
+    board = boards().get(name) if re.fullmatch("[a-z0-9-]+", name) else None
     if not board:
-        return fail(404, "no board %s" % name)
-    # every board as a tab; ui hides the ones that overflow behind a More link to the board index
-    label = '<span class="tkt-tabs" data-more="%s/boards">%s</span>' % (
-        esc(BASE),
-        "".join(
-            '<a href="%s/%s" class="tkt-tab%s"%s>%s</a>'
-            % (
-                esc(BASE),
-                esc(other),
-                " tkt-tab-active" if other == name else "",
-                ' aria-current="page"' if other == name else "",
-                esc(str(p.get("label") or other)),
-            )
-            for other, p in found.items()
-        ),
-    )
-    lanes, tickets = "", {}
+        if wanted_json(request):
+            return as_json({"error": "no board %s" % name}, 404)
+        return skinned("404", "<p>no board %s</p>\n" % esc(name), 404)
+    return BoardView(name, board).respond(request)
+
+
+def board_page(name, board):
+    label = esc(str(board.get("label") or name))
+    lanes = ""
     found_rows = [(lane,) + lane_rows(lane) for lane in board.get("lanes") or []]
     more = card_fields([row["tkt_uuid"] for _, rows, _ in found_rows for row in rows])
     for lane, rows, error in found_rows:
         rule = "query: %s" % lane["query"] if lane.get("query") else "status: %s" % ", ".join(lane.get("status") or [])
-        tickets[str(lane.get("name") or "")] = [row["tkt_uuid"][:10] for row in rows]
         cards = ""
         for row in rows:
             tid, tags, got = row["tkt_uuid"][:10], card_tags(row), more.get(row["tkt_uuid"], {})
@@ -180,9 +173,10 @@ def route_board(request, name):
                 "mark": False,
             }
             cards += (
-                '<div class="tkt-kanban-card tkt-ticket" data-tkt-id="%s" data-tags="%s" data-severity="%s" data-status="%s"><span class="tkt-ticket-chip" data-ticket="%s"><a href="%s/tktview/%s"><code>%s</code></a></span>'
+                '<div class="tkt-kanban-card tkt-ticket" data-tkt-id="%s" data-urn="urn:tkt:ticket:%s" data-tags="%s" data-severity="%s" data-status="%s"><span class="tkt-ticket-chip" data-ticket="%s"><a href="%s/tktview/%s"><code>%s</code></a></span>'
                 '<span class="tkt-kanban-title">%s</span><small class="tkt-kanban-tags">%s</small></div>\n'
                 % (
+                    esc(tid),
                     esc(tid),
                     esc(tags),
                     esc(chip["severity"]),
@@ -208,7 +202,10 @@ def route_board(request, name):
                 cards,
             )
         )
-    style = '<link rel="stylesheet" href="%s/kanban.css">\n' % esc(FILES)
+    style = '<link rel="stylesheet" href="%s/kanban.css">\n<script defer src="%s/handle.js"></script>\n' % (
+        esc(FILES),
+        esc(FILES),
+    )
     # the dragology spike, only when make deps.dragology has bundled it; the html board waits hidden for the svg one
     svg = os.path.isfile(os.path.join(HERE, "web", "vendor", "dragology", "dragology.js"))
     if svg:
@@ -218,26 +215,23 @@ def route_board(request, name):
             "<style>.tkt-kanban-pending { visibility: hidden; animation: tkt-kanban-reveal 0s 3s forwards; }\n"
             "@keyframes tkt-kanban-reveal { to { visibility: visible; } }</style>\n"
         )
-    body = board_actions(name, tickets) + '<div class="tkt-kanban%s" data-board="%s" data-tkt-subtitle-urn="%s">\n%s</div>\n' % (
+    board_urn = esc(str(Board("kanban", name)))
+    body = board_actions(name) + '<div class="tkt-kanban%s" data-board="%s" data-urn="%s">\n%s</div>\n' % (
         " tkt-kanban-pending" if svg else "",
         esc(name),
-        esc(str(Board("kanban", name))),
+        board_urn,
         lanes,
     )
-    return skinned("Kanban", style + card("tkt-card-report", label, body, spa={"auto": True}))
-
-
-def serve(app):
-    """Run a Microdot app for the one request fossil handed tkt: mounted at this plugin's address, since Microdot matches whole paths."""
-    env = os.environ
-    root = Microdot()
-    root.mount(app, url_prefix=env.get("SCRIPT_NAME") or "")
-    # the page's bare address carries no path of its own, and fossil leaves out two things the adapter reads
-    if not env.get("PATH_INFO"):
-        env["PATH_INFO"] = "/"
-    env.setdefault("REMOTE_ADDR", "127.0.0.1")
-    env.setdefault("SERVER_PROTOCOL", "HTTP/1.1")
-    CGIHandler().run(root)
+    attrs = {
+        "data-tkt-kanban-urn": str(Board("kanban", name)),
+        "data-tkt-subtitle-urn": str(Board("kanban", name)),
+        "data-tkt-kanban-boards": "%s/boards" % BASE,
+    }
+    return (
+        plugin.chip(name, BASE)
+        + style
+        + card("tkt-card-rsrc tkt-card-report", label, body, spa={"auto": True}, attrs=attrs)
+    )
 
 
 serve(app)

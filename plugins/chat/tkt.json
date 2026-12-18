@@ -1,4 +1,9 @@
 {
+  "description": "Restyles fossil's `/chat` with the skin and adds it to the menu.",
+  "init": [
+    "demo"
+  ],
+  "route": "/c",
   "menu": [
     {
       "label": "Chat",

@@ -1,14 +1,51 @@
 {
+  "description": "The project's git tree: cgit in docker as a tkt service, with a Tree page.",
+  "init": [
+    "build"
+  ],
+  "route": "/g",
+  "image": "tkt-git/cgit:spike",
+  "servers": {
+    "git": {
+      "transport": "stdio",
+      "session_mode": "stateful",
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "--init",
+        "--network",
+        "none",
+        "--user",
+        "{uid}:{gid}",
+        "--label",
+        "com.docker.compose.project={compose_project}",
+        "-e",
+        "HOME=/tmp",
+        "-e",
+        "GIT_CONFIG_COUNT=1",
+        "-e",
+        "GIT_CONFIG_KEY_0=safe.directory",
+        "-e",
+        "GIT_CONFIG_VALUE_0=*",
+        "-w",
+        "{project}",
+        "-v",
+        "{project}:{project}:ro",
+        "{image}",
+        "mcp-server-git",
+        "--repository",
+        "{project}"
+      ]
+    }
+  },
   "shortcut": [
     {
       "key": "g",
-      "url": "/ext/tkt/plugin/git",
-      "label": "tree"
-    },
-    {
-      "key": "p",
-      "group": "project",
-      "label": "project menu"
+      "url": "/g",
+      "label": "tree",
+      "hint": "the project's git tree"
     }
   ],
   "menu_groups": {
@@ -31,6 +68,7 @@
         "*"
       ],
       "js": [
+        "xref.js",
         "ui.js"
       ]
     }
@@ -41,10 +79,16 @@
       "git"
     ]
   },
+  "proxy": {
+    "/_/git": {
+      "up": "git.git.tkt:8080",
+      "path": "keep"
+    }
+  },
   "services": {
     "git": {
       "label": "Git browser",
-      "description": "[cgit](https://git.zx2c4.com/cgit/about/) over the project's git repo, read-only, served by the hub's ingress under `/git/`.",
+      "description": "[cgit](https://git.zx2c4.com/cgit/about/) over the project's git repo, read-only, served by the hub's ingress under `/_/git/`.",
       "enabled": true,
       "type": "managed",
       "cmd": [

@@ -1,0 +1,119 @@
+{
+  "description": "Buttons and `tkt jobs` commands that run project actions or an agent, on the server, as logged jobs.",
+  "grants": {
+    "jobs/write": {
+      "description": "write the files of the job a run is in",
+      "capabilities": [
+        {
+          "files": ".tkt/jobs/$TKT_JOB",
+          "write": true
+        }
+      ]
+    }
+  },
+  "init": [
+    "init"
+  ],
+  "kind": "job",
+  "kinds": {
+    "action": {
+      "icon": "bolt"
+    }
+  },
+  "routes": {
+    "job": {
+      "": "/ext/tkt/plugin/jobs/job/{id}",
+      "topo": "/ext/tkt/plugin/jobs/job/{id}/topo"
+    }
+  },
+  "shortcut": [
+    {
+      "key": "j",
+      "url": "/jobs",
+      "label": "jobs",
+      "hint": "the project's actions and their jobs"
+    },
+    {
+      "key": "r j",
+      "call": "randomJob",
+      "label": "random job",
+      "hint": "land at a job picked at random"
+    }
+  ],
+  "menu": [
+    {
+      "label": "Jobs",
+      "icon": "settings-bolt",
+      "url": "/jobs",
+      "group": "hub"
+    },
+    {
+      "label": "New Action",
+      "icon": "settings-plus",
+      "url": "/jobs#config",
+      "group": "new"
+    },
+    {
+      "label": "Project Actions",
+      "icon": "settings-bolt",
+      "group": "core"
+    }
+  ],
+  "actions": [
+    {
+      "name": "test-action",
+      "label": "Test Action",
+      "icon": "flask",
+      "scope": "project",
+      "shy": true,
+      "command": "for i in 1 2 3 4 5; do echo \"test action: step $i\"; sleep 1; done"
+    },
+    {
+      "name": "clean-jobs",
+      "label": "Clean Jobs",
+      "icon": "archive",
+      "command": "tkt jobs clean --keep 0"
+    },
+    {
+      "name": "tickets-clean",
+      "label": "Purge Closed",
+      "icon": "trash",
+      "command": "tkt clean --force"
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "tktview"
+      ],
+      "css": [
+        "actions.css"
+      ],
+      "js": [
+        "ticket.js"
+      ]
+    },
+    {
+      "pages": [
+        "wiki"
+      ],
+      "css": [
+        "actions.css"
+      ],
+      "js": [
+        "wiki.js"
+      ]
+    },
+    {
+      "pages": [
+        "*"
+      ],
+      "css": [
+        "menu.css"
+      ],
+      "js": [
+        "script.js"
+      ]
+    }
+  ]
+}

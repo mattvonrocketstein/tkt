@@ -36,7 +36,12 @@ def _tkt(*args):
 
 
 def sink_files():
-    """Each enabled plugin's events.py, in the order tkt finds the plugins."""
+    """Each enabled plugin's events.py, in the order tkt finds the plugins: from TKT_EVENT_SINKS, one path per line,
+    when tkt set it for the plugin it runs, else from tkt config --plugins."""
+    given = os.environ.get("TKT_EVENT_SINKS")
+    if given is not None:
+        paths = [p for p in given.split("\n") if p and os.path.isfile(p)]
+        return [(os.path.basename(os.path.dirname(p)), p) for p in paths]
     try:
         found = json.loads(_tkt("config", "--plugins") or "null") or {}
     except ValueError:
@@ -67,7 +72,10 @@ def manager():
 
 
 def emit(sink, kind, message, **context):
-    """Send one event to every sink; a sink that fails is reported on stderr and never fails the caller."""
+    """Send one event to every sink; a sink that fails is reported on stderr and never fails the caller.
+    TKT_EVENTS=0 sends none, as tkt init sets for plugin inits."""
+    if os.environ.get("TKT_EVENTS") == "0":
+        return
     pm = manager()
     if pm is None:
         return

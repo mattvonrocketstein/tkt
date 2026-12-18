@@ -1,6 +1,8 @@
 {% extends "includes/plugin.md.j2" %}
 {% block intro -%}
 A page that lists each inference server and the models it serves.
+
+Its servers start and stop on the [services](services.md) page, and the agents that use them are set in [harness](harness.md). For Claude models, see [anthropic](anthropic.md).
 {%- endblock %}
 {% block web -%}
 **Inference** in the Agents menu shows an Inference Servers card with a tab per service whose `kind` is `inference`, disabled ones included. A tab fetches its models the first time it's shown, from `/models?server=<name>` under the page; `/models` alone gives every server's as json.

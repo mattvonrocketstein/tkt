@@ -1,9 +1,20 @@
 {
+  "description": "`tkt forum` for listing, reading, posting and replying, plus a skin and menu entry for the forum pages.",
+  "init": [
+    "demo"
+  ],
+  "route": "/f",
+  "kinds": {
+    "forum": {
+      "icon": "messages"
+    }
+  },
   "shortcut": [
     {
       "key": "f",
       "url": "/forum",
-      "label": "forum"
+      "label": "forum",
+      "hint": "the forum's threads"
     }
   ],
   "menu": [

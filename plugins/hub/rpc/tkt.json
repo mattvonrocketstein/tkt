@@ -1,0 +1,11 @@
+{
+  "label": "rpc",
+  "rpc": {
+    "websocket": {
+      "description": "Calls a plugin's rpc method on the host: each line json with an id, a method and its params; each reply a line of its log, then its result or error.",
+      "args": [
+        "{\"id\": 1, \"method\": \"session.sections\", \"params\": {}}"
+      ]
+    }
+  }
+}

@@ -5,14 +5,21 @@ knowledge in the pages it links to.
 
 ## Pages
 
-| Page | What it holds | Kept current by |
-| --- | --- | --- |
-| [System Diagrams](/wiki?name=templates/SystemDiagrams) | how the system is built: parts, control flow, data flow, lifecycles | whoever changes what it draws |
-| [Lexicon](/wiki?name=templates/Lexicon) | the project's vocabulary: domain and system terms, abbreviations, words to avoid | whoever introduces or renames a term |
-| [Style](/wiki?name=templates/Style) | how code, tests, commits, and prose are written here | whoever changes the practice or its tools |
-| [Workflows](/wiki?name=templates/Workflows) | the commands for setup, build, run, test, release, and recovery | whoever changes a command |
-| [Formatting Help](/uv/help/formatting.md) | markdown, links, highlighting, and diagrams on this tracker | `tkt`; read only |
-| [Wiki Pages](/rptview?title=Wiki+Pages) | every wiki page, filterable by prefix: [agents](/rptview?title=Wiki+Pages#prefix=agents), [templates](/rptview?title=Wiki+Pages#prefix=templates) | |
+| Page | Template | What it holds | Kept current by |
+| --- | --- | --- | --- |
+| [System Diagrams](/wiki?name=SystemDiagrams) | [template](/wiki?name=templates/SystemDiagrams) | how the system is built: parts, control flow, data flow, lifecycles | whoever changes what it draws |
+| [Lexicon](/wiki?name=Lexicon) | [template](/wiki?name=templates/Lexicon) | the project's vocabulary: domain and system terms, abbreviations, words to avoid | whoever introduces or renames a term |
+| [Style](/wiki?name=Style) | [template](/wiki?name=templates/Style) | how code, tests, commits, and prose are written here | whoever changes the practice or its tools |
+| [Workflows](/wiki?name=Workflows) | [template](/wiki?name=templates/Workflows) | the commands for setup, build, run, test, release, and recovery | whoever changes a command |
+| [Formatting Help](/uv/help/formatting.md) | | markdown, links, highlighting, and diagrams on this tracker | `tkt`; read only |
+| [Wiki Pages](/w) | | every wiki page, filterable by prefix: [agents](/w#prefix=agents), [templates](/w#prefix=templates) | |
+
+The Page link is the project's own page; the Template link is what it starts from. A page that does not
+exist has not been created from its template yet:
+
+```bash
+tkt wiki template-clone Lexicon
+```
 
 ## Standing rules
 
@@ -29,6 +36,11 @@ knowledge in the pages it links to.
 
 ## Template pages
 
-A page that opens with a **Template** note has not been filled in yet. Fill it in following its
-*Instructions* blocks, then delete that note and those blocks. Keep everything else on the page,
-including its *Conventions* section: those rules hold for every later edit.
+`tkt wiki template-status` lists the sections not filled in yet: those still empty or as the template left
+them. Fill each following the template's guide. Keep everything else, including *Conventions*: those rules
+hold for every later edit.
+
+```bash
+tkt wiki template-status Lexicon
+tkt wiki template Lexicon --guide
+```

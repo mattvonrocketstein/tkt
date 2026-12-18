@@ -7,8 +7,8 @@ HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 # The artifact is made from the pinned amk, fetched on first use; amk=amk takes the one on PATH, or the variable may name another file.
 amk ?= $(amk.dir)/amk
 # The pinned release is the omnibus one, since it carries the python that plugins run on: make amk.pinned fetches it, checks its digest and lands it by the name amk in amk.dir.
-amk.version := 0.1.6
-amk.sha256  := d5d6a891b4e9da6e1bee8dba2d05529238ac2060b7f13a78453170f80597627c
+amk.version := 0.1.13
+amk.sha256  := 35fa7f3fd2c3bd9f9388bc02f844ef44a211a04190b5a7fa07b7ea421684b79e
 amk.file    := amk-omnibus-$(amk.version).ape
 amk.url     := https://github.com/Robot-Wranglers/ape-make/releases/download/v$(amk.version)/amk-omnibus
 amk.dir     := $(HERE)pinned
@@ -18,6 +18,16 @@ fossil.version := 2.28
 fossil.tarball := fossil-src-$(fossil.version).tar.gz
 fossil.url     := https://fossil-scm.org/home/tarball/version-$(fossil.version)/$(fossil.tarball)
 fossil.sha256  := 84c18824ca227e7602d2408b663c3747f754ad306ed5c73ddab959d6589538a6
+
+# Universal ctags, for the symbolist's definitions, with jansson for its json output.
+ctags.version := 6.2.1
+ctags.tarball := universal-ctags-$(ctags.version).tar.gz
+ctags.url     := https://github.com/universal-ctags/ctags/releases/download/v$(ctags.version)/$(ctags.tarball)
+ctags.sha256  := 2c63efe9e0e083dc50e6fdd8c5414781cc8873d8c8940cf553c01870ed962f8c
+jansson.version := 2.14
+jansson.tarball := jansson-$(jansson.version).tar.gz
+jansson.url     := https://github.com/akheron/jansson/releases/download/v$(jansson.version)/$(jansson.tarball)
+jansson.sha256  := 5798d010e41cf8d76b66236cfb2f2543c8d082181d16bc3085ab49538d4b9929
 
 cosmocc.version := 4.0.2
 cosmocc.zip     := cosmocc-$(cosmocc.version).zip
@@ -33,14 +43,15 @@ microdot.sha256  := 1e9b7b825372e1ba8ebd4c59b6180e15c71f4b5200ec4bcbf8c9f9b5652d
 # Where amk's python looks for packages, by its path under /zip.
 python.site := lib/python3.12/site-packages
 # Each bundled plugin's requirements.txt, pinned; the two with native wheels are built from source, pure, since amk's python loads no native code.
-PYTHON      ?= python3
 python.reqs  = $(HERE)../src/libtkt/requirements.txt $(wildcard $(addsuffix /requirements.txt,$(addprefix $(payload.dir)/,$(payload.plugins))))
+# Pip runs on the first python on PATH that can build a wheel; a tracker job's PATH leads with the omnibus's own, which cannot.
+PYTHON      ?= $(shell for p in $$(type -ap python3); do "$$p" -c 'import ctypes, pip' 2>/dev/null && { echo "$$p"; break; }; done)
 python.pip  := PIP_REQUIRE_VIRTUALENV=0 DISABLE_SQLALCHEMY_CEXT=1 $(PYTHON) -m pip install --quiet --no-compile --no-deps --no-binary sqlalchemy,charset-normalizer
 
 # cosmocc.dir may name an installed copy, which then skips the download; the wrapper finds its helpers beside itself, so PATH points into bin/ and never at a symlink.
 cosmocc.dir ?= $(HERE)cosmocc
 cosmocc.env  = PATH="$(cosmocc.dir)/bin:$$PATH"
-deps.files   = $(HERE)$(fossil.tarball) $(if $(filter $(HERE)cosmocc,$(cosmocc.dir)),$(HERE)$(cosmocc.zip)) $(HERE)$(microdot.wheel)
+deps.files   = $(HERE)$(fossil.tarball) $(HERE)$(ctags.tarball) $(HERE)$(jansson.tarball) $(if $(filter $(HERE)cosmocc,$(cosmocc.dir)),$(HERE)$(cosmocc.zip)) $(HERE)$(microdot.wheel)
 
 sha256 := $(shell command -v sha256sum 2>/dev/null || echo 'shasum -a 256')
 jobs   := $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
@@ -54,15 +65,25 @@ zlib.objs := adler32 compress crc32 deflate gzclose gzlib gzread gzwrite infback
 # _COSMO_SOURCE exposes cosmopolitan's extensions, pledge among them, which configure finds and fossil then calls.
 fossil.configure := CC=cosmocc BCC=cc CFLAGS='-Os -D_COSMO_SOURCE -include $(fossil.include)' --static --json --with-openssl=none --with-zlib=tree
 
+# ctags and jansson are compiled as released; cosmo's archives need its own ranlib, and the pkg-config stub only answers configure's version check.
+jansson.src    := build/jansson-$(jansson.version)
+jansson.prefix := $(abspath build/jansson)
+ctags.src      := build/ctags-$(ctags.version)
+cosmo.autoconf := CC=cosmocc AR=cosmoar RANLIB=cosmoranlib
+ctags.configure := $(cosmo.autoconf) CC_FOR_BUILD=cc PKG_CONFIG=$(HERE)src/pkg-config \
+  --disable-xml --disable-yaml --disable-seccomp --disable-iconv --disable-pcre2 --enable-tmpdir=/tmp \
+  JANSSON_CFLAGS=-I$(jansson.prefix)/include 'JANSSON_LIBS=-L$(jansson.prefix)/lib -ljansson'
+
 # out/ holds the artifact; everything rebuildable stays under build/.
 fossil.ape   := build/fossil
+ctags.ape    := build/ctags
 artifact     := out/tkt
 # The payload, by its path under /zip: the entry amk boots, the script and the launcher template under libexec/, fossil under bin/, and under share/tkt/plugins the plugins, which tkt searches in place.
 entry.src      := $(HERE)src/entry.sh
 launcher.src   := $(HERE)src/launcher.sh
 payload.script := $(HERE)../src/libtkt/tkt
 # The shared library python plugins import, installed beside microdot in the python the binary carries.
-payload.pylib  := $(wildcard $(HERE)../src/libtkt/*.py $(HERE)../src/libtkt/plugins/*.py) $(HERE)../pyproject.toml
+payload.pylib  := $(wildcard $(HERE)../src/libtkt/*.py $(HERE)../src/libtkt/plugins/*.py $(HERE)../src/libtkt/util/*.py $(HERE)../src/libtkt/kinds/*.py) $(HERE)../pyproject.toml
 # Run at the python's start, it puts the plugins folders on its import path, so plugins import each other's libraries.
 payload.site   := $(HERE)src/sitecustomize.py
 # The config every omnibus tracker starts from, the farthest layer, at /zip/tkt.json.
@@ -74,7 +95,7 @@ payload.plugins = $(sort $(foreach e,$(plugin.entries) web/ uvx/ tkt.json,$(fore
 # What a plugin's folder holds for building it, which the binary has no use for.
 payload.skip    := node_modules __pycache__
 payload.files   = $(entry.src) $(launcher.src) $(payload.script) $(payload.pylib) $(payload.site) $(payload.config) $(HERE)$(microdot.wheel) $(python.reqs) $(shell find $(addprefix $(payload.dir)/,$(payload.plugins)) $(foreach s,$(payload.skip),-name $(s) -prune -o) -type f -print 2>/dev/null)
-payload.members := /zip/__main__.sh /zip/tkt.json /zip/libexec/launcher.sh /zip/$(python.site)/libtkt/tkt /zip/$(python.site)/libtkt/__init__.py /zip/$(python.site)/sitecustomize.py /zip/bin/fossil /zip/$(python.site)/microdot/__init__.py /zip/$(python.site)/sopel/__init__.py /zip/$(python.site)/sqlalchemy/__init__.py
+payload.members := /zip/__main__.sh /zip/tkt.json /zip/libexec/launcher.sh /zip/$(python.site)/libtkt/tkt /zip/$(python.site)/libtkt/__init__.py /zip/$(python.site)/sitecustomize.py /zip/bin/fossil /zip/bin/ctags /zip/$(python.site)/microdot/__init__.py /zip/$(python.site)/sopel/__init__.py /zip/$(python.site)/sqlalchemy/__init__.py
 # The deliverable lands beside this Makefile, where a caller can find it without knowing the layout.
 deliverable  := tkt
 
@@ -116,6 +137,8 @@ deps: $(deps.files) verify
 	@# Fetch every pinned input that is not already here, then verify all of them.
 
 $(HERE)$(fossil.tarball): url := $(fossil.url)
+$(HERE)$(ctags.tarball): url := $(ctags.url)
+$(HERE)$(jansson.tarball): url := $(jansson.url)
 $(HERE)$(cosmocc.zip): url := $(cosmocc.url) $(cosmocc.mirror)
 $(HERE)$(amk.file): url := $(amk.url)
 $(HERE)$(microdot.wheel): url := $(microdot.url)
@@ -133,6 +156,8 @@ verify:
 	$(call log, verify, checking $(words $(deps.files)) download(s) against their pinned digests)
 	cd $(HERE) && printf '%s  %s\n' \
 	  $(fossil.sha256) $(fossil.tarball) \
+	  $(ctags.sha256) $(ctags.tarball) \
+	  $(jansson.sha256) $(jansson.tarball) \
 	  $(if $(filter $(HERE)cosmocc,$(cosmocc.dir)),$(cosmocc.sha256) $(cosmocc.zip)) \
 	  $(microdot.sha256) $(microdot.wheel) \
 	| $(sha256) --strict -c ->/dev/null \
@@ -185,9 +210,29 @@ $(fossil.ape): $(fossil.src)/compat/zlib/libz.a $(fossil.include)
 	  || $(call die, build, compile -- see the tail of $(fossil.src)/build.log)
 	mkdir -p $(@D) && install -m 0755 $(fossil.src)/fossil $@
 
+# jansson is installed into a prefix of its own; its install skips the aarch64 archive beside the fat one, so that is copied by hand.
+$(jansson.prefix)/lib/libjansson.a: $(HERE)$(jansson.tarball) $(cosmocc.dir)/bin/cosmocc
+	$(call log, build, jansson $(jansson.version) for cosmocc -- log at $(jansson.src)/build.log)
+	rm -rf $(jansson.src) $(jansson.prefix) && mkdir -p $(jansson.src)
+	tar xzf $< -C $(jansson.src) --strip-components=1
+	cd $(jansson.src) && env $(cosmocc.env) ./configure $(cosmo.autoconf) --prefix=$(jansson.prefix) --disable-shared --enable-static >build.log 2>&1 \
+	  && env $(cosmocc.env) make -j$(jobs) install >>build.log 2>&1 \
+	  || $(call die, build, jansson -- see the tail of $(jansson.src)/build.log)
+	mkdir -p $(jansson.prefix)/lib/.aarch64 && cp $(jansson.src)/src/.libs/.aarch64/libjansson.a $(jansson.prefix)/lib/.aarch64/
+
+$(ctags.ape): $(HERE)$(ctags.tarball) $(jansson.prefix)/lib/libjansson.a
+	$(call log, build, ctags $(ctags.version) for cosmocc -- log at $(ctags.src)/build.log)
+	rm -rf $(ctags.src) && mkdir -p $(ctags.src)
+	tar xzf $< -C $(ctags.src) --strip-components=1
+	cd $(ctags.src) && env $(cosmocc.env) ./configure $(ctags.configure) >build.log 2>&1 \
+	  || $(call die, build, ctags configure -- see the tail of $(ctags.src)/build.log)
+	cd $(ctags.src) && env $(cosmocc.env) make -j$(jobs) ctags >>build.log 2>&1 \
+	  || $(call die, build, ctags compile -- see the tail of $(ctags.src)/build.log)
+	mkdir -p $(@D) && install -m 0755 $(ctags.src)/ctags $@
+
 repack:
 	@# The artifact from the fossil already compiled: the payload staged and copied into amk, seconds; a change to the payload needs no compile.
-	[ -x $(fossil.ape) ] || $(call die, repack, no compiled $(fossil.ape) -- run make build first)
+	[ -x $(fossil.ape) ] && [ -x $(ctags.ape) ] || $(call die, repack, no compiled $(fossil.ape) or $(ctags.ape) -- run make build first)
 	$(MAKE) $(artifact)
 
 # The payload's file list, rewritten only when it changes, so a plugin or file removed restages the payload too.
@@ -199,8 +244,9 @@ $(payload.list): FORCE
 .PHONY: FORCE
 FORCE:
 
-$(artifact): $(fossil.ape) $(payload.files) $(payload.list) | amk
+$(artifact): $(fossil.ape) $(ctags.ape) $(payload.files) $(payload.list) $(HERE)Makefile $(wildcard $(amk)) | amk
 	[ -n '$(payload.plugins)' ] || $(call die, build, no plugin under $(payload.dir) to bundle)
+	[ -n '$(PYTHON)' ] || $(call die, build, no python3 on PATH can run pip -- pass PYTHON=FILE)
 	@# Plugins' vendored web assets are fetched, not tracked; the top-level deps puts them in place before they are copied.
 	$(MAKE) -C $(HERE).. deps
 	$(call log, build, staging tkt and fossil with plugin(s) $(payload.plugins) for the payload)
@@ -208,6 +254,7 @@ $(artifact): $(fossil.ape) $(payload.files) $(payload.list) | amk
 	install -m 0644 $(launcher.src) build/payload/libexec/
 	install -m 0644 $(payload.config) build/payload/
 	install -m 0755 $(fossil.ape) build/payload/bin/fossil
+	install -m 0755 $(ctags.ape) build/payload/bin/ctags
 	tar -C $(payload.dir) $(addprefix --exclude ,$(payload.skip)) -cf - $(payload.plugins) | tar -C build/payload/share/tkt/plugins -xf -
 	@# Microdot is unpacked from its wheel, checked against its pin here too, since a repack skips deps.
 	cd $(HERE) && printf '%s  %s\n' $(microdot.sha256) $(microdot.wheel) | $(sha256) --strict -c ->/dev/null \
@@ -264,7 +311,7 @@ smoke: $(artifact)
 docker.dir    := build/docker
 docker.arches := amd64 arm64
 docker.image  ?= tkt
-docker.tag    ?= $(lastword $(shell bash $(payload.script) version))
+docker.tag    ?= $(lastword $(shell bash $(payload.script) --version))
 assimilate.amd64 := -x
 assimilate.arm64 := -a
 # A scratch project mounted as the work tree and run as the caller, so what a run leaves is the caller's; each run starts a fresh home, so the payload's tools unpack from cold.
@@ -301,6 +348,7 @@ stat:
 	$(call show, artifact, $(artifact), amk with the tkt payload -- for smoke and release)
 	$(call show, input, $(fossil.ape), fossil as compiled -- a payload member)
 	$(call show, input, $(fossil.src), the fossil tree as released)
+	$(call show, input, $(ctags.ape), ctags as compiled -- a payload member)
 	$(call show, input, $(cosmocc.dir), the toolchain)
 	printf '%-8s %-28s %-6s %s\n' tool "$$(command -v $(amk) || echo -)" - "$$($(amk) --help 2>&1 | sed -n 's/^This program is \(amk [^ ]*\).*/\1/p') -- what the next build is made from"
 

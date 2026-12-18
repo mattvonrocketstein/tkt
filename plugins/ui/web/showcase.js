@@ -132,9 +132,173 @@
       row.append(i);
     });
     row.append(ui.iconButton('external-link', 'A link button', location.href), ui.copyButton('copied from the ui page', 'Copy some text'));
+    var poly = document.getElementById('tkt-ui-poly'), polyBig = document.getElementById('tkt-ui-poly-big');
+    if (poly) ['cube-spin-fast', 'icosahedron', 'stella-octangula', 'stella-octangula-spin-fast', 'stellated-rhombic-dodecahedron-spin-fast',
+      'tesseract-spill-stretch-wide-rapid', 'tesseract-spill-think-rapid', 'pentachoron-deep-zoom-rapid', '16-cell-deep-zoom-rapid', '16-cell-deep-tumble-zoom-rapid'
+    ].forEach(function (n, k) { zooCell('poly-' + n, k, [poly, polyBig]); });
+    polyFx();
     var stars = document.getElementById('tkt-ui-stars');
     if (stars) stars.append(ui.stack());
-    chips();
+  }
+  // one icon of a zoo, in a cell per row, clicked to copy its name
+  function zooCell(name, k, rows) {
+    rows.forEach(function (row) {
+      if (!row) return;
+      var cell = document.createElement('span');
+      cell.className = 'tkt-ui-poly-cell tkt-tone-' + ['info', 'success', 'warning', 'danger'][k % 4];
+      cell.title = name;
+      cell.dataset.k = k;
+      if (k % 2 === 0) cell.style.animationDelay = '-1.8s';
+      var icon = ui.icon(name);
+      cell.append(icon);
+      if (/-(lazy|slow|fast|rapid)$/.test(name)) {
+        cell.dataset.anim = '1';
+        icon.stop();
+        cell.addEventListener('mouseenter', function () { if (!zooMotionMode()) icon.loop(); });
+        cell.addEventListener('mouseleave', function () { if (!zooMotionMode()) icon.stop(); });
+        zooSeen().observe(cell);
+      }
+      cell.addEventListener('click', function () {
+        if (cell.dataset.anim) icon.play();
+        var text = zooSnippet(cell, name);
+        ui.copy(text).then(function (ok) {
+          ui.toast(ok ? 'copied ' + (text === name ? name : name + ' with its effects') : 'copy failed', ok ? 'success' : 'danger', 1500);
+        });
+      });
+      row.append(cell);
+    });
+  }
+  // the zoo's motion: empty plays an icon only while hovered, loop plays those on screen, stop holds stills
+  function zooMotionMode() {
+    var zoo = document.getElementById('tkt-ui-poly-zoo');
+    return zoo ? zoo.dataset.motion || '' : '';
+  }
+  // animated cells on screen loop when the zoo loops; off screen they hold their stills, so the page draws only what shows
+  var seen = null;
+  function zooSeen() {
+    seen = seen || new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        e.target.dataset.seen = e.isIntersecting ? '1' : '';
+        if (zooMotionMode() === 'loop') e.target.firstChild[e.isIntersecting ? 'loop' : 'stop']();
+      });
+    });
+    return seen;
+  }
+  function zooMotion() {
+    var mode = zooMotionMode();
+    document.querySelectorAll('#tkt-ui-poly-zoo .tkt-ui-poly-cell[data-anim]').forEach(function (c) {
+      var i = c.firstChild;
+      if (mode === 'loop' && c.dataset.seen) i.loop();
+      else i.stop();
+    });
+  }
+  function zooPlayOnce() {
+    document.querySelectorAll('#tkt-ui-poly-zoo .tkt-ui-poly-cell[data-anim][data-seen]').forEach(function (c) { c.firstChild.play(); });
+  }
+  // a tkt.ui.icon call for the cell, wrapped with its effects when any is on, sized as drawn here
+  function zooSnippet(cell, name) {
+    var zoo = document.getElementById('tkt-ui-poly-zoo'), k = +cell.dataset.k, mode = zoo.dataset.color, o = [];
+    var px = Math.round(cell.querySelector('.tkt-ui-icon').getBoundingClientRect().width);
+    if (px !== 24) o.push('size: ' + px);
+    if (mode === 'tones') o.push("tone: '" + ['info', 'success', 'warning', 'danger'][k % 4] + "'");
+    if (mode === 'status') o.push("color: 'var(--tkt-status-" + ['ok', 'bad', 'idle'][k % 3] + ")'");
+    if (mode === 'lamp') o.push("color: 'var(--tkt-lamp-" + (k % 6 + 1) + ")'");
+    if (mode === 'pick') { var p = zooPick(zoo.dataset.pick); o.push(p.tone ? "tone: '" + p.tone + "'" : "color: 'var(" + p.v + ")'"); }
+    var glow = [zoo.dataset.glow, zoo.dataset.hoverGlow && 'hover'].filter(Boolean).join(' ');
+    if (glow) o.push("glow: '" + glow + "'");
+    var shade = [zoo.dataset.pencil && 'pencil', zoo.dataset.shade].filter(Boolean).join(' ');
+    if (shade) o.push("shade: '" + shade + "'");
+    if (zoo.dataset.breathe) { o.push('breathe: true'); if (cell.style.animationDelay) o.push("delay: '" + cell.style.animationDelay + "'"); }
+    return "tkt.ui.icon('" + name + "'" + (o.length ? ', {' + o.join(', ') + '}' : '') + ')';
+  }
+  // put the zoo's glow and breathe on each cell, as the classes a snippet carries
+  function zooApply() {
+    var zoo = document.getElementById('tkt-ui-poly-zoo');
+    zoo.querySelectorAll('.tkt-ui-poly-cell').forEach(function (c) {
+      ['faint', 'lit', 'bright'].forEach(function (g) { c.classList.toggle('tkt-glow-' + g, zoo.dataset.glow === g); });
+      c.classList.toggle('tkt-glow-hover', !!zoo.dataset.hoverGlow);
+      c.classList.toggle('tkt-lamp', !!zoo.dataset.breathe);
+      c.classList.toggle('tkt-shade', !!zoo.dataset.shade);
+      c.classList.toggle('tkt-pencil', !!zoo.dataset.pencil);
+      var pick = zoo.dataset.color === 'pick' ? zooPick(zoo.dataset.pick) : null, tone = pick && pick.tone || TONES[c.dataset.k % 4];
+      TONES.forEach(function (t) { c.classList.toggle('tkt-tone-' + t, t === tone); });
+      c.style.color = pick ? (pick.tone ? 'var(--tkt-accent)' : 'var(' + pick.v + ')') : '';
+    });
+    document.querySelectorAll('#tkt-ui-poly-fx .tkt-ui-swatch').forEach(function (s) {
+      s.setAttribute('aria-pressed', String(zoo.dataset.color === 'pick' && zoo.dataset.pick === s.dataset.pick));
+    });
+  }
+  var TONES = ['info', 'success', 'warning', 'danger'];
+  // the theme's palette, by name: a tone sets the accent through its class, the rest are color variables
+  var PALETTE = TONES.map(function (t) { return 'tone:' + t; })
+    .concat(['ok', 'bad', 'idle'].map(function (s) { return '--tkt-status-' + s; }))
+    .concat([1, 2, 3, 4, 5, 6].map(function (n) { return '--tkt-lamp-' + n; }))
+    .concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return '--tkt-pop-' + n; }));
+  function zooPick(key) {
+    return key && key.indexOf('tone:') === 0 ? { tone: key.slice(5) } : { v: key };
+  }
+  // one swatch per palette color, painted from the theme so it follows light and dark
+  function polyPalette(bar, zoo) {
+    var row = document.createElement('span');
+    row.className = 'tkt-ui-palette';
+    PALETTE.forEach(function (key) {
+      // the pops break out of the theme, so they start a row of their own
+      if (key === '--tkt-pop-1') {
+        bar.append(row);
+        row = document.createElement('span');
+        row.className = 'tkt-ui-palette tkt-ui-palette-pops';
+      }
+      var p = zooPick(key), s = document.createElement('button');
+      s.type = 'button';
+      s.className = 'tkt-ui-swatch' + (p.tone ? ' tkt-tone-' + p.tone : '');
+      s.dataset.pick = key;
+      s.title = p.tone ? p.tone + ' tone' : p.v.replace('--tkt-', '');
+      s.style.background = p.tone ? 'var(--tkt-accent)' : 'var(' + p.v + ')';
+      s.addEventListener('click', function () {
+        var off = zoo.dataset.color === 'pick' && zoo.dataset.pick === key;
+        if (off) { delete zoo.dataset.color; delete zoo.dataset.pick; } else { zoo.dataset.color = 'pick'; zoo.dataset.pick = key; }
+        bar.querySelectorAll('button[data-group=color]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.textContent === 'ink')); });
+        zooApply();
+      });
+      row.append(s);
+    });
+    bar.append(row);
+  }
+  // toggles for the poly zoo: each group of buttons sets one data attribute on the zoo, a second click on a toggle clears it
+  function polyFx() {
+    var bar = document.getElementById('tkt-ui-poly-fx'), zoo = document.getElementById('tkt-ui-poly-zoo');
+    if (!bar || !zoo) return;
+    [['color', [['ink', ''], ['tones', 'tones'], ['status', 'status'], ['lamp', 'lamp']]],
+      ['glow', [['no glow', ''], ['faint', 'faint'], ['lit', 'lit'], ['bright', 'bright']]],
+      ['hoverGlow', [['glow on hover', '1']]],
+      ['shade', [['flat', ''], ['shaded', 'shade']]],
+      ['pencil', [['pencil', '1']]],
+      ['breathe', [['breathe', '1']]],
+      ['motion', [['on hover', ''], ['loop', 'loop'], ['play once', 'play'], ['stop', 'stop']]]
+    ].forEach(function (g) {
+      var key = g[0], btns = g[1].map(function (o) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = o[0];
+        b.setAttribute('aria-pressed', String(o[1] === ''));
+        b.addEventListener('click', function () {
+          // play once is an action, not a mode, so hover and the other modes stay as they are
+          if (key === 'motion' && o[1] === 'play') return zooPlayOnce();
+          var on = g[1].length > 1 || b.getAttribute('aria-pressed') !== 'true';
+          if (on && o[1]) zoo.dataset[key] = o[1]; else delete zoo.dataset[key];
+          // ink draws in the picked swatch's color when there is one
+          if (key === 'color' && !o[1] && zoo.dataset.pick) zoo.dataset.color = 'pick';
+          btns.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b ? on : false)); });
+          if (g[1].length > 1 && !o[1]) b.setAttribute('aria-pressed', 'true');
+          if (key === 'motion') zooMotion();
+          else zooApply();
+        });
+        b.dataset.group = key;
+        bar.append(b);
+        return b;
+      });
+    });
+    polyPalette(bar, zoo);
   }
   // mock service and model chips, built from objects; nothing here asks a real service for its state
   function chips() {
@@ -160,10 +324,12 @@
     var wikis = document.getElementById('tkt-ui-wikis');
     if (wikis) wikis.append(ui.wiki({ name: 'SystemDiagrams', date: '2026-11-21', href: '#' }),
       ui.chip('wiki', { name: 'demos/ServeLifecycle', title: 'Serve lifecycle', href: '#' }),
+      ui.wiki({ name: 'demos/ClickToRename', href: '#', edit: { name: { save: function () { return Promise.resolve(); } } } }),
       ui.forum({ id: 'f17eadf19320', title: 'A mock thread', author: 'human', date: '2026-11-22', href: '#' }),
       ui.chip('forum', { id: 'b6420cf7f58f', title: 'A mock thread', reply: true, author: 'human', href: '#' }));
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', icons); else icons();
+  function marks() { icons(); chips(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', marks); else marks();
   function consoles() { echoConsole(); notebook(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', consoles); else consoles();
 })();

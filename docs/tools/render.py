@@ -3,11 +3,13 @@
 Usage: python3 render.py SRC_DIR OUT_DIR
        python3 render.py --github SRC_DIR REPO_ROOT
 The first renders each SRC_DIR/<path>.md.j2 to OUT_DIR/<path>.md for the site; macros/ and includes/ are import-only.
-The second renders the templates that back a file in the repo, as GITHUB maps them, leaving header markers for mdheaders.
+The second renders each plugin template to its plugins/<name>/README.md, with links pointed for GitHub.
 Templates see `name` (the file name without .md.j2), `target` ("site" or "github"), and `site`, for links to site pages,
 `read(path)`, a file's text by path from the repo root, `plugin_help(name)`, what `tkt <name> help --json` says,
+`tkt_json(*args)`, what the tkt on PATH prints for those arguments, parsed as json,
 `schema_doc(name)`, a plugin's config schema as Markdown reference,
-and `plugin_roles(name)` and `plugin_tools(name)`, its roles and tools as its directory layout has them.
+and `plugin_roles(name)`, `plugin_prompts(name)` and `plugin_tools(name)`, its roles, prompts and tools as its directory layout has them,
+`plugin_capabilities(name)`, its entry in the tkt script's plugin listing, and `plugin_names()`, every plugin in the repo.
 """
 
 import ast
@@ -49,58 +51,103 @@ def reader(src):
 
 
 def cataloger(src):
-    """A plugin's roles and tools, read from its directory layout: roles/*.md, and each @Tool def in tools.py."""
+    """A plugin's roles and tools, read from its directory layout: roles/**/*.md, and each def decorated by a declare call in tools.py or tools/*.py."""
     plugins = os.path.join(os.path.dirname(os.path.abspath(src)), "plugins")
 
     def roles(name):
         out = []
-        for path in sorted(glob.glob(os.path.join(plugins, name, "roles", "*.md"))):
-            with open(path) as handle:
-                head = next((line for line in handle if line.startswith("# ")), "")
-            stem = os.path.basename(path)[: -len(".md")]
-            out.append({"name": stem, "title": head[2:].strip() or stem, "path": "roles/" + stem + ".md"})
+        home = os.path.join(plugins, name)
+        owners = [home] + [os.path.dirname(t) for t in sorted(glob.glob(os.path.join(home, "*", "tkt.json")))]
+        for tier in [os.path.join(o, "roles") for o in owners]:
+            found = [
+                os.path.join(d, n)
+                for d, _, names in os.walk(tier)
+                for n in names
+                if n.endswith(".md") and n != "README.md"
+            ]
+            for path in sorted(found, key=lambda f: os.path.relpath(f, tier).encode()):
+                with open(path) as handle:
+                    head = next((line for line in handle if line.startswith("# ")), "")
+                stem = os.path.relpath(path, tier)[: -len(".md")].replace(os.sep, "/")
+                out.append({"name": stem, "title": head[2:].strip() or stem, "path": os.path.relpath(path, home)})
+        return out
+
+    def prompts(name):
+        home = os.path.join(plugins, name)
+        found = [
+            p
+            for ext in ("*.prompt", "*.md")
+            for p in glob.glob(os.path.join(home, "prompts", ext)) + glob.glob(os.path.join(home, "*", "prompts", ext))
+        ]
+        out = []
+        for path in sorted(found):
+            owner = os.path.dirname(os.path.dirname(path))
+            if owner != home and not os.path.isfile(os.path.join(owner, "tkt.json")):
+                continue
+            stem = os.path.splitext(os.path.basename(path))[0]
+            out.append({"name": stem, "path": os.path.relpath(path, home)})
         return out
 
     def tools(name):
-        path = os.path.join(plugins, name, "tools.py")
-        if not os.path.exists(path):
-            return []
-        with open(path) as handle:
-            tree = ast.parse(handle.read())
+        home = os.path.join(plugins, name)
+        # the plugin's tools module or package, then each concern's
+        owners = [home] + [os.path.dirname(p) for p in sorted(glob.glob(os.path.join(home, "*", "tkt.json")))]
+        paths = [
+            p
+            for owner in owners
+            for p in [os.path.join(owner, "tools.py")] + sorted(glob.glob(os.path.join(owner, "tools", "*.py")))
+        ]
         out = []
-        for node in tree.body:
-            if isinstance(node, ast.FunctionDef) and any(
-                isinstance(d, ast.Call) and getattr(d.func, "id", "") == "Tool" for d in node.decorator_list
-            ):
-                doc = " ".join((ast.get_docstring(node) or "").split())
-                out.append({"name": node.name, "summary": doc, "path": "tools.py"})
+        for path in [p for p in paths if os.path.exists(p)]:
+            with open(path) as handle:
+                tree = ast.parse(handle.read())
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and any(
+                    isinstance(d, ast.Call) and getattr(d.func, "attr", "") == "declare" for d in node.decorator_list
+                ):
+                    doc = " ".join((ast.get_docstring(node) or "").split())
+                    out.append({"name": node.name, "summary": doc, "path": os.path.relpath(path, home)})
         return out
 
-    return roles, tools
+    listing = {}
+
+    def found():
+        """This repo's plugins as this checkout's tkt script lists them, by name."""
+        if not listing:
+            root = os.path.dirname(plugins)
+            env = {**os.environ, "TKT_PLUGINS": plugins}
+            out = subprocess.run(
+                [os.path.join(root, "tkt"), "config", "--plugins"], cwd=root, env=env, text=True, capture_output=True
+            )
+            for p in json.loads(out.stdout or "{}").get("plugins") or []:
+                if (p.get("dir") or "").startswith(plugins + os.sep):
+                    listing[p["name"]] = p
+        return listing
+
+    return roles, prompts, tools, lambda name: found()[name], lambda: sorted(found())
 
 
 def helper(src):
-    """A plugin's help json, from the tkt on PATH over this repo's plugins; None when it has none."""
+    """What the tkt on PATH prints as json over this repo's plugins, and a plugin's help from it; None for no json."""
     root = os.path.dirname(os.path.abspath(src))
     env = {**os.environ, "TKT_PLUGINS": os.path.join(root, "plugins")}
 
-    def plugin_help(name):
+    def tkt_json(*args):
         # through sh, since the omnibus is an APE binary that only a shell can exec
         proc = subprocess.run(
-            ["sh", "-c", 'exec tkt "$@"', "tkt", name, "help", "--json"],
-            cwd=root,
-            env=env,
-            text=True,
-            capture_output=True,
+            ["sh", "-c", 'exec tkt "$@"', "tkt", *args], cwd=root, env=env, text=True, capture_output=True
         )
         try:
-            out = json.loads(proc.stdout)
+            return json.loads(proc.stdout)
         except ValueError:
-            sys.stderr.write("render: tkt %s help --json gave no json\n%s" % (name, proc.stderr))
+            sys.stderr.write("render: tkt %s gave no json\n%s" % (" ".join(args), proc.stderr))
             return None
+
+    def plugin_help(name):
+        out = tkt_json(name, "help", "--json")
         return out if isinstance(out, dict) else None
 
-    return plugin_help
+    return tkt_json, plugin_help
 
 
 class ConfigLoader(yaml.SafeLoader):
@@ -116,16 +163,27 @@ def environment(src):
     env = Environment(loader=FileSystemLoader([src]), undefined=StrictUndefined, keep_trailing_newline=True)
     site_url = config.get("site_url") or ""
     plugins = os.path.join(os.path.dirname(os.path.abspath(src)), "plugins")
-    roles, tools = cataloger(src)
+    roles, prompts, tools, capabilities, names = cataloger(src)
+    tkt_json, plugin_help = helper(src)
     env.globals.update(
+        tkt_json=tkt_json,
+        plugin_capabilities=capabilities,
+        plugin_names=names,
         plugin_roles=roles,
+        plugin_prompts=prompts,
         plugin_tools=tools,
+        # a plugin's concerns that have a web app of their own
+        plugin_concerns=lambda name: sorted(
+            os.path.basename(os.path.dirname(p))
+            for p in glob.glob(os.path.join(plugins, name, "*", "web.py"))
+            if os.path.isfile(os.path.join(os.path.dirname(p), "tkt.json"))
+        ),
         sh=sh,
         bash=sh,
         env=os.getenv,
         config=config,
         read=reader(src),
-        plugin_help=helper(src),
+        plugin_help=plugin_help,
         schema_doc=lambda name: schemadoc.schema_doc(plugins, name),
     )
     env.globals["_"] = urllib.parse.urlparse(site_url).path.rstrip("/")
@@ -157,7 +215,6 @@ def templates(src):
 
 def github_targets(src):
     """Each template that backs a file in the repo, paired with that file, relative to the repo root."""
-    yield "overview.md.j2", "README.md"
     for path in sorted(glob.glob(os.path.join(src, "plugins", "*.md.j2"))):
         name = os.path.basename(path)[: -len(".md.j2")]
         if name == "index":
@@ -177,6 +234,15 @@ DARK_SOURCE = re.compile(r'<source media="\(prefers-color-scheme: dark\)"[^>]*>'
 RELATIVE_LINK = re.compile(r"\]\((?![a-z]+:|#|/)([^)\s]+)\)")
 
 
+def sibling(env, link):
+    """The plugin page a link like `kanban.md#anchor` names beside a plugin page, or None."""
+    page = link.split("#", 1)[0]
+    if "/" in page or not page.endswith(".md"):
+        return None
+    name = page[: -len(".md")]
+    return name if os.path.isfile(os.path.join(env.loader.searchpath[0], "plugins", name + ".md.j2")) else None
+
+
 def for_site(body, env, rel):
     """Turn header markers into plain headings, and repo paths into site or repository urls."""
     body = MARKER.sub(lambda m: "%s %s {#%s}" % (m["level"] or "##", m["title"], m["id"]), body)
@@ -184,15 +250,35 @@ def for_site(body, env, rel):
     body = body.replace("docs/img/", site_root(rel) + "/img/")
     if rel.startswith("plugins" + os.sep) and os.path.basename(rel) != "index.md.j2":
         tree = "%s/tree/main/plugins/%s/" % (env.globals["config"]["repo_url"], os.path.basename(rel)[: -len(".md.j2")])
-        body = RELATIVE_LINK.sub(lambda m: "](%s)" % urllib.parse.urljoin(tree, m[1]), body)
+        root = site_root(rel) + "/"
+        body = RELATIVE_LINK.sub(
+            lambda m: (
+                m[0] if m[1].startswith(root) or sibling(env, m[1]) else "](%s)" % urllib.parse.urljoin(tree, m[1])
+            ),
+            body,
+        )
     return body
+
+
+def for_github(body, env):
+    """Point a plugin README's links to sibling plugin pages at their READMEs, and to the plugin index at the site."""
+
+    def link(m):
+        name = sibling(env, m[1])
+        anchor = m[1][len(name) + len(".md") :] if name else ""
+        if name == "index":
+            return "](%s/plugins/%s)" % (env.globals["config"]["site_url"].rstrip("/"), anchor)
+        return "](../%s/README.md%s)" % (name, anchor) if name else m[0]
+
+    return RELATIVE_LINK.sub(link, body)
 
 
 def github(src, root):
     env = environment(src)
     for rel, dest in github_targets(src):
+        body = for_github(render(env, rel, "github"), env)
         with open(os.path.join(root, dest), "w") as handle:
-            handle.write(render(env, rel, "github"))
+            handle.write(body)
         print("render: %s -> %s" % (rel, dest))
 
 

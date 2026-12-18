@@ -1,13 +1,14 @@
 {% extends "includes/plugin.md.j2" %}
 {% block intro -%}
-Restyles fossil's `/chat` with the skin and adds it to the menu. See also [forum]({{ site }}/plugins/forum/).
+A thin wrapper on Fossil's baseline `/chat`, similar to the [forum]({{ site }}/plugins/forum/) extension.  This restyles fossil's `/chat` with the skin and adds it to the menu.  Not to be confused with [session](session.md), where conversations with agents happen on [ircd](ircd.md), or with harness's [mchat](harness.md#mchat), a chat with one model.
+
 {%- endblock %}
 {% block web -%}
 **Chat** in the menu opens fossil's `/chat`, drawn with the tkt skin. It's shown to users with fossil's chat capability.
 
 {% set img = "../../docs/img/shots/" if target == "github" else "docs/img/shots/" -%}
 <table align=center>
-<tr><td align="center"><a href="{{ img }}chat-light.png"><img src="{{ img }}chat-light.png" width="260" alt="Chat"></a><br><sub>Chat</sub></td><td align="center"><a href="{{ img }}chat-dark.png"><img src="{{ img }}chat-dark.png" width="260" alt="Chat, dark"></a><br><sub>Chat, dark</sub></td></tr>
+<tr><td align="center"><a href="{{ img }}chat-dark.png"><img src="{{ img }}chat-dark.png" width="390" alt="Chat"></a><br><sub>Chat</sub></td></tr>
 </table>
 {%- endblock %}
 {% block body -%}

@@ -38,7 +38,8 @@ $(OUT)/index.html: $(TARBALL) $(PATCHES) $(HERE)Makefile
 	cd $(SRC) && npm ci --no-audit --no-fund --silent && npm run build --silent
 	rm -rf $(OUT) && mkdir -p $(OUT)
 	cp -R $(SRC)/dist/. $(OUT)/
-	sed 's|<script type="module"[^>]*></script>|$(TKT_CSS)&$(TKT_JS)|' $(SRC)/dist/index.html > $(OUT)/index.html
+	@# a console's side may frame a page of this site, as a job's log frames its trace
+	sed -e 's|<script type="module"[^>]*></script>|$(TKT_CSS)&$(TKT_JS)|' -e "s|frame-src 'none'|frame-src 'self'|" $(SRC)/dist/index.html > $(OUT)/index.html
 	cp $(SRC)/LICENSE $(OUT)/LICENSE
 	printf 'gamja %s from %s, with the patches in src/gamja/patches\n' "$(GAMJA_VERSION)" "$(GAMJA_URL)" > $(OUT)/SOURCE
 	echo "gamja: built $(GAMJA_VERSION) with $(words $(PATCHES)) patch(es) into $(OUT)"

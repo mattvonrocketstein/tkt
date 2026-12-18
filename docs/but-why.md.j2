@@ -27,11 +27,9 @@ Instead, `tkt` adds a `description` field that is replaced in place. Running `tk
 
 Every tkt verb sets the mimetype, clears by writing a space, refuses option-like values before calling fossil, and chooses append or replace itself.
 
-**The web UI.** Fossil's is a whole version-control site: timeline, files, wiki and bug tracker, with many UX issues in the tracker regardless of theme. tkt's is tracker only. The landing page is tickets, the menu is trimmed, and the skin and UX get many improvements, including syntax highlighting. The ticket detail page is *normal*, with Close, Reopen, Edit and Tags.
+**The web UI.** Fossil's is a whole version-control site: timeline, files, wiki and bug tracker, with many UX issues in the tracker regardless of theme. Meanwhile tkt aims to emphasize mainly the tracker in the [slim distribution]({{ site }}/distro#slim), and adds support for agentic harness inside the [omnibus]({{ site }}/distro#omnibus), trimming menus elsewhere, and improving skin and UX everywhere, including syntax highlighting, diagram support, etc. Ticket detail pages are *normal*.. things like Close, Reopen, Edit and Tags.
 
 **Serving.** `fossil server` listens on every network interface. tkt serves only localhost, one server per tracker, and a new `serve` takes over from the old one.
-
-**Installing.** Installing a custom ticket setup rewrites whichever repository it's pointed at. `tkt init` refuses a repository that isn't already a tkt tracker, unless given `--adopt`.
 
 <a id="references"></a>
 ## References

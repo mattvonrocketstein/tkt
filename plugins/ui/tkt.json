@@ -1,13 +1,34 @@
 {
+  "description": "Shared page pieces for every tkt page: modals, toasts, tabs, icons and the shared React.",
+  "init": [
+    "init",
+    "demo"
+  ],
   "core": true,
-  "docs": {
-    "base_url": "/ext/tkt/plugin/static/docs"
+  "authors": {
+    "bot": {
+      "chip": "bot"
+    },
+    "bot:diagrammer": {
+      "chip": "bot",
+      "rails": "accent"
+    }
   },
   "site": {
     "logo": {
       "icon": "cube-grid",
       "thinking": "cube-grid-spread",
+      "ui_icon": {
+        "name": "poly-tesseract-spill-stretch-wide-rapid",
+        "thinking": {
+          "name": "poly-tesseract-spill-think-rapid"
+        },
+        "size": 60,
+        "glow": "bright hover",
+        "shade": "pencil"
+      },
       "group": [
+        "Session",
         "Kanban",
         "IRC",
         "Services",
@@ -39,11 +60,12 @@
     {
       "key": "d",
       "group": "display",
-      "label": "display menu"
+      "label": "display menu",
+      "hint": "open the header's display menu"
     },
     {
       "key": "/",
-      "url": "/search",
+      "call": "search",
       "label": "search",
       "hint": "search tickets, wiki and forum"
     },
@@ -54,10 +76,16 @@
       "hint": "show or hide the menu entries and footer details kept out of the way"
     },
     {
-      "key": "\\",
+      "key": "`",
       "call": "ui.console.quake.toggle",
       "label": "quake console",
       "hint": "drop a console from the header's page subtitle, or put it away"
+    },
+    {
+      "key": "\\",
+      "call": "ui.locbar.activate",
+      "label": "locbar",
+      "hint": "compose a urn in the page subtitle and go there"
     },
     {
       "key": ",",
@@ -66,27 +94,54 @@
       "hint": "open the logo's menu, from anywhere on the page"
     },
     {
+      "key": ";",
+      "call": "reader",
+      "label": "reader mode",
+      "hint": "the page's resource body full screen, or back"
+    },
+    {
       "key": "h",
-      "url": "/rptview?title=Recent+Activity",
+      "call": "home",
       "label": "home",
-      "hint": "the project's home, its recent activity"
+      "hint": "the project's home page"
+    },
+    {
+      "key": "r",
+      "call": "randomTicket",
+      "label": "random ticket",
+      "hint": "land at a ticket picked at random"
+    },
+    {
+      "key": "r t",
+      "call": "randomTicket",
+      "label": "random ticket",
+      "hint": "land at a ticket picked at random"
     },
     {
       "key": "n",
-      "url": "/tktnew",
-      "label": "new ticket"
+      "group": "new",
+      "label": "new menu",
+      "hint": "new ticket first, so Enter opens the ticket form"
     }
   ],
   "menu_groups": {
     "new": {
       "label": "New",
-      "icon": "square-dashed-plus"
+      "icon": "square-dashed-plus",
+      "ui_icon": {
+        "name": "poly-stellated-rhombic-dodecahedron-spin-fast",
+        "size": 21,
+        "fit": 18,
+        "glow": "bright hover",
+        "shade": "pencil"
+      }
     },
     "core": {
       "label": "Core",
       "icon": "stack",
       "members": [
-        "All Reports"
+        "All Reports",
+        "Fossil Site Map"
       ]
     },
     "admin": {
@@ -124,15 +179,9 @@
       "url": "/search"
     },
     {
-      "label": "Docs",
-      "icon": "info-circle",
-      "url": "/ext/tkt/plugin/static/docs",
-      "section": "site"
-    },
-    {
       "label": "UI Components",
       "icon": "components",
-      "group": "lab",
+      "group": "core",
       "shy": true
     }
   ],
@@ -146,11 +195,23 @@
         "ref.css"
       ],
       "js": [
-        "ui.js",
-        "ui-shortcuts.js",
         "urn.js",
+        "ui.js",
+        "ui-menu.js",
+        "ui-actionman.js",
+        "ui-markdown.js",
+        "ui-frames.js",
+        "ui-rails.js",
+        "ui-chips.js",
+        "ui-actions.js",
+        "ui-sections.js",
+        "ui-streams.js",
+        "ui-submenu.js",
+        "ui-rsrc.js",
+        "ui-shortcuts.js",
         "urn-browser.js",
-        "ref.js"
+        "ref.js",
+        "locbar.js"
       ]
     },
     {

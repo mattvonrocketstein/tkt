@@ -1,0 +1,244 @@
+{
+  "description": "A **dashboard**: a grid of containers, each drawing a kind's rows or a urn's listing as chips. Dashboards are set under `boards`.",
+  "boards": {
+    "default": {
+      "label": "Default",
+      "api": "/ext/tkt/plugin/ui/recent",
+      "grid": {
+        "columns": 6,
+        "areas": [
+          "ticket ticket ticket wiki wiki wiki",
+          "git git fs fs jobs jobs",
+          "recent recent closed closed critical critical"
+        ]
+      },
+      "containers": [
+        {
+          "type": "kind",
+          "kind": "ticket",
+          "label": "Tickets",
+          "area": "ticket"
+        },
+        {
+          "type": "kind",
+          "kind": "wiki",
+          "label": "Wiki Pages",
+          "area": "wiki"
+        },
+        {
+          "type": "kind",
+          "kind": "git",
+          "label": "Files: Committed",
+          "area": "git"
+        },
+        {
+          "type": "kind",
+          "kind": "fs",
+          "label": "Files: Changed on Disk",
+          "area": "fs"
+        },
+        {
+          "type": "kind",
+          "kind": "jobs",
+          "label": "Jobs",
+          "area": "jobs"
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:recent-activity:/*",
+          "label": "Recent Activity",
+          "area": "recent"
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:recently-closed:/*",
+          "label": "Recently Closed",
+          "area": "closed"
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:critical-and-severe:/*",
+          "label": "Critical and Severe",
+          "area": "critical"
+        }
+      ]
+    },
+    "ticket-overview": {
+      "label": "Ticket Overview",
+      "api": "/ext/tkt/plugin/ui/recent",
+      "grid": {
+        "columns": 2
+      },
+      "containers": [
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:open-tickets:/*",
+          "label": "Open Tickets"
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:critical-and-severe:/*",
+          "label": "Critical and Severe"
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:blocked:/*",
+          "label": "Blocked"
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:recent-activity:/*",
+          "label": "Recent Activity"
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:recently-closed:/*",
+          "label": "Recently Closed"
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:by-state:/*",
+          "label": "By State"
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:all-tickets:/*",
+          "label": "All Tickets"
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:tagged-tickets:/*",
+          "label": "Tagged Tickets"
+        }
+      ]
+    },
+    "all-reports": {
+      "label": "All Reports",
+      "api": "/ext/tkt/plugin/ui/recent",
+      "grid": {
+        "columns": 3
+      },
+      "containers": [
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:all-tickets:/*",
+          "label": "All Tickets",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:blocked:/*",
+          "label": "Blocked",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:by-state:/*",
+          "label": "By State",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:by-tag:/*",
+          "label": "By Tag",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:critical-and-severe:/*",
+          "label": "Critical and Severe",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:open-tickets:/*",
+          "label": "Open Tickets",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:recent-activity:/*",
+          "label": "Recent Activity",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:recently-closed:/*",
+          "label": "Recently Closed",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:tagged-tickets:/*",
+          "label": "Tagged Tickets",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:tagged-wiki-pages:/*",
+          "label": "Tagged Wiki Pages",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:wiki-pages:/*",
+          "label": "Wiki Pages",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:report:wiki-templates:/*",
+          "label": "Wiki Templates",
+          "limit": 10,
+          "paged": true
+        }
+      ]
+    },
+    "harness": {
+      "label": "Harness",
+      "api": "/ext/tkt/plugin/ui/recent",
+      "grid": {
+        "columns": 6,
+        "areas": [
+          "model model model mcp mcp mcp",
+          "events events events events events events"
+        ]
+      },
+      "containers": [
+        {
+          "type": "urn",
+          "urn": "urn:tkt:model:/*",
+          "label": "Models",
+          "area": "model",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "urn",
+          "urn": "urn:tkt:mcp:/*",
+          "label": "MCP",
+          "area": "mcp",
+          "limit": 10,
+          "paged": true
+        },
+        {
+          "type": "session",
+          "channel": "#events",
+          "label": "Events",
+          "area": "events"
+        }
+      ]
+    }
+  }
+}

@@ -16,6 +16,7 @@
         "type": "string",
         "enum": [
           "tkt.set",
+          "tkt.close",
           "tkt.tag",
           "tkt.edit",
           "tkt.show",

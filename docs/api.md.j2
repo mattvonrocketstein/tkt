@@ -1,0 +1,30 @@
+# Data API
+
+Almost everything is addressable via an [urn]({{ site }}/addressing/#urns), and most things that have an urn also have a data API.
+
+Ask for it with an `Accept` header that names `application/json` first, or with `?format=json`:
+
+```bash
+curl -H 'Accept: application/json' http://localhost:3333/jobs/
+curl http://localhost:3333/jobs/?format=json
+```
+
+The same request works with no server running:
+
+```bash
+tkt web /jobs/ --json
+```
+
+<a id="urns"></a>
+## Urns
+
+See [Addressing]({{ site }}/addressing/#urns).
+
+<a id="routes"></a>
+## Routes
+
+Each plugin's web app lists its own routes at `/_routes`. A plugin's page shows them under **Data API**, where a <span class="section-protocol-badge">json</span> badge marks a route with json of its own.
+
+```bash
+tkt web /jobs/_routes --json
+```

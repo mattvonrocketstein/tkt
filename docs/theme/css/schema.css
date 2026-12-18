@@ -1,11 +1,11 @@
-/* a plugin's config schema on its docs page, folded until opened */
-details.schema {
+/* a plugin's config and config schema on its docs page, folded until opened */
+details.schema, details.config {
   margin: 1em 0 1.5em;
   border: 1px solid rgba(128, 128, 128, .35);
   border-radius: 4px;
 }
 
-details.schema > summary {
+details.schema > summary, details.config > summary {
   display: flex;
   align-items: center;
   gap: .5em;
@@ -17,11 +17,11 @@ details.schema > summary {
   user-select: none;
 }
 
-details.schema > summary::-webkit-details-marker {
+details.schema > summary::-webkit-details-marker, details.config > summary::-webkit-details-marker {
   display: none;
 }
 
-details.schema > summary::before {
+details.schema > summary::before, details.config > summary::before {
   content: "";
   width: .55em;
   height: .55em;
@@ -32,15 +32,15 @@ details.schema > summary::before {
   opacity: .7;
 }
 
-details.schema[open] > summary::before {
+details.schema[open] > summary::before, details.config[open] > summary::before {
   transform: rotate(45deg);
 }
 
-details.schema[open] > summary {
+details.schema[open] > summary, details.config[open] > summary {
   border-bottom: 1px solid rgba(128, 128, 128, .35);
 }
 
-details.schema > :not(summary) {
+details.schema > :not(summary), details.config > :not(summary) {
   margin: 0;
 }
 

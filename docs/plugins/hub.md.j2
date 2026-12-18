@@ -2,17 +2,23 @@
 {% block intro -%}
 websocketd in a container, carrying each plugin's `websocket.js` as a named socket over one websocket per page. The [static](static.md) plugin and the [ui](ui.md) plugin's log streams use it.
 
+Not to be confused with [jsonrpc](jsonrpc.md), which answers one POST per call through fossil's CGI. The hub also serves [git](git.md) under `/git/`.
+
 <a id="diagrams"></a>
 ## Diagrams
 
 ```mermaid
+---
+title: The ingress and what it routes to
+---
 flowchart LR
-  page["page"] -- "http :9096" --> fossil["fossil (host)"]
-  page -- "ws :18096" --> ingress
-  agent["agents (host)"] -- "http :18096/mcp" --> ingress
+  page["page"] -- "http, ws :3333" --> ingress
+  agent["agents (host)"] -- "http :3333/mcp" --> ingress
+  ingress -- "/, pages; :3333+9016" --> fossil["fossil (host)"]
   subgraph net["docker network tkt-&lt;id&gt;"]
-    ingress["ingress (nginx)"] -- "/" --> hub["hub: websocketd, hub.js"]
-    ingress -- "/irc" --> ircd["ircd.irc.tkt"]
+    ingress["ingress (nginx)"] -- "/_hub/mux" --> hub["hub: websocketd, hub.js"]
+    ingress -- "/_hub/irc" --> ircd["ircd.irc.tkt"]
+    ingress -- "/git/" --> git["git.git.tkt"]
     ingress -- "/mcp" --> gateway["gateway.mcp.tkt"]
     hub -- "ircd socket" --> ircd
     hub -- "mcp socket" --> gateway
@@ -30,7 +36,40 @@ tkt services start hub
 `up` needs docker. Each tracker gets its own compose project, from [docker-compose.yml](docker-compose.yml).
 {%- endblock %}
 {% block web -%}
-**Sockets** in the lab menu lists websocketd's config and every socket the plugins contribute. `/demo` opens each socket with its example args, all over the page's one websocket.
+**Hub** in the lab menu shows websocketd's config, the ingress's proxied paths with their state, and every socket the plugins contribute.
+
+<a id="websocketd"></a>
+### websocketd
+
+[websocketd](http://websocketd.com/) runs in the `hub` container and starts `hub.js` once per page's websocket. The page reaches it at `/_hub/mux`, through the ingress on the hub's port. Its command and flags come from [docker-compose.yml](docker-compose.yml):
+
+```bash
+websocketd --port=8096 /bin/sh -c 'exec /opt/tkt/host/tkt --js "$HUB_DIR/hub.js"'
+```
+
+<a id="proxy"></a>
+### Proxy
+
+The `ingress` container, nginx, is the one published port for every docker service. Its paths and where each goes come from [docker-compose.yml](docker-compose.yml):
+
+| Path | Goes to |
+| --- | --- |
+| `/` | the host's fossil, each html page with `ui.proxy.js` added |
+| `/_hub/mux` | the hub's websocketd |
+| `/_hub/irc` | the ircd plugin's IRC websocket |
+| `/git/` | the git plugin's cgit |
+| `/mcp` | the mcp plugin's gateway, through njs |
+
+A page whose service is down gets a page that retries until it is up. The Proxy card shows each path's state, as does the json:
+
+```bash
+curl -s 'http://localhost:3333/hub?format=json' | jq .proxy
+```
+
+<a id="web-sockets"></a>
+### Web sockets
+
+Each socket is a plugin's `websocket.js`, from the [plugin contract]({{ site }}/plugin-overview/#contract-sockets), carried over the page's one websocket. `/demo` opens each with its example args.
 
 A page opens a socket through the ui plugin; the object it gets back is shaped like a `WebSocket`:
 
@@ -70,3 +109,9 @@ stdin((line) => say(line.toUpperCase()));
 
 The hub's own [websocket.js](websocket.js) is the example: `echo` and `clock`.
 {% endblock %}
+{% block base_container -%}
+| Image | Base | Adds | Size |
+| --- | --- | --- | --- |
+| `tkt-hub/websocketd:spike` | [alpine:3.21](https://hub.docker.com/_/alpine) | [websocketd](https://github.com/joewalnes/websocketd) | 22 MB |
+| `nginx:1.27-alpine` | [nginx:1.27-alpine](https://hub.docker.com/_/nginx) | | 77 MB |
+{%- endblock %}

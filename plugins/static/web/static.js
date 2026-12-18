@@ -1,8 +1,11 @@
-// tkt.static: registers static's service worker and opens a site in a sandboxed card; on its fallback page, boots the worker
+// tkt.static: registers static's service worker and opens a site in a sandboxed card or as the page's spa; on its fallback page, boots the worker
 (function () {
   var script = document.currentScript, FILES = script.src.replace(/\/static\.js(\?.*)?$/, '');
   var ns = window.tkt = window.tkt || {};
   ns = ns.static = ns.static || {};
+  var SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups';
+  // the page's urn, kept on the spa's card since the spa drops the script that named it
+  var URN = script.getAttribute('data-tkt-subtitle-urn') || '';
 
   // the worker, active: an outside page is not in its scope, so the worker's own state says when it is ready
   ns.ready = function () {
@@ -20,8 +23,22 @@
   ns.open = function (name, label, path, back, backTitle) {
     return ns.ready().then(function () {
       return window.tkt.ui.frameCard(label || name, FILES + '/site/' + encodeURIComponent(name) + '/' + (path || ''), {
-        key: 'tkt-static', sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups', back: back, backTitle: backTitle,
+        key: 'tkt-static', sandbox: SANDBOX, back: back, backTitle: backTitle,
       });
+    }, function (err) { if (window.tkt.ui.toast) window.tkt.ui.toast('Could not open ' + name + ': ' + err.message, 'error'); });
+  };
+
+  // a site as the page's whole main display: the same frame, its card made off the page so the frame loads once
+  ns.spa = function (name, label, path, back, backTitle) {
+    return ns.ready().then(function () {
+      var ui = window.tkt.ui, title = label || name;
+      var card = ui.frameCard(title, FILES + '/site/' + encodeURIComponent(name) + '/' + (path || ''), {
+        key: 'tkt-static', sandbox: SANDBOX, into: document.createElement('div'),
+      });
+      if (URN) card.setAttribute('data-tkt-subtitle-urn', URN);
+      ui.spa(card);
+      if (back) ui.submenu({ label: title, lhs: [{ href: back, icon: 'chevron-left', label: backTitle || 'Back', title: 'Back to ' + (backTitle || 'the last page') }] });
+      return card;
     }, function (err) { if (window.tkt.ui.toast) window.tkt.ui.toast('Could not open ' + name + ': ' + err.message, 'error'); });
   };
 
@@ -30,10 +47,10 @@
     if (b) { e.preventDefault(); ns.open(b.dataset.staticOpen, b.dataset.label); }
   });
 
-  // a site's own page opens its card once the page and tkt.ui are in
+  // a site's own page becomes its spa once the page and tkt.ui are in
   var preload = script.getAttribute('data-static-preload'), at = script.getAttribute('data-static-path') || '';
   var back = script.getAttribute('data-static-back') || '', backTitle = script.getAttribute('data-static-back-title') || '';
-  function first() { ns.open(preload, null, at + location.hash, back, backTitle).then(track); }
+  function first() { ns.spa(preload, null, at + location.hash, back, backTitle).then(track); }
 
   // the site's own page keeps its address on the framed page, so a reload or a copied link lands where the reader is
   function track() {

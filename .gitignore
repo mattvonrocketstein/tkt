@@ -4,7 +4,7 @@ __pycache__/
 .tkt.fossil*
 .env
 docs/img/src-*/
-.claude/csop-state/
+.claude/
 scratch/
 plugins/*/web/vendor/
 src/*/build/
@@ -12,7 +12,13 @@ plugins/**/node_modules/
 .ape-*
 /build/
 .fossil
-.tkt/
 *.egg-info/
 /uv.lock
 /lib/
+.ape-*
+*.log
+.tkt/*
+!.tkt/tkt.json
+!.tkt/plugins/
+.tkt.fossil-*
+docs/adr

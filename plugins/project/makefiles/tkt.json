@@ -1,0 +1,16 @@
+{
+  "label": "Automation",
+  "actions": [
+    {
+      "name": "make",
+      "label": "make",
+      "icon": "player-play",
+      "scope": "plugin",
+      "command": [
+        "make",
+        "--",
+        "{target}"
+      ]
+    }
+  ]
+}

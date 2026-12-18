@@ -1,18 +1,22 @@
 {% extends "includes/plugin.md.j2" %}
 {% block intro -%}
 Reusable page pieces for every tkt page: fossil's own pages and the pages plugins serve. There's no command. It has a `web/` folder that the skin loads everywhere, a page that shows its components, and an `init` that adds demo tickets on `tkt init --demo`.
+
+Most plugin pages build on it. See also [jsonrpc](jsonrpc.md), whose client the skin loads beside it, and [hub](hub.md), which carries its log streams.
 {%- endblock %}
 {% block web -%}
-**UI Components**, a shy entry in the menu's lab group, opens `/ext/tkt/plugin/ui`. It shows the [API](#api) live: toasts, progress, a modal, the thinking logo and pulse, icons and copy buttons, and a tabbed card. It also has a [gamja](#gamja) console and notebook.
+**UI Components**, a shy entry in the menu's core group, opens `/ui`. It shows the [API](#api) live: toasts, progress, a modal, the thinking logo and pulse, icons and copy buttons, and a tabbed card. It also has a [gamja](#gamja) console and notebook.
 
 Beyond that page, its CSS and scripts style and drive every other page; see [How it loads](#how-it-loads) and [Look and feel](#look-and-feel).
 {%- endblock %}
 {% block body -%}
 
+<a id="how-it-loads"></a>
 ## How it loads
 
 The skin loads `ui.css` and `ui.js` on every page, fossil's and plugins' alike, before a page's own scripts, so a plugin's script can call `tkt.ui` directly.
 
+<a id="api"></a>
 ## API
 
 Both `tkt.ui` and `tktUi` name the same object.
@@ -52,19 +56,19 @@ Both `tkt.ui` and `tktUi` name the same object.
 
 <a id="gamja"></a>
 
-## gamja
+## Gamja
 
 Consoles, notebooks and chat frames are all gamja[^gamja], an IRC web client, patched and built from `src/gamja` into `web/vendor/gamja`. It can be stripped down to a bare stream of lines or a nav list, or stacked up into a console the page answers, a markdown notebook, or a full client on the irc plugin's server[^ergo].
 
 ```js
 tkt.irc.console({ into: card, channel: '#echo', handle: line => line.toUpperCase() });
 tkt.ui.notebook({ into: card, branches: [...] });
-tkt.ui.chat('#tkt', { irc: '/ext/tkt/plugin/session', nick: 'guest' });
+tkt.ui.chat('#tkt', { irc: '/session', nick: 'guest' });
 ```
 
 {% set img = "../../docs/img/shots/" if target == "github" else "docs/img/shots/" -%}
 <table align=center>
-<tr><td align="center"><a href="{{ img }}console-light.png"><img src="{{ img }}console-light.png" width="390" alt="Console"></a><br><sub>Console</sub></td><td align="center"><a href="{{ img }}notebook-dark.png"><img src="{{ img }}notebook-dark.png" width="390" alt="Notebook, dark"></a><br><sub>Notebook, dark</sub></td></tr>
+<tr><td align="center"><a href="{{ img }}console-dark.png"><img src="{{ img }}console-dark.png" width="390" alt="Console"></a><br><sub>Console</sub></td><td align="center"><a href="{{ img }}notebook-dark.png"><img src="{{ img }}notebook-dark.png" width="390" alt="Notebook"></a><br><sub>Notebook</sub></td></tr>
 </table>
 
 ## Demo content
@@ -73,9 +77,10 @@ tkt.ui.chat('#tkt', { irc: '/ext/tkt/plugin/session', nick: 'guest' });
 
 {% set img = "../../docs/img/shots/" if target == "github" else "docs/img/shots/" -%}
 <table align=center>
-<tr><td align="center"><a href="{{ img }}detail-pikchr-light.png"><img src="{{ img }}detail-pikchr-light.png" width="260" alt="Pikchr diagram"></a><br><sub>Pikchr diagram</sub></td><td align="center"><a href="{{ img }}detail-mermaid-light.png"><img src="{{ img }}detail-mermaid-light.png" width="260" alt="Mermaid mindmap"></a><br><sub>Mermaid mindmap</sub></td><td align="center"><a href="{{ img }}detail-mermaid-state-dark.png"><img src="{{ img }}detail-mermaid-state-dark.png" width="260" alt="Mermaid state diagram"></a><br><sub>Mermaid state diagram</sub></td></tr>
+<tr><td align="center"><a href="{{ img }}detail-pikchr-dark.png"><img src="{{ img }}detail-pikchr-dark.png" width="260" alt="Pikchr diagram"></a><br><sub>Pikchr diagram</sub></td><td align="center"><a href="{{ img }}detail-mermaid-dark.png"><img src="{{ img }}detail-mermaid-dark.png" width="260" alt="Mermaid mindmap"></a><br><sub>Mermaid mindmap</sub></td><td align="center"><a href="{{ img }}detail-mermaid-state-dark.png"><img src="{{ img }}detail-mermaid-state-dark.png" width="260" alt="Mermaid state diagram"></a><br><sub>Mermaid state diagram</sub></td></tr>
 </table>
 
+<a id="look-and-feel"></a>
 ## Look and feel
 
 > **Screenshots:** every page in the [Gallery]({{ site }}/gallery/) is drawn with this skin and these components, in light and dark.

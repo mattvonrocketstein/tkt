@@ -1,0 +1,137 @@
+{
+  "description": "The project as a whole: its automation and other views.",
+  "grants": {
+    "project/read": {
+      "description": "read the project's files, read-only",
+      "instructions": "The project's files are yours to read: list, find and search them, and read what matters. Cite a file by its path, with its lines when they matter.",
+      "capabilities": [
+        {
+          "files": "."
+        }
+      ]
+    },
+    "project/write": {
+      "description": "write the project's files",
+      "instructions": "The project's files are yours to change: edit and write them as the request needs, and change nothing else.",
+      "capabilities": [
+        {
+          "files": ".",
+          "write": true
+        }
+      ]
+    },
+    "project/automation": {
+      "description": "run the project's make targets, and no other command",
+      "instructions": "The project's make targets are yours to run: its build, checks and tests. Run make with a target and nothing else on the line; no other command is allowed, and neither is a pipe, a redirect or a second command.",
+      "capabilities": [
+        {
+          "commands": [
+            "make"
+          ]
+        }
+      ]
+    },
+    "project/shell": {
+      "description": "run any command in the project; git only to read",
+      "instructions": "Any command may be run in the project, its make targets included. Git may only be read: status, diff, log, show, ls-files, check-ignore and the like, run from the project folder without -C or -c. Leave commits and every other change to the repository to a human, and run each git command on its own, since a command line holding a refused one is refused whole.",
+      "capabilities": [
+        {
+          "commands": [
+            "*",
+            "!git -C",
+            "!git -c",
+            "!git add",
+            "!git am",
+            "!git apply",
+            "!git branch",
+            "!git checkout",
+            "!git cherry-pick",
+            "!git clean",
+            "!git clone",
+            "!git commit",
+            "!git config",
+            "!git fetch",
+            "!git filter-branch",
+            "!git gc",
+            "!git init",
+            "!git merge",
+            "!git mv",
+            "!git notes",
+            "!git pull",
+            "!git push",
+            "!git rebase",
+            "!git replace",
+            "!git reset",
+            "!git restore",
+            "!git revert",
+            "!git rm",
+            "!git stash",
+            "!git submodule",
+            "!git switch",
+            "!git tag",
+            "!git update-index",
+            "!git update-ref",
+            "!git worktree"
+          ]
+        }
+      ]
+    }
+  },
+  "init": [
+    "init"
+  ],
+  "shortcut": [
+    {
+      "key": "p",
+      "url": "/project",
+      "label": "project",
+      "hint": "the project as a whole: its actions, Makefile and tools"
+    }
+  ],
+  "menu": [
+    {
+      "label": "Project",
+      "icon": "stack-2",
+      "group": "project"
+    },
+    {
+      "label": "Automation",
+      "url": "/project/tabs#makefile",
+      "icon": "settings-automation",
+      "group": "project"
+    }
+  ],
+  "board": {
+    "label": "Project",
+    "grid": {
+      "columns": 3,
+      "areas": [
+        "targets actions tools"
+      ]
+    },
+    "containers": [
+      {
+        "type": "targets",
+        "label": "Favorite Targets",
+        "area": "targets",
+        "src": "/ext/tkt/plugin/project/makefiles?filter=favorite&format=json",
+        "href": "/project/tabs#makefile"
+      },
+      {
+        "type": "actions",
+        "label": "Actions",
+        "area": "actions",
+        "src": "/ext/tkt/plugin/jobs/actions/?format=json",
+        "origin": "project config",
+        "href": "/project/tabs#actions"
+      },
+      {
+        "type": "tools",
+        "label": "Tools",
+        "area": "tools",
+        "urn": "urn:tkt:plugin:project",
+        "href": "/project/tabs#tools"
+      }
+    ]
+  }
+}

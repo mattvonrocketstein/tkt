@@ -2,11 +2,11 @@
 std.loadScript(scriptArgs[1]);
 var ex = JSON.parse(std.loadFile(scriptArgs[2])), urn = globalThis.tkt.urn, K = ex.kinds, bad = [];
 
-function shown(u) { return u && [u.kind, u.id, u.view, String(u)]; }
+function shown(u) { return u && [u.kind, u.id, u.view, u.params, String(u)]; }
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
 ex.parse.forEach(function (c) {
-  var got = shown(urn.parse(c.text, K)) || null, want = c.none ? null : [c.kind, c.id, c.view, c.canonical];
+  var got = shown(urn.parse(c.text, K)) || null, want = c.none ? null : [c.kind, c.id, c.view, c.params || {}, c.canonical];
   if (!same(got, want)) bad.push('parse ' + c.text + ': ' + JSON.stringify(got));
 });
 ex.find.forEach(function (c) {
@@ -29,6 +29,19 @@ ex.json.forEach(function (c) {
   var u = urn.load(c.from, K), back = u && urn.load(u.toJSON(), K);
   if (c.none ? u !== null : !(u && same(u.toJSON(), c.json) && String(back) === c.json.urn && String(urn.load(String(u), K)) === c.json.urn))
     bad.push('json ' + JSON.stringify(c.from) + ': ' + JSON.stringify(u));
+});
+
+ex.routes.unroute.forEach(function (c) {
+  var u = urn.unroute(c.path, c.query, ex.routes.table), got = u ? String(u) : null;
+  if (got !== c.urn) bad.push('unroute ' + c.path + ': ' + got);
+});
+ex.routes.href.forEach(function (c) {
+  var got = urn.parse(c.urn, K).href(ex.routes.table);
+  if (got !== c.href) bad.push('href ' + c.urn + ': ' + got);
+});
+ex.routes.long.forEach(function (c) {
+  var got = urn.longPath(c.path, c.site, ex.routes.short);
+  if (got !== c.long) bad.push('longPath ' + c.path + ': ' + got);
 });
 
 bad.forEach(function (b) { std.err.puts(b + '\n'); });

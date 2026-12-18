@@ -1,5 +1,8 @@
 {
   "description": "The bots tkt runs on the ircd service: one per agent and one per harness tool, as `libtkt.bots.Bot`.",
+  "init": [
+    "build"
+  ],
   "channels": {
     "#all": {},
     "#models": {},

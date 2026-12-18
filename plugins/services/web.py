@@ -2,19 +2,23 @@
 route, with routes to start, stop, enable and disable one. What tkt knows of each service comes from this plugin's own
 command, and every change goes through it too."""
 
+import contextlib
+import importlib.util
+import io
 import json
 import os
 import re
 import subprocess
 from html import escape as esc
-from wsgiref.handlers import CGIHandler
 
 from microdot.wsgi import Microdot, Response, redirect
 
 from libtkt import ui
 from libtkt.ircd import util as ircd
+from libtkt.views import BaseView, answers_json, as_json, serve, skinned
 
 app = Microdot()
+SUBMENU = "<div class='submenu tkt-submenu-group'></div>\n"
 BASE = os.environ.get("SCRIPT_NAME") or ""
 NAME = os.environ.get("TKT_PLUGIN_NAME") or "services"
 ACTS = {
@@ -50,32 +54,29 @@ def tkt(*args):
     return done.stdout
 
 
-def tkt_json(*args):
-    return json.loads(tkt(*args) or "null")
+def own_command():
+    """This plugin's command, loaded from beside this page, so that its listing is made here and not by a second tkt."""
+    found = importlib.util.spec_from_file_location(
+        "services_command", os.path.join(os.path.dirname(__file__), "main.py")
+    )
+    loaded = importlib.util.module_from_spec(found)
+    found.loader.exec_module(loaded)
+    return loaded
 
 
 def listing(probe=True):
-    """The plugin's one answer: services with their state, the services config, and the plugins."""
-    return tkt_json(NAME, "state", *([] if probe else ["--no-probe"])) or {}
+    """The plugin's one answer: services with their state, the services config, and the plugins. A failure carries
+    what tkt's service functions said, as it did when the command was run for it."""
+    said = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(said):
+            return own_command().listing(probe=probe) or {}
+    except SystemExit:
+        raise TktFailed(said.getvalue().strip().removeprefix("tkt: ") or "tkt %s state failed" % NAME)
 
 
 def services():
     return listing().get("services") or []
-
-
-def card(kind, label, body, **opts):
-    """A card as tkt's own pages draw one, with its fold and copy controls."""
-    return ui.card(label, body, kind=kind, controls=True, **opts)
-
-
-def skinned(title, body, status=200):
-    """A page fossil wraps in the site's skin, which it does for html that opens with this div."""
-    return Response(
-        "<div class='fossil-doc' data-title='%s'>\n<div class='submenu tkt-submenu-group'></div>\n%s</div>\n"
-        % (esc(title), body),
-        status,
-        {"Content-Type": "text/html; charset=utf-8"},
-    )
 
 
 def command(cfg):
@@ -203,33 +204,32 @@ def type_tabs(found):
     ]
 
 
-@app.get("/")
-def route_page(request):
-    # the rows are drawn unprobed, and the script's first poll fills in each state
-    got = listing(probe=False)
-    found, cfgs, plugins = got.get("services") or [], got.get("config") or {}, got.get("plugins") or []
-    pm, irc = plugin_base("plugman", plugins), plugin_base("irc", plugins)
-    rows = "".join(service_row(s, cfgs.get(s["name"], {}), pm, irc) for s in found)
-    table = (
-        '<table class="report tkt-wgt-table tkt-nofacets" id="tkt-services" data-base="%s"><thead><tr><th>Service</th><th>Pid</th>'
-        "<th>Port</th><th>Command</th><th>Controls</th></tr></thead><tbody>\n%s</tbody></table>\n" % (esc(BASE), rows)
-    )
-    body = (
-        '<link rel="stylesheet" href="%s/services.css">\n' % esc(BASE)
-        + card("tkt-card-report", "Services: ", table, tabs=type_tabs(found))
-        + '<script defer src="%s/services.js"></script>\n' % esc(BASE)
-    )
-    return skinned("Services", body)
+class Services(BaseView):
+    """Every service and its controls; its json is each service's state, as the state route gives it."""
+
+    at, title, styles = "urn:tkt:plugin:services", "Services", ("services.css",)
+
+    def page_json(self, request):
+        keys = ("name", "type", "state", "enabled", "pid", "port", "act", "log")
+        return {"services": [{k: s.get(k) for k in keys} for s in services()]}
+
+    def page_html(self, request):
+        # the rows are drawn unprobed, and the script's first poll fills in each state
+        got = listing(probe=False)
+        found, cfgs, plugins = got.get("services") or [], got.get("config") or {}, got.get("plugins") or []
+        pm, irc = plugin_base("plugman", plugins), plugin_base("irc", plugins)
+        rows = "".join(service_row(s, cfgs.get(s["name"], {}), pm, irc) for s in found)
+        table = (
+            '<table class="report tkt-wgt-table tkt-nofacets" id="tkt-services" data-base="%s"><thead><tr><th>Service</th><th>Pid</th>'
+            "<th>Port</th><th>Command</th><th>Controls</th></tr></thead><tbody>\n%s</tbody></table>\n"
+            % (esc(BASE), rows)
+        )
+        card = ui.card("Services: ", table, kind="tkt-card-rsrc tkt-card-report", controls=True, tabs=type_tabs(found))
+        return SUBMENU + card + '<script defer src="%s/services.js"></script>\n' % esc(BASE)
 
 
-@app.get("/state")
-def route_state(request):
-    found = [
-        {k: s.get(k) for k in ("name", "type", "state", "enabled", "pid", "port", "act", "log")} for s in services()
-    ]
-    return Response(
-        json.dumps({"services": found}), 200, {"Content-Type": "application/json", "Cache-Control": "no-store"}
-    )
+Services.route(app)
+app.get("/state")(answers_json(lambda request: as_json(Services().page_json(request))))
 
 
 def reply(json_reply, status, message=None, done=None):
@@ -292,24 +292,10 @@ def route_switch(request, on):
     return change(request, "turning a service %s" % ("on" if on else "off"), lambda s: None, verb, verb + "d")
 
 
-@app.post("/enable")
-def route_enable(request):
-    return route_switch(request, True)
-
-
-@app.post("/disable")
-def route_disable(request):
-    return route_switch(request, False)
-
-
-@app.post("/start")
-def route_start(request):
-    return route_act(request, "start")
-
-
-@app.post("/stop")
-def route_stop(request):
-    return route_act(request, "stop")
+for verb, on in (("enable", True), ("disable", False)):
+    app.post("/" + verb)(lambda request, on=on: route_switch(request, on))
+for verb in ("start", "stop"):
+    app.post("/" + verb)(lambda request, verb=verb: route_act(request, verb))
 
 
 @app.post("/restart")
@@ -326,19 +312,6 @@ def route_restart(request):
 @app.errorhandler(TktFailed)
 def tkt_failed(request, e):
     return skinned("500", "<p>%s</p>\n" % esc(str(e)), 500)
-
-
-def serve(app):
-    """Run the app for the one request fossil handed tkt, mounted at this plugin's address."""
-    env = os.environ
-    root = Microdot()
-    root.mount(app, url_prefix=BASE)
-    # the page's bare address carries no path of its own, and fossil leaves out two things the adapter reads
-    if not env.get("PATH_INFO"):
-        env["PATH_INFO"] = "/"
-    env.setdefault("REMOTE_ADDR", "127.0.0.1")
-    env.setdefault("SERVER_PROTOCOL", "HTTP/1.1")
-    CGIHandler().run(root)
 
 
 serve(app)

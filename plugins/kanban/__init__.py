@@ -4,19 +4,20 @@ lanes find."""
 import os
 import re
 
-from libtkt import Plugin, config, tkt  # noqa: F401
+from libtkt import config, tkt  # noqa: F401
+from libtkt.panes import PanePlugin, PaneUrn, showing
 from libtkt.schema import sql  # noqa: F401
-from libtkt.urn import Urn
 
 NAME = os.environ.get("TKT_PLUGIN_NAME") or "kanban"
-plugin = Plugin("kanban")
+plugin = PanePlugin("kanban")
 TICKET = "[0-9a-f]{4,40}"
 
 
-class Board(Urn, kind="kanban"):
+class Board(PaneUrn, kind="kanban"):
     """A board, urn:tkt:kanban:<board>."""
 
     noun_given = "kanban board"
+    plugin = plugin
 
     @property
     def board(self) -> str:
@@ -26,21 +27,9 @@ class Board(Urn, kind="kanban"):
         return tkt("kanban", "show", self.board, "--fmt", "json")
 
 
-def boards():
-    """The merged config's boards, by name; tkt does the merging. A board with a when query shows only while it finds a row."""
-    found = config("plugins.%s.boards" % NAME) or {}
-    return {name: board for name, board in found.items() if isinstance(board, dict) and board_live(board)}
-
-
-def board_live(board):
-    """Whether a board shows: always without a when query, else only while that query finds a row, and not when it fails."""
-    when = board.get("when")
-    if not when:
-        return True
-    try:
-        return bool(sql(str(when)))
-    except (RuntimeError, ValueError):
-        return False
+def boards(name: str = NAME):
+    """The merged config's boards, by name, under the plugin name names; tkt does the merging. A board with a when query shows only while it finds a row."""
+    return showing(config("plugins.%s.boards" % name))
 
 
 def lane_query(lane):

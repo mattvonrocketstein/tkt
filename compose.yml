@@ -1,0 +1,25 @@
+# The omnibus as a server for the project beside this file: it inits the tracker, then serves the web ui on the loopback port.
+name: tkt
+
+services:
+  tkt:
+    image: ${TKT_IMAGE:-ghcr.io/mattvonrocketstein/tkt:latest}
+    entrypoint: ["sh", "-c", "[ -e .tkt.fossil ] || tkt init; exec tkt serve --fg port=3333"]
+    user: "${TKT_UID:-1000}:${TKT_GID:-1000}"
+    environment:
+      HOME: /tmp
+      USER: ${USER:-tkt}
+    volumes:
+      - ${TKT_PROJECT:-.}:/work
+    ports:
+      - "127.0.0.1:${TKT_PORT:-3333}:8080"
+    init: true
+    restart: unless-stopped
+
+  # fossil listens on the container's own loopback only, so this forwards the published port to it, and fossil's local login still applies
+  forward:
+    image: alpine/socat:1.8.0.3
+    command: ["tcp-listen:8080,fork,reuseaddr", "tcp:127.0.0.1:3333"]
+    network_mode: service:tkt
+    depends_on: [tkt]
+    restart: unless-stopped

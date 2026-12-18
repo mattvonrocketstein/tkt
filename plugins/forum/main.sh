@@ -83,11 +83,7 @@ verb_list() {
     from forumpost p join blob b on b.rid=p.froot group by p.froot order by max(p.fmtime) desc"
   # a tracker that never had a post has no forumpost table yet, which reads as no threads
   if [ "$(sqlq "select count(*) from sqlite_master where type='table' and name='forumpost';")" != 1 ]; then [ "$fmt" = default ] || printf '[]\n'; return 0; fi
-  if [ "$fmt" = json ]; then
-    sqlq "select coalesce(json_group_array(json_object('id',id,'replies',replies,'updated',updated,'title',title)),'[]') from ($threads);"
-  else
-    sqlq "select id||' | '||replies||' replies | '||updated||' | '||title from ($threads);"
-  fi
+  sqlq "select coalesce(json_group_array(json_object('id',id,'replies',replies,'updated',updated,'title',title)),'[]') from ($threads);" | listing 'id replies updated title'
 }
 
 # a thread in order: a heading per post with its id, author and time, then its text

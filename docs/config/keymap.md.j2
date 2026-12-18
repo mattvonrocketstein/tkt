@@ -1,0 +1,36 @@
+# Keymap
+
+A plugin claims a key with a `shortcut` entry in its `tkt.json`. The first plugin to claim a key keeps it.
+
+```json
+{"shortcut": [{"key": "o", "url": "/openwiki", "label": "openwiki", "hint": "the project's generated docs"}]}
+```
+
+An entry names its `key` and exactly one target; a `key` of two letters with a space between them is a sequence.
+
+| Target | Runs |
+| --- | --- |
+| `url` | The link to that address on the current page |
+| `call` | A page function, by name |
+| `group` | A main menu group, opened |
+
+```bash
+tkt config plugins.wiki.shortcut
+```
+
+<a id="keys"></a>
+
+## Keys
+
+{% set escapes = {"\\": "&#92;", "`": "&#96;", "|": "&#124;"} -%}
+| Key | Label | Does | Target | Plugin |
+| --- | --- | --- | --- | --- |
+{% set claimed = [] -%}
+{% for plugin, cfg in (tkt_json("config", "plugins") or {}).items() -%}
+{% for s in cfg.get("shortcut") or [] if s.key not in claimed -%}
+{%- set claim = claimed.append(s.key) -%}
+{%- set target = "url" if s.url is defined else "call" if s.call is defined else "group" -%}
+{%- set hint = s.get("hint") or "" -%}
+| {% for k in s.key.split(" ") %}<kbd>{{ escapes.get(k, k | e) }}</kbd>{% if not loop.last %} {% endif %}{% endfor %} | {{ s.label }} | {{ hint[:1] | upper }}{{ hint[1:] }} | {{ target }} `{{ s[target] }}` | [{{ plugin }}](../plugins/{{ plugin }}.md) |
+{% endfor -%}
+{% endfor %}

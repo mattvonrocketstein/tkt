@@ -1,0 +1,4 @@
+{
+  "core": true,
+  "description": "Markdown as data: a text's sections as json, the delta between two texts, and that delta replayed on a third, over libtkt.markdown."
+}

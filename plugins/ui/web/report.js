@@ -52,8 +52,8 @@
 
   // with the jsonrpc plugin, a row with open blockers gets a red mark just before its ticket id
   function blockers(t) {
-    var ui = window.tkt.ui, rpc = window.tkt.rpc, hs = heads(t), hi = hs.indexOf('#') >= 0 ? hs.indexOf('#') : hs.indexOf('ticket');
-    if (!rpc || !ui.blockedMark || hi < 0) return;
+    var ui = window.tkt.ui, hs = heads(t), hi = hs.indexOf('#') >= 0 ? hs.indexOf('#') : hs.indexOf('ticket');
+    if (!ui.dataOf || !ui.blockedMark || hi < 0) return;
     ui.tickets();
     var rows = {};
     [].forEach.call(t.tBodies[0].rows, function (r) {
@@ -62,15 +62,12 @@
     });
     var ids = Object.keys(rows); if (!ids.length) return;
     watchMarks(t, hi);
-    var q = "select substr(t.tkt_uuid,1,10) as id, substr(b.tkt_uuid,1,10) as bid, b.title as title from ticket t join ticket b" +
-      " on ' ' || coalesce(t.blockers,'') || ' ' like '% ' || substr(b.tkt_uuid,1,10) || ' %'" +
-      " where b.status <> 'Closed' and substr(t.tkt_uuid,1,10) in ('" + ids.join("','") + "')";
-    rpc.call('tkt.sql', { query: q }).then(function (out) {
+    ui.allOf(ui.siteHome() + '/ext/tkt/plugin/ticket','ids=' + ids.join(',')).then(function (out) {
       var by = {};
-      [].concat(out || []).forEach(function (x) { (by[x.id] = by[x.id] || []).push({ id: x.bid, title: x.title }); });
+      [].concat(out || []).forEach(function (x) { if (x.blockers && x.blockers.length) by[x.id] = x.blockers; });
       Object.keys(by).forEach(function (id) {
         (rows[id] || []).forEach(function (r) {
-          var c = r.cells[hi], a = c && c.querySelector('a[href*="tktview/"]'), m = ui.blockedMark(by[id]);
+          var c = r.cells[hi], a = c && c.querySelector(ui.ticketLinks()), m = ui.blockedMark(by[id]);
           if (!a || !m) return;
           c.style.whiteSpace = 'nowrap';
           a.parentNode.insertBefore(m, a);
@@ -120,7 +117,7 @@
       [].forEach.call(t.querySelectorAll('tbody a.tkt-rowpreview'), function (p) {
         var edit = p.nextElementSibling, id = (edit.getAttribute('href').match(/tktedit\/([0-9a-f]+)/) || [])[1];
         var a = document.createElement('a'), icon = p.querySelector('svg').cloneNode(false);
-        a.href = irc + '/t-' + id.slice(0, 10);
+        a.href = window.tkt.route(irc + '/t-' + id.slice(0, 10));
         a.className = 'tkt-rowedit tkt-rowchat';
         a.title = 'Chat about this ticket';
         a.setAttribute('aria-label', a.title);

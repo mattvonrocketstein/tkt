@@ -1,0 +1,16 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+[EasyMDE](https://github.com/Ionaru/easy-markdown-editor), vendored with [CodeMirror](https://codemirror.net/5/), as a markdown editor for src files and for ticket and wiki bodies.
+
+See also [markdown](markdown.md) for editing by section, and [src](src.md) for the file pages it edits.
+{%- endblock %}
+{% block web -%}
+No page of its own. **EasyMDE** is an edit mode on a markdown file, a ticket and a wiki page: it opens the text in the editor, and **Save** writes it back.
+
+A file is saved whole, or only the lines its urn names. A save is refused when the file changed after the editor read it.
+
+```text
+urn:tkt:src:git::docs/dev.md;view=easymde
+urn:tkt:src:git::docs/dev.md#L10-20;view=easymde
+```
+{%- endblock %}

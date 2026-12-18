@@ -4,8 +4,8 @@
   "menu": [
     {
       "label": "Session",
-      "icon": "hash",
-      "tooltip": "Session"
+      "icon": "section-sign",
+      "tooltip": "Session: Chat with Resource"
     }
   ],
   "shortcut": [
@@ -26,13 +26,24 @@
       ]
     }
   ],
-  "actions": [
+  "urn_actions": [
     {
-      "name": "session-wiki-chat",
+      "name": "chat",
       "label": "Chat",
-      "icon": "messages",
-      "scope": "wiki",
-      "script": "const found = await rpc.call('session.channel', {kind: 'wiki', id: ctx.wiki_page, seed: false});\nconst card = tktUi.frameCard(found.channel, found.url, {key: 'irc-chat', ready: 'message'});\ncard.querySelector('iframe').dataset.init = found.channel;\nconst base = found.url.split('/vendor/')[0];\nif (!window.tktIrcTyping) document.head.appendChild(Object.assign(document.createElement('script'), {src: base + '/typing.js'}));\nif (!window.tktIrcFrame) { const s = document.createElement('script'); s.src = base + '/frame.js'; s.dataset.css = base + '/gamja.css'; document.head.appendChild(s); }\nreturn 'inviting ' + (found.agents.join(', ') || 'no agents') + ' to ' + found.channel + ' once you have joined';"
+      "icon": "poly-pentachoron-deep-zoom-rapid",
+      "ui": "ui.chat",
+      "urn": [
+        "urn:tkt:(ticket|wiki):*",
+        "urn:tkt:(ticket|wiki):*:*:/*",
+        "urn:tkt:kanban:*",
+        "urn:tkt:src:git:*:*",
+        "urn:tkt:src:fs:*:*",
+        "urn:tkt:mcp:prompts:*",
+        "urn:tkt:mcp:tools:*"
+      ],
+      "tags": [
+        "mainmenu"
+      ]
     }
   ]
 }

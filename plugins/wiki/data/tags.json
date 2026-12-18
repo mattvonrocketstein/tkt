@@ -1,0 +1,34 @@
+{
+  "agents/Home": [
+    "agents"
+  ],
+  "templates/ADR": [
+    "architecture",
+    "adr",
+    "decision"
+  ],
+  "templates/Lexicon": [
+    "glossary",
+    "reference"
+  ],
+  "templates/Module": [
+    "architecture",
+    "module"
+  ],
+  "templates/Style": [
+    "conventions",
+    "style"
+  ],
+  "templates/SystemDiagrams": [
+    "architecture",
+    "diagrams"
+  ],
+  "templates/Workflows": [
+    "howto",
+    "workflows"
+  ],
+  "templates/System": [
+    "architecture",
+    "subsystem"
+  ]
+}

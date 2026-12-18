@@ -1,0 +1,25 @@
+# OpenSpec's command line in a throwaway container, its openspec folder the tracker's .tkt/openspec; after henrybravo/openspec, pinned
+name: tkt-openspec
+
+services:
+  cli:
+    image: tkt-openspec/cli:${OPENSPEC_VERSION:?the openspec version}
+    build:
+      context: .
+      args:
+        OPENSPEC_VERSION: ${OPENSPEC_VERSION}
+      dockerfile_inline: |
+        FROM node:22-alpine
+        ARG OPENSPEC_VERSION
+        RUN npm install -g @fission-ai/openspec@$${OPENSPEC_VERSION} --omit=dev \
+         && npm cache clean --force \
+         && rm -rf /tmp/* /root/.npm
+        ENV HOME=/tmp OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 NODE_ENV=production
+        WORKDIR /workspace
+        ENTRYPOINT ["openspec"]
+        CMD ["--help"]
+    user: ${OPENSPEC_UID:?the host user}:${OPENSPEC_GID:?the host group}
+    volumes:
+      - ${OPENSPEC_HOME:?the tracker's openspec folder}:/workspace/openspec
+    network_mode: none
+    init: true

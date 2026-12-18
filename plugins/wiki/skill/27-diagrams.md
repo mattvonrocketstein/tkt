@@ -18,5 +18,6 @@ tkt wiki show SystemDiagrams
   Don't start it unasked.
 
 When the job is drawing itself (`/tkt diagram`), work in bounded passes: cover the
-focus or the most useful gap (a section still showing its *Instructions*), stop after one or two
+focus or the most useful gap (a section `tkt wiki template-status SystemDiagrams` lists as left; `tkt wiki template SystemDiagrams --guide`
+says what goes there), stop after one or two
 diagrams and save, then report what changed, what is missing, and the next focus you suggest.

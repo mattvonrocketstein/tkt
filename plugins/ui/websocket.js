@@ -1,11 +1,12 @@
-// ui's socket on the hub: follows a log under the tracker's .tkt folder, its arg the path there, from its last lines; with the arg urn, lists folders for the urn picker
+// ui's socket on the hub: follows a log under the tracker's .tkt folder, its arg the path there, from its last lines or all of them; with the arg urn, lists folders for the urn picker
 import * as os from 'os';
 import * as std from 'std';
 
 const { say, spawn, stdin } = await import(std.getenv('HUB_LIB'));
 const root = std.getenv('TKT_DIR') || '/opt/project/.tkt';
 const project = std.getenv('TKT_PROJECT') || '/opt/project';
-const rel = std.getenv('TKT_SOCKET_ARG') || '';
+// a log's path, then ;all to follow it from its first line instead of its last 200
+const [rel, from] = (std.getenv('TKT_SOCKET_ARG') || '').split(';');
 // folders the fs listing leaves out, as ui.urns did
 const SKIP = { '.git': 1, '__pycache__': 1, 'node_modules': 1 };
 
@@ -33,6 +34,6 @@ if (rel === 'urn') {
     say('ui: only a job log or a service log under .tkt can be streamed, not ' + JSON.stringify(rel));
     std.exit(1);
   }
-  const tail = spawn(['tail', '-n', '200', '-F', root + '/' + rel], { onLine: say, onEnd: () => std.exit(0) });
+  const tail = spawn(['tail', '-n', from === 'all' ? '+1' : '200', '-F', root + '/' + rel], { onLine: say, onEnd: () => std.exit(0) });
   stdin(() => {}, () => tail.kill());
 }

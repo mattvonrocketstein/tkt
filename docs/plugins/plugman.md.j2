@@ -1,6 +1,8 @@
 {% extends "includes/plugin.md.j2" %}
 {% block intro -%}
-Inspects a tracker's plugins, from the command line as `tkt plugins` and on a **Plugins** page in the site menu. It only reads for now: installing, removing and saving config aren't built yet.
+Inspects a tracker's plugins and turns them on or off, from the command line as `tkt plugins` and on a **Plugins** page in the site menu.
+
+Not to be confused with [services](services.md), which shows the services plugins add and whether each is up.
 {%- endblock %}
 {% block cli_notes %}
 

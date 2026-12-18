@@ -48,16 +48,29 @@
       if (ch.topic) numeric('332', name + ' :' + ch.topic);
       numeric('353', '= ' + name + ' :' + ch.nick + ' ' + nick);
       numeric('366', name + ' :End of NAMES list');
+      if (ch.dropped) out(':' + ch.nick + '!' + ch.nick + '@' + SERVER, name, ch, '… ' + ch.dropped + ' earlier line' + (ch.dropped === 1 ? '' : 's') + ' dropped');
       (ch.lines || []).forEach(function (text) { out(':' + ch.nick + '!' + ch.nick + '@' + SERVER, name, ch, text); });
     }
+    // leaving a channel; one the person closed tells the channel, so it stops what it follows
+    function part(name, asked) {
+      var key = name.toLowerCase(), ch = channels[key];
+      if (!joined[key]) return;
+      delete joined[key];
+      emit(':' + nick + '!' + nick + '@' + SERVER + ' PART ' + name);
+      if (asked && ch && ch.onPart) ch.onPart(name);
+    }
+    target.join = function (name) { if (!joined[name.toLowerCase()]) join(name); };
+    target.has = function (name) { return !!joined[name.toLowerCase()]; };
+    target.part = function (name) { part(name, false); };
     function privmsg(name, text) {
       var ch = channels[name.toLowerCase()];
       if (!ch) { numeric('401', name + ' :No such channel in this console'); return; }
-      var from = ':' + ch.nick + '!' + ch.nick + '@' + SERVER;
+      var from = ':' + ch.nick + '!' + ch.nick + '@' + SERVER, to = ch.query ? nick : name;
+      // a query's handler may answer later, through say, so its undefined is no reply
       Promise.resolve().then(function () { return ch.handle(text, nick); }).then(function (reply) {
-        out(from, name, ch, reply);
+        if (!(ch.query && reply === undefined)) out(from, name, ch, reply);
       }, function (err) {
-        emit(from + ' NOTICE ' + name + ' :' + (err && err.message || err));
+        emit(from + ' NOTICE ' + to + ' :' + (err && err.message || err));
       });
     }
     target.send = function (raw) {
@@ -83,22 +96,30 @@
       case 'PRIVMSG': privmsg(p[0] || '', p[1] || ''); break;
       case 'MODE': if (p[0] && p[0][0] === '#') numeric('324', p[0] + ' +'); break;
       case 'WHO': numeric('315', (p[0] || '*') + ' :End of WHO list'); break;
-      case 'PART': delete joined[(p[0] || '').toLowerCase()]; emit(':' + nick + '!' + nick + '@' + SERVER + ' PART ' + p[0]); break;
+      case 'PART': (p[0] || '').split(',').forEach(function (n) { if (n) part(n, true); }); break;
       case 'QUIT': target.close(1000); break;
       case 'PONG': case 'NOTICE': case 'TAGMSG': break;
       default: numeric('421', m.command + ' :Not a command this console knows');
       }
     };
     // a line typed for the person, as if they had sent it, and the channel's answer
-    target.say = function (name, text) {
+    target.say = function (name, text, as) {
       var ch = channels[name.toLowerCase()];
-      if (!ch || !joined[name.toLowerCase()]) return;
+      if (!ch || (!ch.query && !joined[name.toLowerCase()])) return;
+      if (as && ch.query) return out(':' + as + '!' + as + '@' + SERVER, name, { query: false }, text);
       out(':' + ch.nick + '!' + ch.nick + '@' + SERVER, name, ch, text);
     };
-    // a reply of more than one line is one turn, a multiline batch, as an agent's is on the irc server
+    target.typing = function (name, state) {
+      var ch = channels[name.toLowerCase()];
+      if (ch && ch.query) emit('@+typing=' + state + ' :' + ch.nick + '!' + ch.nick + '@' + SERVER + ' TAGMSG ' + nick);
+    };
+    // a reply of more than one line is one turn, a multiline batch, as an agent's is on the irc server, and so is the line of an event the page draws; a query's goes to the person
     function out(from, name, ch, text) {
+      if (ch.query) name = nick;
       text = String(text == null ? '' : text).replace(/\n+$/, '');
-      if (text.indexOf('\n') < 0) return emit(from + ' PRIVMSG ' + name + ' :' + (text || ' '));
+      var ui = window.tktUi, event = ui && ui.logEvent && ui.logEvent(text);
+      event = event && ui.logEvents[event.type];
+      if (text.indexOf('\n') < 0 && !event) return emit(from + ' PRIVMSG ' + name + ' :' + (text || ' '));
       var ref = 'c' + (++serial);
       emit(from + ' BATCH +' + ref + ' draft/multiline ' + name);
       text.split('\n').forEach(function (line) { emit('@batch=' + ref + ' ' + from + ' PRIVMSG ' + name + ' :' + line); });
@@ -124,22 +145,43 @@
   // what a gamja frame finds on this page: the socket it opens for a tkt: url, and the completions it asks for
   window.tktConsole = {
     Socket: TktConsoleSocket,
-    // a channel this console answers; its replies come from the nick in opts, else the channel's name less its hash; with opts.keep, its last that many said lines replay to each join
+    // a channel this console answers; its replies come from the nick in opts, else the channel's name less its hash; with opts.keep, its last that many said lines replay to each join; with opts.query, a name with no hash that answers as a direct chat, from itself
     channel: function (name, handle, opts) {
       opts = opts || {};
       var old = channels[name.toLowerCase()];
-      channels[name.toLowerCase()] = { handle: handle, topic: opts.topic || '', nick: opts.nick || name.replace(/^#/, ''), complete: opts.complete,
-                                       keep: opts.keep || 0, lines: opts.keep ? (old && old.lines) || [] : null };
+      channels[name.toLowerCase()] = { handle: handle, topic: opts.topic || '', nick: opts.query ? name : opts.nick || name.replace(/^#/, ''), complete: opts.complete,
+                                       keep: opts.keep || 0, lines: opts.keep ? (old && old.lines) || [] : null, dropped: opts.keep ? (old && old.dropped) || 0 : 0,
+                                       query: !!opts.query, onPart: opts.onPart, clear: opts.clear };
     },
+    // a channel's own clear, for the frame's /clear: what opts.clear returns, or null for a channel with none
+    clear: function (name) {
+      var ch = channels[String(name).toLowerCase()];
+      return ch && ch.clear ? Promise.resolve().then(ch.clear) : null;
+    },
+    // a channel opened or closed in this page's consoles, or with beside only in those already in one of them; join counts those it reached
+    join: function (name, beside) {
+      var some = sockets.filter(function (s) { return !beside || beside.some(function (b) { return s.has(b); }); });
+      some.forEach(function (s) { s.join(name); });
+      return some.length;
+    },
+    // a query's line said only in the consoles already in one of beside, which opens its tab there
+    query: function (name, text, beside) {
+      sockets.filter(function (s) { return beside.some(function (b) { return s.has(b); }); }).forEach(function (s) { s.say(name, text); });
+    },
+    part: function (name) { sockets.forEach(function (s) { s.part(name); }); },
+    // whether a gamja frame on this page has a socket open here, so a query said now reaches it
+    connected: function () { return sockets.length > 0; },
     motd: function (lines) { motd = [].concat(lines); },
     // a line run in a channel from outside the frame, shown in every console open on this page
     run: function (name, text) { sockets.forEach(function (s) { s.run(name, text); }); },
-    // lines from a channel itself, with no line of the person's before them
-    say: function (name, text) {
+    // lines from a channel itself, with no line of the person's before them; in a query, with as, lines someone else said to it
+    say: function (name, text, as) {
       var ch = channels[String(name).toLowerCase()];
-      if (ch && ch.lines) { ch.lines.push(text); if (ch.lines.length > ch.keep) ch.lines.splice(0, ch.lines.length - ch.keep); }
-      sockets.forEach(function (s) { s.say(name, text); });
+      if (ch && ch.lines && !as) { ch.lines.push(text); if (ch.lines.length > ch.keep) ch.dropped += ch.lines.splice(0, ch.lines.length - ch.keep).length; }
+      sockets.forEach(function (s) { s.say(name, text, as); });
     },
+    // a query's typing state, active or done, as its nick shows it
+    typing: function (name, state) { sockets.forEach(function (s) { s.typing(name, state); }); },
     // what a channel offers for its first word, for the frame's tab completion
     complete: function (name) {
       var ch = channels[String(name).toLowerCase()];

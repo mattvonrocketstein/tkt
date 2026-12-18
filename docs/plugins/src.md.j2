@@ -1,0 +1,9 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+The repo's files and the tracker's folder as pages, one per file or folder, and the `src` kind.
+
+Not to be confused with [git](git.md), cgit's view of the same tree, or [wiki](wiki.md), fossil's own pages.
+{%- endblock %}
+{% block web -%}
+`/s` is the top of the repo. A markdown file gets an **Edit** action.
+{%- endblock %}

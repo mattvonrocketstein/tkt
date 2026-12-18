@@ -1,0 +1,11 @@
+{
+  "label": "Roles",
+  "menu": [
+    {
+      "label": "Roles",
+      "url": "/ext/tkt/plugin/harness/roles",
+      "icon": "masks-theater",
+      "group": "agents"
+    }
+  ]
+}

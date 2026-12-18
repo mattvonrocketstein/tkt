@@ -1,10 +1,14 @@
 {
   "description": "A **kanban board** of the tracker's tickets: one column per status, cards dragged between columns to change it. Boards are set under `boards`.",
+  "init": [
+    "demo"
+  ],
   "shortcut": [
     {
       "key": "k",
-      "url": "/ext/tkt/plugin/kanban",
-      "label": "kanban"
+      "url": "/kanban",
+      "label": "kanban",
+      "hint": "the kanban board of tickets, a column per status"
     }
   ],
   "menu": [
@@ -37,11 +41,28 @@
       "steps": [
         "status"
       ],
-      "parallel": 4,
-      "lane": "open",
-      "moves": {
-        "wip": "wip"
-      }
+      "parallel": 4
+    }
+  ],
+  "urn_actions": [
+    {
+      "name": "groom-board",
+      "label": "Groom Board",
+      "icon": "wand",
+      "ui": {
+        "extends": "kanban.batch",
+        "job": "groom-board",
+        "lane": "open",
+        "moves": {
+          "wip": "wip"
+        }
+      },
+      "urn": [
+        "urn:tkt:kanban:*"
+      ],
+      "tags": [
+        "submenu"
+      ]
     }
   ],
   "boards": {

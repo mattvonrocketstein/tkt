@@ -1,0 +1,73 @@
+{
+  "description": "The repo's files and the tracker's folder as pages, one per file or folder.",
+  "core": true,
+  "route": "/s",
+  "subroutes": {
+    "git": "/gitfs",
+    "fs": "/fs"
+  },
+  "main": "/ext/tkt/plugin/src",
+  "kinds": {
+    "src": {
+      "icon": "circles-dots",
+      "icons": {
+        ".py": "brand-python",
+        ".micropy": "brand-python",
+        ".js": "file-type-js",
+        ".mjs": "file-type-js",
+        ".jsx": "file-type-jsx",
+        ".ts": "file-type-ts",
+        ".tsx": "file-type-tsx",
+        ".css": "file-type-css",
+        ".html": "file-type-html",
+        ".htm": "file-type-html",
+        ".md": "markdown",
+        ".j2": "file-code",
+        ".json": "json",
+        ".toml": "toml",
+        ".yml": "settings",
+        ".yaml": "settings",
+        ".sql": "file-type-sql",
+        ".xml": "file-type-xml",
+        ".csv": "file-type-csv",
+        ".txt": "file-type-txt",
+        ".svg": "file-type-svg",
+        ".png": "file-type-png",
+        ".jpg": "file-type-jpg",
+        ".jpeg": "file-type-jpg",
+        ".pdf": "file-type-pdf",
+        ".zip": "file-type-zip",
+        ".rs": "file-type-rs",
+        ".sh": "terminal-2",
+        ".bash": "terminal-2",
+        "Makefile": "terminal-2",
+        "Dockerfile": "brand-docker",
+        ".c": "file-code",
+        ".h": "file-code",
+        ".patch": "file-code",
+        ".prompt": "file-type-txt"
+      }
+    }
+  },
+  "shortcut": [
+    {
+      "key": "r f",
+      "call": "randomFile",
+      "label": "random file",
+      "hint": "land at a project file picked at random"
+    }
+  ],
+  "actions": [
+    {
+      "name": "md-edit",
+      "label": "Edit",
+      "hint": "Edit: Markdown",
+      "icon": "swipe",
+      "urn": [
+        "urn:tkt:src:git:*:*.md",
+        "urn:tkt:src:git:*:*.md.j2"
+      ],
+      "script": "location.href = window.tkt.route('/ext/tkt/plugin/src/git/' + ctx.src_path + '?plain&md_edit=1');"
+    }
+  ]
+}

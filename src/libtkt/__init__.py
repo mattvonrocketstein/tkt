@@ -5,6 +5,7 @@ choices, Annotated adds short flags or a description, Stdin takes piped text, an
 function returns its result: the command line prints text as it is and anything else as json, and an rpc returns it."""
 
 import collections.abc
+import contextvars
 import dataclasses
 import difflib
 import functools
@@ -13,9 +14,11 @@ import importlib.abc
 import importlib.util
 import inspect
 import json
+import logging
 import os
 import re
 import sys
+import time
 import typing
 
 from . import event  # noqa: F401
@@ -37,9 +40,23 @@ def _colorful():
     )
 
 
-def _say(color, msg):
-    on, off = (color, "\033[0m") if _colorful() else ("", "")
-    sys.stderr.write("%s%s:%s %s\n" % (on, PROG, off, msg))
+DIM, OFF = "\033[2m", "\033[0m"
+# each level's color on a terminal, as the tkt script's note, warn and die paint theirs
+LEVEL_COLOR = {"DEBUG": DIM, "INFO": DIM, "WARNING": "\033[33m", "ERROR": "\033[31m", "CRITICAL": "\033[31m"}
+
+
+def dim(text):
+    """Text in ansi dim when stderr is a terminal, for the detail of a record that is not its point."""
+    return DIM + str(text) + OFF if _colorful() else str(text)
+
+
+def _say(color, msg, level="INFO"):
+    """A message as a log record, as the tkt script's note and die write one: when, the level, tkt or tkt.<plugin>."""
+    on, dim, off = (color, DIM, OFF) if _colorful() else ("", "", "")
+    now = time.time()
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + ".%03dZ" % int(now % 1 * 1000)
+    name = "tkt" if PROG == "tkt" else "tkt." + PROG
+    sys.stderr.write("%s%s%s %s%-5s%s %s: %s\n" % (dim, stamp, off, on, level, off, name, msg))
     sys.stderr.flush()
 
 
@@ -47,8 +64,94 @@ def note(msg):
     _say("\033[2m", msg)
 
 
+# the head of a log record line, as _say and the tkt script write it, color and all
+RECORD_HEAD = re.compile(
+    r"^(?:\x1b\[[0-9;]*m)?\S+?Z(?:\x1b\[[0-9;]*m)? (?:\x1b\[[0-9;]*m)?[A-Z]+ *(?:\x1b\[[0-9;]*m)? [\w.-]+: ", re.M
+)
+
+
+def said(stderr, failed=False):
+    """What a tkt run said on stderr, stripped and less each record's when, level and logger, fit for a message; with
+    failed, only its last error record and what follows it, when it wrote one."""
+    text = str(stderr or "")
+    if failed:
+        heads = [m for m in RECORD_HEAD.finditer(text) if re.search(r"\b(ERROR|CRITICAL)\b", m.group(0))]
+        text = text[heads[-1].start() :] if heads else text
+    return RECORD_HEAD.sub("", text).strip()
+
+
+def log_data(data, width=100):
+    """A log record's data as its line ends with it: compact json after a space when it fits in width, else indented
+    json on lines of its own after the record's line."""
+    flat = json.dumps(data, default=str, separators=(", ", ": "))
+    return " " + flat if len(flat) <= width else "\n" + json.dumps(data, default=str, indent=2)
+
+
+class LogFormat(logging.Formatter):
+    """A log record as one line: when, in universal time to the millisecond, its level, its logger and its message,
+    then the data it was given as extra, if any, as log_data writes it; a traceback follows on lines of its own."""
+
+    def __init__(self):
+        super().__init__("%(asctime)s %(levelname)-5s %(name)s: %(message)s")
+
+    def formatTime(self, record, datefmt=None):
+        return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(record.created)) + ".%03dZ" % record.msecs
+
+    def formatMessage(self, record):
+        line = super().formatMessage(record)
+        if _colorful():
+            stamp, level, rest = line.split(" ", 2)
+            color = LEVEL_COLOR.get(record.levelname, "")
+            line = "%s%s%s %s%s%s %s" % (DIM, stamp, OFF, color, level, OFF, rest)
+        data = getattr(record, "data", None)
+        return line if data is None else line + log_data(data)
+
+
+class _Stderr(logging.StreamHandler):
+    """A handler on whatever sys.stderr is when a record comes, so a replaced stderr gets it."""
+
+    stream = property(lambda self: sys.stderr, lambda self, value: None)
+
+
+def log(name):
+    """The logger tkt.<name>, its records on stderr in LogFormat at the level TKT_LOG_LEVEL names, info by default;
+    stdout stays for data. Pass what a step holds as extra={"data": ...}."""
+    root = logging.getLogger("tkt")
+    if not root.handlers:
+        handler = _Stderr()
+        handler.setFormatter(LogFormat())
+        root.addHandler(handler)
+        root.setLevel(os.environ.get("TKT_LOG_LEVEL", "INFO").upper())
+        root.propagate = False
+    return logging.getLogger("tkt." + name)
+
+
+FORK_EVENTS = ("os.fork", "os.forkpty", "subprocess.Popen")
+
+
+def _log_fork(event, args):
+    """A debug record of each fork this process makes: what it starts and which threads are alive as it forks."""
+    if event not in FORK_EVENTS:
+        return
+    import threading
+
+    threads = [t.name for t in threading.enumerate()]
+    what = args[1] if event == "subprocess.Popen" else []
+    what = [what] if isinstance(what, (str, bytes)) else what
+    log("fork").debug(
+        "%s from pid %d with %d threads",
+        event,
+        os.getpid(),
+        len(threads),
+        extra={"data": {"argv": [str(a) for a in list(what or [])[:4]], "threads": threads}},
+    )
+
+
+sys.addaudithook(_log_fork)
+
+
 def die(msg, code=1):
-    _say("\033[31m", msg)
+    _say("\033[31m", msg, "ERROR")
     sys.exit(code)
 
 
@@ -57,6 +160,18 @@ def misuse(msg):
 
 
 _config = None
+# the json tkt hands the entry it runs, taken out of the environment here so that nothing started from this process has it
+HANDED = {"config": "TKT_MERGED_CONFIG", "plugins": "TKT_FOUND_PLUGINS"}
+_handed = {name: os.environ.pop(var, "") for name, var in HANDED.items()}
+
+
+def handed(name):
+    """What tkt handed this process as it ran it, the merged config or the plugin listing; None when it handed none,
+    as for a process tkt did not start."""
+    try:
+        return json.loads(_handed.get(name) or "null")
+    except ValueError:
+        return None
 
 
 def host_env():
@@ -84,6 +199,8 @@ def run_tkt(*args, stdin=None):
 
 # variables of the python inside tkt's binary, which would point the host's python at the wrong packages
 UVX_ENV_DROP = ("PYTHONPATH", "PYTHONHOME", "PYTHONSAFEPATH", "VIRTUAL_ENV")
+# a uvx request's timeout bounds each model call in it, and the whole script gets this many times it
+UVX_DEADLINE_FACTOR = 3
 
 
 UVX_SCRIPT = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
@@ -121,6 +238,10 @@ def uvx_path(plugin_file, script=None):
     return copy
 
 
+# where a run wants its uvx scripts' trace lines as well, such as a job's log: a function of each line, set per thread
+TRACE_TO = contextvars.ContextVar("tkt_trace_to", default=None)
+
+
 def uvx_trace(name, stderr):
     """What a uvx script said on stderr, passed on to this process's stderr and kept in the tracker's .tkt/uvx.log,
     each line with when and which script."""
@@ -132,6 +253,12 @@ def uvx_trace(name, stderr):
         return
     for line in lines:
         print(line, file=sys.stderr)
+    sink = TRACE_TO.get()
+    for line in lines if sink else ():
+        try:
+            sink(line)
+        except Exception:
+            break
     db = os.environ.get("TKT_DB")
     folder = os.path.join(os.path.dirname(os.path.abspath(db)), ".tkt") if db else ""
     if not folder or not os.path.isdir(folder):
@@ -144,11 +271,17 @@ def uvx_trace(name, stderr):
         pass
 
 
-def run_uvx(plugin_file, *args, script=None, stdin=None):
+def run_uvx(plugin_file, *args, script=None, stdin=None, said=None, timeout=None):
     """One of a plugin's uvx scripts, whose header pins its own packages, run by uv on the host's python, as a finished
-    process with its output as text; FileNotFoundError when uv is not on PATH or there is no such script."""
+    process with its output as text; FileNotFoundError when uv is not on PATH or there is no such script. With said,
+    a function of one line, each line of its stderr is handed over as the script writes it. The script runs in a
+    session of its own, killed whole when this process ends early or timeout seconds pass."""
     import shutil
     import subprocess
+    import tempfile
+    import threading
+
+    from . import proc
 
     if not shutil.which("uv"):
         raise FileNotFoundError("uv is not on PATH; a plugin's uvx scripts run on the host's python through it")
@@ -156,14 +289,39 @@ def run_uvx(plugin_file, *args, script=None, stdin=None):
     if not os.path.isfile(path):
         raise FileNotFoundError("no uvx script %s" % path)
     env = {k: v for k, v in host_env().items() if k not in UVX_ENV_DROP}
-    return subprocess.run(
-        ["uv", "run", "--quiet", "--script", path] + [str(a) for a in args],
-        input=stdin,
-        capture_output=True,
-        text=True,
-        env=env,
-        close_fds=False,
-    )
+    argv = ["uv", "run", "--quiet", "--script", path] + [str(a) for a in args]
+    # stdin and stdout go through files, so reading stderr as it comes cannot stall the script on a full pipe
+    with tempfile.TemporaryFile("w+", encoding="utf-8") as fed, tempfile.TemporaryFile("w+", encoding="utf-8") as out:
+        fed.write(stdin or "")
+        fed.flush()
+        fed.seek(0)
+        p = subprocess.Popen(
+            argv,
+            stdin=fed,
+            stdout=out,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+            close_fds=False,
+            start_new_session=True,
+        )
+        deadline = threading.Timer(timeout, proc.killpg, (p.pid,)) if timeout else None
+        with proc.ended_with_me(lambda: proc.killpg(p.pid)):
+            if deadline:
+                deadline.daemon = True
+                deadline.start()
+            try:
+                lines = []
+                for line in p.stderr:
+                    lines.append(line)
+                    if said:
+                        said(line)
+                p.wait()
+            finally:
+                if deadline:
+                    deadline.cancel()
+        out.seek(0)
+        return subprocess.CompletedProcess(argv, p.returncode, out.read(), "".join(lines))
 
 
 def as_json(value):
@@ -220,16 +378,28 @@ def tkt(*args, stdin=None):
     """What tkt prints for these arguments; RuntimeError when it fails."""
     done = run_tkt(*args, stdin=stdin)
     if done.returncode:
-        raise RuntimeError("tkt %s failed: %s" % (" ".join(map(str, args)), done.stderr.strip()))
+        raise RuntimeError("tkt %s failed: %s" % (" ".join(map(str, args)), said(done.stderr, failed=True)))
     return done.stdout
+
+
+@functools.cache
+def found_plugins():
+    """Every plugin tkt finds, as tkt config --plugins lists them: from what tkt handed this process, else asked once
+    a process, since each ask runs tkt."""
+    given = handed("plugins")
+    if isinstance(given, dict):
+        return given.get("plugins") or []
+    return json.loads(tkt("config", "--plugins") or "{}").get("plugins") or []
 
 
 def config(path="", fresh=False):
     """The merged config at a dotted path, None when it is not there. It is read once a process, the first time it is
-    asked for; a process that runs on, as a service does, passes fresh to read it again."""
+    asked for, from what tkt handed this process when it handed any; a process that runs on, as a service does, passes
+    fresh to have tkt read it again."""
     global _config
     if _config is None or fresh:
-        _config = json.loads(tkt("config") or "null") or {}
+        given = None if fresh else handed("config")
+        _config = given if isinstance(given, dict) else json.loads(tkt("config") or "null") or {}
     whole = _config
     for key in [k for k in path.split(".") if k]:
         if not isinstance(whole, dict):
@@ -253,14 +423,18 @@ def bin():
     return found.group(1) if found else None
 
 
-def network():
-    """The tracker's one docker network, which every service's stack joins; made here when the first of them starts."""
+def network(make=True):
+    """The tracker's one docker network, which every service's stack joins, by name; made here when the first of them
+    starts, labelled tkt.db with the tracker's path, and with make false only named."""
     import subprocess
     import zlib
 
-    name = "tkt-%d" % zlib.crc32((os.environ.get("TKT_DB") or "").encode())
-    if subprocess.run(["docker", "network", "inspect", name], capture_output=True).returncode:
-        made = subprocess.run(["docker", "network", "create", name], capture_output=True, text=True)
+    db = os.environ.get("TKT_DB") or ""
+    name = "tkt-%d" % zlib.crc32(db.encode())
+    if make and subprocess.run(["docker", "network", "inspect", name], capture_output=True).returncode:
+        made = subprocess.run(
+            ["docker", "network", "create", "--label", "tkt.db=" + db, name], capture_output=True, text=True
+        )
         if made.returncode:
             why = (made.stderr or made.stdout).strip() or "exit status %d" % made.returncode
             hint = "; docker network prune frees the address space" if "subnetted" in why else ""
@@ -268,12 +442,17 @@ def network():
     return name
 
 
-def compose_env(service, binary=True, **extra):
-    """The environment a service's compose stack runs with: the tracker's network, the host's tkt binary for a stack
-    that mounts it, and these extra variables."""
-    env = dict(os.environ, TKT_NETWORK=network(), **extra)
+def compose_env(service, binary=True, starts=True, **extra):
+    """The environment a service's compose stack runs with: the tracker's network, made only for a command that starts
+    containers, the host's tkt binary for a stack that mounts it, and these extra variables. TKT_BIN_ID names the binary's file, for a label that recreates the
+    container when a rebuild replaces the file, since a file mount keeps the old one. TKT_BIN_DIR and TKT_BIN_NAME
+    are its folder and name, for a stack that mounts the folder and so sees a rebuild without a restart."""
+    env = dict(os.environ, TKT_NETWORK=network(make=starts), TKT_UID=str(os.getuid()), TKT_GID=str(os.getgid()), **extra)
     if binary:
         env["TKT_BIN"] = bin() or die("the %s service needs the omnibus tkt, whose binary its container runs" % service)
+        st = os.stat(env["TKT_BIN"])
+        env["TKT_BIN_ID"] = "%d-%d" % (st.st_ino, st.st_mtime_ns)
+        env["TKT_BIN_DIR"], env["TKT_BIN_NAME"] = os.path.split(os.path.realpath(env["TKT_BIN"]))
     return env
 
 
@@ -316,15 +495,21 @@ def _cell(field, v):
         return field if v else "-"
     if isinstance(v, (list, tuple)):
         v = ", ".join(str(x) for x in v)
-    return "-" if v is None or v == "" else str(v)
+    v = "-" if v is None or v == "" else str(v)
+    return " ".join(v.split()).replace("|", "\\|")
 
 
 def render(records, fields, fmt="default"):
-    """Records as the CLI contract prints a listing: one row per item, the fields joined by a bar, a true flag as its
-    field's name and an empty value as a dash; or, for json, the records as an array."""
+    """Records as the CLI contract prints a listing: a markdown table with the fields as its header, one row per item,
+    a true flag as its field's name and an empty value as a dash, and nothing for no records; or, for json, the records
+    as an array."""
     if fmt == "json":
         return json.dumps(list(records), separators=(",", ":")) + "\n"
-    return "".join(" | ".join(_cell(f, r.get(f)) for f in fields) + "\n" for r in records)
+    records = list(records)
+    if not records:
+        return ""
+    row = lambda cells: "| " + " | ".join(cells) + " |\n"
+    return row(fields) + row("---" for _ in fields) + "".join(row(_cell(f, r.get(f)) for f in fields) for r in records)
 
 
 class Param:
@@ -341,7 +526,7 @@ class Param:
         if typing.get_origin(hint) is typing.Union:
             hint = next(a for a in typing.get_args(hint) if a is not type(None))
         self.choices = list(typing.get_args(hint)) if typing.get_origin(hint) is typing.Literal else None
-        self.type = "boolean" if hint is bool else "integer" if hint is int else "string"
+        self.type = {bool: "boolean", int: "integer", dict: "object"}.get(hint, "string")
         if hint is Stdin:
             self.cli = "stdin"
         elif p.kind is p.KEYWORD_ONLY:
@@ -570,6 +755,41 @@ def library(name):
         return None
 
 
+def owner(module: str) -> str:
+    """The plugin a library module belongs to, by its dotted name: libtkt.<name>, or libtkt.plugins.<name>, and any
+    concern's module under it; empty for one of libtkt's own."""
+    parts = module.split(".")
+    if parts[:2] == [__name__, "plugins"]:
+        parts = parts[1:]
+    return parts[1] if len(parts) > 1 and parts[0] in (__name__, "plugins") else ""
+
+
+def concerns(name) -> list:
+    """A plugin's concerns: each subfolder of its library with its own tkt.json."""
+    lib = library(name)
+    out = []
+    for root in getattr(lib, "__path__", None) or []:
+        for sub in sorted(os.listdir(root)):
+            if os.path.isfile(os.path.join(root, sub, "tkt.json")) and sub.isidentifier() and sub not in out:
+                out.append(sub)
+    return out
+
+
+def discover(name, part: str) -> list:
+    """A plugin's modules of one part, such as tools or bots: libtkt.<name>.<part>, then each concern's, imported; a
+    module that is not there is skipped, and any other import error raised."""
+    found = []
+    for module in ["%s.%s.%s" % (__name__, name, part)] + [
+        "%s.%s.%s.%s" % (__name__, name, c, part) for c in concerns(name)
+    ]:
+        try:
+            found.append(importlib.import_module(module))
+        except ModuleNotFoundError as e:
+            if not module.startswith(e.name or "\0"):
+                raise
+    return found
+
+
 # each plugin's library Plugin, by name, its library imported on first use
 PLUGINS = Registry(find=lambda name: getattr(library(name), "plugin", None))
 
@@ -590,15 +810,31 @@ class Plugin:
         )
         self.summary, self.notes, self.functions = summary, list(notes), []
 
+    def __class_getitem__(cls, name: str) -> "Plugin":
+        """A sibling as its library's own Plugin, Plugin['hub'], so what it owns is asked of it."""
+        return PLUGINS[name]
+
     @property
     def dir(self):
         """The plugin's folder: the one it was named from, else the one tkt finds for its name; None when there is none."""
         if self.home is None:
-            found = json.loads(tkt("config", "--plugins") or "{}").get("plugins") or []
+            found = found_plugins()
             self.home = next(
                 (p["dir"] for p in found if p.get("name") == self.name and p.get("enabled") is not False), ""
             )
         return self.home or None
+
+    def urn(self, id: str = "", view: str = "", kind: str = "", **params):
+        """A urn of its kind, or of the kind given, as its typed Urn."""
+        from .urn import Urn
+
+        return Urn(kind or config("plugins.%s.kind" % self.name) or self.name, id, view, params).typed
+
+    def tool(self, name: str):
+        """Its tool of that name or path, urn:tkt:tool:<plugin>:<name>."""
+        from .urn import Urn
+
+        return Urn("tool", "%s:%s" % (self.name, name)).typed
 
     @functools.cached_property
     def compose(self):
@@ -617,8 +853,24 @@ class Plugin:
         try:
             if not self.dir:
                 raise FileNotFoundError("no enabled plugin %s" % self.name)
-            out = run_uvx(os.path.join(self.dir, "main.py"), script=script, stdin=json.dumps(request))
-            uvx_trace(name, out.stderr)
+            import shutil
+
+            # named by its plugin and script, since a urn in a job's log is read as a step of its trace
+            shown = "%s %s" % (self.name, script or "uvx")
+            log("uvx").info("runs %s", shown, extra={"data": {"uv": shutil.which("uv")}})
+            log("uvx").debug("request to %s", shown, extra={"data": request})
+            live = []
+            out = run_uvx(
+                os.path.join(self.dir, "main.py"),
+                script=script,
+                stdin=json.dumps(request),
+                said=lambda line: live.append(line) or uvx_trace(name, line),
+                timeout=UVX_DEADLINE_FACTOR * request["timeout"]
+                if isinstance(request.get("timeout"), (int, float))
+                else None,
+            )
+            if not live:
+                uvx_trace(name, out.stderr)
             reply = json.loads(out.stdout)
         except (FileNotFoundError, ValueError) as e:
             return {"error": "%s: %s" % (name, (out.stderr.strip()[-400:] or "exit %d" % out.returncode) if out else e)}
@@ -788,14 +1040,22 @@ class Plugin:
 
 
 class _PluginAlias(importlib.abc.MetaPathFinder, importlib.abc.Loader):
-    """libtkt.<name> as the same module as libtkt.plugins.<name>, for a name none of libtkt's own modules has."""
+    """libtkt.<name> as the same module as libtkt.plugins.<name>, for a name none of libtkt's own modules has, and each
+    of its submodules as the same module as the plugin's."""
 
     def __init__(self):
         self.specs = {}
 
     def find_spec(self, fullname, path=None, target=None):
         head, _, name = fullname.partition(".")
-        if head != __name__ or not name or "." in name or name.startswith("_"):
+        if head != __name__ or not name or name.startswith("_"):
+            return None
+        top = name.partition(".")[0]
+        if "." in name:
+            parent = sys.modules.get("%s.%s" % (__name__, top))
+            if getattr(parent, "__name__", "") != "%s.plugins.%s" % (__name__, top):
+                return None
+        elif importlib.machinery.PathFinder.find_spec(fullname, __path__) is not None:
             return None
         try:
             if importlib.util.find_spec("%s.plugins.%s" % (__name__, name)) is None:
@@ -815,7 +1075,7 @@ class _PluginAlias(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 
 
 if not any(isinstance(f, _PluginAlias) for f in sys.meta_path):
-    sys.meta_path.append(_PluginAlias())
+    sys.meta_path.insert(0, _PluginAlias())
 
 
 def __getattr__(name):

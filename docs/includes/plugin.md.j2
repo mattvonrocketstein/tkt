@@ -11,34 +11,64 @@
 
 ## CLI
 
-{% block cli %}{% set h = plugin_help(name) or {} %}{% set p = prog | default("tkt " ~ h.get("name", name)) %}{% set cmds = (h.get("commands") or []) | rejectattr("name", "eq", "help") | list %}
-{%- if not cmds %}This plugin does not contribute a CLI.
-{%- elif target == "github" %}| Command | Effect |
-| --- | --- |{% for c in cmds %}{% set s = c.get("summary") or "" %}
-| `{{ ([p, c.name, c.get("args")] | select | join(" ")).replace("|", "\\|") }}` | {{ s[:1] | upper }}{{ s[1:] }} |{% endfor %}
-{%- else %}<table class="quickref tkt-cli">
-<thead><tr><th>Command</th><th>Args</th><th>Effect</th></tr></thead>
-<tbody>
-{% for c in cmds %}{% set s = c.get("summary") or "" %}<tr><td><code>{{ p | e }} <b>{{ c.name | e }}</b></code></td><td>{% if c.get("args") %}<code>{{ c.args | e }}</code>{% endif %}</td><td>{{ s[:1] | upper | e }}{{ s[1:] | e }}</td></tr>
-{% endfor %}</tbody>
-</table>
-{%- endif %}
-{%- for note in h.get("notes") or [] %}
-
-{{ note }}
-{%- endfor %}
+{% block cli %}{% from "macros/cli.j2" import cli with context %}{{ cli(name) | trim }}
 {%- block cli_notes %}{% endblock %}{% endblock %}
 
 ## Web UI
 
-{% block web %}This plugin does not contribute a Web UI.{% endblock %}
+{% block web %}This plugin does not contribute a [Web UI]({{ site }}/plugin-overview/#contract-web).{% endblock %}
+
+<a id="resource-urn"></a>
+## Resource URN
+
+{% block resource_urn %}The plugin's [urn]({{ site }}/addressing/#urns):
+
+```text
+urn:tkt:plugin:{{ name }}
+```{% endblock %}
+
+<a id="data-api"></a>
+## Data API
+
+{% block data_api %}{% set caps = plugin_capabilities(name).capabilities %}
+{#- only a web app lists routes; a plugin with the web capability may have files alone -#}
+{%- set app = (plugin_capabilities(name).entries or {}).get("web", "").endswith(".py") %}
+{%- set routes = tkt_json("web", "/" ~ name ~ "/_routes", "--json") if app else none %}
+{%- set base = (tkt_json("config", "plugins." ~ name ~ ".route") if routes else none) or "/" ~ name %}
+{#- each row with the short route it is under: the plugin's own, then each concern's -#}
+{%- set found = namespace(rows=[]) %}
+{%- for r in routes or [] %}{% set added = found.rows.append((base, r)) %}{% endfor %}
+{%- for c in plugin_concerns(name) %}{% for r in tkt_json("web", "/" ~ name ~ "/" ~ c ~ "/_routes", "--json") or [] %}{% set added = found.rows.append(("/" ~ c, r)) %}{% endfor %}{% endfor %}
+{%- if not found.rows and "rpc" not in caps %}This plugin does not contribute a [Data API]({{ site }}/api/).
+{%- else %}Its routes, under the [Data API]({{ site }}/api/):
+
+| Method | Route | Summary |
+| --- | --- | --- |{% for at, r in found.rows %}
+| {{ r.methods | join(", ") }} | `{{ at }}{{ r.path }}`{% if r.get("urn") %}: `{{ r.urn }}`{% elif r.get("kind") %}: of kind `{{ r.kind }}`{% endif %}{% if "page_json" in r %} <a class="section-protocol-badge" href="{{ site }}/api/">json</a>{% endif %} | {{ r.get("summary", "").replace("|", "\\|") }} |{% endfor %}
+{%- if "rpc" in caps %}
+| JSON-RPC | `{{ name }}.*` | Each method's params are in `rpc.describe`. |{% endif %}
+{%- endif %}{% endblock %}
+
+<a id="prompts"></a>
+## Prompts
+
+{% block prompts %}{% set prompts = plugin_prompts(name) %}
+{%- if not prompts %}This plugin does not contribute [prompts]({{ site }}/plugin-overview/#contract-prompts).
+{%- else %}Its [prompts]({{ site }}/plugin-overview/#contract-prompts):
+
+| Prompt | File |
+| --- | --- |{% for p in prompts %}
+| {{ p.name }} | [{{ p.path }}]({{ p.path }}) |{% endfor %}
+{%- endif %}{% endblock %}
 
 <a id="roles"></a>
 ## Roles
 
 {% block roles %}{% set roles = plugin_roles(name) %}
-{%- if not roles %}This plugin does not contribute roles.
-{%- else %}| Role | File |
+{%- if not roles %}This plugin does not contribute [roles]({{ site }}/plugin-overview/#contract-roles).
+{%- else %}Its [roles]({{ site }}/plugin-overview/#contract-roles):
+
+| Role | File |
 | --- | --- |{% for r in roles %}
 | {{ r.title }} | [{{ r.path }}]({{ r.path }}) |{% endfor %}
 {%- endif %}{% endblock %}
@@ -47,23 +77,66 @@
 ## Tools
 
 {% block tools %}{% set tools = plugin_tools(name) %}
-{%- if not tools %}This plugin does not contribute tools.
+{%- if not tools %}This plugin does not contribute [tools]({{ site }}/plugins/harness/#domain-model).
 {%- else %}| Tool | Effect |
 | --- | --- |{% for t in tools %}
 | `{{ t.name }}` | {{ t.summary.replace("|", "\\|") }} |{% endfor %}
 {%- endif %}{% endblock %}
 
+<a id="actions"></a>
+## Actions
+
+{% block actions %}{% set actions = tkt_json("config", "plugins." ~ name ~ ".actions") or [] %}
+{%- set kinds = ["command", "prompt", "skill", "steps", "script", "rpc"] %}
+{%- if not actions %}This plugin does not contribute [actions]({{ site }}/plugins/jobs/#domain-model).
+{%- else %}Its [actions]({{ site }}/actions/):
+
+| Action | Name | Shows on | Runs |
+| --- | --- | --- | --- |{% for a in actions %}
+{%- set on = a.get("urn") or [] %}
+| {{ a.get("label", "") }} | `{{ a.name }}` | {% for u in ([on] if on is string else on) %}`{{ u }}`{% if not loop.last %}, {% endif %}{% endfor %} | {{ kinds | select("in", a) | join(", ") }} |{% endfor %}
+{%- endif %}{% endblock %}
+
+<a id="mcp"></a>
+## MCP
+
+{% block mcp %}{% set servers = namespace(rows=[]) %}
+{#- the gateway's merged servers name the plugin each came from; its own carry none -#}
+{%- for server, s in (tkt_json("config", "plugins.mcp.servers") or {}).items() if s.get("plugin", "mcp") == name %}{% set added = servers.rows.append((server, s)) %}{% endfor %}
+{%- if not servers.rows %}This plugin does not contribute [MCP servers]({{ site }}/plugins/mcp/#contributions).
+{%- else %}Its servers on the [mcp]({{ site }}/plugins/mcp/) gateway:
+
+| Server | Transport | Runs |
+| --- | --- | --- |{% for server, s in servers.rows %}
+| `{{ server }}` | {{ s.get("transport", "") }} | `{{ s.get("url") or s.get("command", "") }}` |{% endfor %}
+{%- endif %}{% endblock %}
+{% if self.base_container() | trim %}
+<a id="base-container"></a>
+## Base Container
+
+{{ self.base_container() | trim }}
+
+Sizes are uncompressed, as built for arm64.
+{% endif %}
 <a id="config"></a>
 ## Config
 
-{% block config %}The plugin's defaults, from [tkt.json](tkt.json):
+{% if target == "github" %}
+<details><summary>Config</summary>
 
-{{ self.defaults() }}{% endblock %}
+{{ self.config() }}
+
+</details>
+{% else %}
+??? config "Config"
+
+{{ self.config() | indent(4, first=true) }}
+{% endif %}
 {% set schema = read("plugins/" ~ name ~ "/tkt.schema.json") %}
 <a id="schema"></a>
 ## Schema
 
-{% if not schema %}This plugin does not have a config schema.
+{% if not schema %}This plugin does not have a [config schema]({{ site }}/plugin-overview/#contract-config).
 {% else %}The plugin's config schema[^schema]:
 
 {% if target == "github" %}
@@ -104,6 +177,8 @@
 <div class="plugin-live" data-plugin="{{ name }}" hidden></div>
 {% endif %}{% endif %}
 {#- the plugin's own tkt.json in a json fence; a page placing its own config text calls self.defaults() -#}
-{% if false %}{% block defaults %}```json
+{% if false %}{% block base_container %}{% endblock %}{% block config %}The plugin's defaults, from [tkt.json](tkt.json):
+
+{{ self.defaults() }}{% endblock %}{% block defaults %}```json
 {{ read("plugins/" ~ name ~ "/tkt.json") }}
 ```{% endblock %}{% endif %}

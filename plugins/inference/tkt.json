@@ -1,4 +1,5 @@
 {
+  "description": "A page that lists each inference server and the models it serves.",
   "menu": [
     {
       "label": "Inference",

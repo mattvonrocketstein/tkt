@@ -1,0 +1,8 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Configuration-only plugin, this registers Claude models with the [harness](harness.md) plugin, describes agents, models, and a classifier, each run through the `claude` command line (no support for API keys yet).
+
+Contributed config just makes the model definitions available; claude-code is not installed, nothing is downloaded, and project config must still set config for the *default* agent.  
+
+For models on local servers instead, see [inference](inference.md).
+{%- endblock %}

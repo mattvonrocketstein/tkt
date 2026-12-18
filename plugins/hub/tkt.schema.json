@@ -16,12 +16,7 @@
         "hub": {
           "$ref": "../plugman/tkt.schema.json#/$defs/service",
           "title": "Hub",
-          "description": "websocketd in a container; tkt hub up runs it on this port, unless TKT_SERVICE_PORT is set.",
-          "properties": {
-            "port": {
-              "default": "{port}+9016"
-            }
-          }
+          "description": "websocketd in a container; tkt hub up runs it on tkt's own port."
         }
       }
     }

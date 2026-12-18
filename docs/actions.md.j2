@@ -1,0 +1,128 @@
+# Actions
+
+An action is a button that runs a command or an agent as a job. A plugin contributes its own under `actions` in its `tkt.json`; the [jobs]({{ site }}/plugins/jobs/) plugin runs them. See its [domain model]({{ site }}/plugins/jobs/#domain-model) and the plugin contract's [actions]({{ site }}/plugin-overview/#contract-actions).
+
+<a id="config"></a>
+## Config
+
+An action is an entry under `actions`, in the tracker's `.tkt/tkt.json` or a plugin's `tkt.json`. The tracker's come first, and the first of a name wins; see [Config layers]({{ site }}/config/#layers).
+
+```json
+{"actions": [{"name": "test", "label": "Run tests", "icon": "player-play", "command": "make test"}]}
+```
+
+```bash
+tkt config plugins.planner.actions
+```
+
+<a id="bodies"></a>
+## Bodies
+
+An action has one body, which says what it does.
+
+| Body | Runs |
+| --- | --- |
+| `command` | A line of bash, or a list of arguments |
+| `skill` | The [tkt skill]({{ site }}/#skill), by an agent |
+| `prompt` | A prompt, by an agent |
+| `script` | Javascript, in the browser |
+| `rpc` | A plugin's [json-rpc]({{ site }}/plugins/jsonrpc/) method |
+| `each` | Another action, once per ticket |
+| `steps` | Named prompts, each with its own fields, by an agent |
+
+```json
+{"name": "ticket-clean", "urn": "urn:tkt:ticket:*", "prompt": "@{plugin_dir}/prompts/ticket-janitor.prompt"}
+{"name": "symbolist-xref", "scope": "plugin", "rpc": "planner.symbolist.xref"}
+```
+
+<a id="placement"></a>
+## Where it shows
+
+A `urn` [pattern]({{ site }}/addressing/#urn-patterns) puts the button on each ticket, wiki page or tree path it matches. Without one, `scope` says whether the jobs page or the plugin's own page shows it.
+
+```json
+{"name": "py-lint", "urn": "urn:tkt:src:fs::*.py", "command": "ruff check {src_path}"}
+{"name": "test-action", "scope": "project", "shy": true, "command": "make test"}
+```
+
+| Key | Effect |
+| --- | --- |
+| `group` | The submenu dropdown it goes in |
+| `shy` | Hidden until the period key shows shy elements |
+| `listed` | False leaves it out of the submenu |
+| `hint` | Its tooltip |
+
+<a id="context"></a>
+## Context
+
+Braces in a body are filled from what the action runs on.
+
+```json
+{"name": "urn-echo", "urn": ["urn:tkt:ticket:*", "urn:tkt:wiki:*"], "command": "echo {urn}"}
+```
+
+| Name | Filled with |
+| --- | --- |
+| `ticket` | The ticket's id |
+| `wiki_page` | The wiki page's name |
+| `src_path` | The file's tree path |
+| `urn` | The urn of the ticket, page or file |
+| `job` | The job's id |
+| `batch` | The batch running it, if any |
+| `repo` | The tracker's repository |
+| `tkt` | The tkt that runs it |
+
+Any other name is filled from the job's context.
+
+<a id="agents"></a>
+## Agents
+
+A `skill` or `prompt` runs on a [harness]({{ site }}/plugins/harness/) agent; see [Agent actions]({{ site }}/plugins/jobs/#agent-actions).
+
+| Key | Effect |
+| --- | --- |
+| `agent` | The agent to run it, by name |
+| `input` | A line of bash whose output the agent reads |
+| `verdicts` | The words it may answer with |
+| `classifier` | The classifier that answers with them, by name |
+
+<a id="batches"></a>
+## Batches
+
+`each` runs a ticket action over many tickets, as kanban's **Groom Board** does over a lane.
+
+| Key | Effect |
+| --- | --- |
+| `parallel` | How many tickets run at a time |
+| `lane` | The kanban lane whose tickets it takes |
+| `moves` | A verdict word to the lane those tickets move to |
+
+```json
+{"name": "groom-board", "label": "Groom Board", "scope": "plugin", "each": "ticket-elaborate", "steps": ["status"], "parallel": 4}
+```
+
+<a id="running"></a>
+## Running
+
+A button starts a job and opens its log. The same actions run from the command line.
+
+```bash
+tkt jobs list
+tkt jobs run test
+tkt jobs run ticket-clean 1f3a9c
+```
+
+`comment` posts the result to the ticket, and `timeout` ends a job that runs too long.
+
+<a id="catalog"></a>
+## Catalog
+
+The actions the plugins contribute:
+
+| Action | Name | Plugin |
+| --- | --- | --- |
+{% for plugin, cfg in (tkt_json("config", "plugins") or {}).items() -%}
+{% for a in cfg.get("actions") or [] -%}
+| {{ a.get("label", "") }} | `{{ a.name }}` | [{{ plugin }}]({{ site }}/plugins/{{ plugin }}/#actions) |
+{% endfor -%}
+{% endfor %}

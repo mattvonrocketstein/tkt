@@ -2,3 +2,7 @@
 a.tkt-ref-git { --tkt-ref-icon: url("/uv/plugin/git/icons/git-branch.svg"); }
 a.tkt-ref-git[data-kind="dir"] { --tkt-ref-icon: url("/uv/plugin/git/icons/folder.svg"); }
 
+/* the git page's submenu handle: the git icon, the shown path's urn in its short form, a dropdown holding its permalink, the back link and cgit's pages */
+.submenu .tkt-git-handle > .tkt-submenu-group-btn { gap: 5px; }
+.submenu .tkt-git-handle-urn { font: .85em/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; opacity: .8; }
+

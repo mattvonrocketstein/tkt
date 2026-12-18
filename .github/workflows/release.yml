@@ -95,10 +95,21 @@ jobs:
             -t "${image}:latest" \
             -f omni/Dockerfile context
 
+  # The slim image, tested by slim-image.yml's own smoke; pushed only from main.
+  slim-image:
+    needs: [ version, slim ]
+    uses: ./.github/workflows/slim-image.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      version: ${{ needs.version.outputs.version }}
+      push: ${{ github.ref == 'refs/heads/main' }}
+
   # A manual run on another branch is a dry run: it builds and tests, and this job is skipped.
   publish:
     name: Publish release
-    needs: [ version, test, slim ]
+    needs: [ version, test, slim, image, slim-image ]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
@@ -122,13 +133,14 @@ jobs:
       - name: Version matches the release
         run: |
           want="tkt ${VERSION}"
-          [ "$(bash ./tkt version)" = "$want" ]
-          [ "$(sh "$RUNNER_TEMP/omni/tkt" version)" = "$want" ]
+          [ "$(bash ./tkt --version)" = "$want" ]
+          [ "$(sh "$RUNNER_TEMP/omni/tkt" --version)" = "$want" ]
       - name: Stage assets
         run: |
           mkdir -p dist
           install -m 0755 "$RUNNER_TEMP/omni/tkt" dist/tkt
           install -m 0755 tkt dist/tkt-slim
+          install -m 0644 compose.yml dist/compose.yml
           cd dist
           sha256sum tkt > tkt.sha256
           sha256sum tkt-slim > tkt-slim.sha256
@@ -158,6 +170,14 @@ jobs:
             echo
             echo '```bash'
             echo "docker run --rm -v \"\$PWD:/work\" ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tkt:${VERSION} list"
+            echo "docker run --rm -v \"\$PWD:/work\" ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tkt-slim:${VERSION} list"
+            echo '```'
+            echo
+            echo 'The compose file serves the omnibus image for the project beside it, on 127.0.0.1:3333:'
+            echo
+            echo '```bash'
+            echo "curl -fsSLO https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/compose.yml"
+            echo 'docker compose up -d'
             echo '```'
             echo
             echo 'The omnibus is built on amk; its inputs are pinned by version and digest in omni/Makefile at this tag.'
@@ -169,4 +189,4 @@ jobs:
             --target "${GITHUB_SHA}" \
             --title "tkt v${VERSION}" \
             --notes-file notes.md \
-            dist/tkt dist/tkt.sha256 dist/tkt-slim dist/tkt-slim.sha256
+            dist/tkt dist/tkt.sha256 dist/tkt-slim dist/tkt-slim.sha256 dist/compose.yml

@@ -2,6 +2,8 @@
 self=${COSMOPOLITAN_INIT_ZIPOS:?not started by the tkt binary}
 shipped=/zip/share/tkt/plugins
 script=/zip/lib/python3.12/site-packages/libtkt/tkt
+# the binary, for plugins that need the amk platform it is built on
+export TKT_OMNIBUS=$self
 # the binary's tools, first on PATH, for tkt to keep when it resets PATH while serving a web request
 if [ -x "${PATH%%:*}/fossil" ]; then export TKT_PATH=${PATH%%:*}; fi
 # a caller that put a directory of its own ahead of those tools keeps that order, though the binary put them first again

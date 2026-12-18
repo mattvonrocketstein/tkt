@@ -1,0 +1,277 @@
+{%- set p = site ~ "/plugins" -%}
+# Plugin Overview
+
+Plugins for `tkt` can do lots of things, from [contributing ui widgets]({{ p }}/ui/) to organizing [MCP]({{ p }}/mcp/).  Any plugin, including **project-specific plugins** can inhabit the [.tkt/ folder]({{ site }}/config/#plugin-folders) in-repo.  But usually if you want the built-in plugins, you'll want to [run the omnibus]({{ site }}/distro/).
+
+A plugin is a folder, with a configuration schema and a conventional layout where you can basically just slot in different items to use them.  For example, plugins can publish interfaces for **commands, web views, JSON-RPC, or MCP.** They can also contribute sql for `tkt init`, contribute static assets for skin files, contribute defaults to the top-level config.  Plugins are flexible too, since anything that's allowed might also be missing.
+
+The plugins that ship, and what each one has, are listed under [Plugins]({{ p }}/).
+
+<a id="contract"></a>
+## Contract
+
+A plugin takes on a responsibility by having the file or the config key for it, and skips one by leaving it out.  Its folder is found as [Plugin folders]({{ site }}/config/#plugin-folders) describes, and the keys below sit in its own `tkt.json`.
+
+| # | Responsibility | The plugin has | Handled by |
+| --- | --- | --- | --- |
+| C1 | [Config](#contract-config) | `tkt.json`, `tkt.schema.json` | [plugman]({{ p }}/plugman/) |
+| C2 | [Command](#contract-cli) | `main.<ext>` | tkt |
+| C3 | [Pages](#contract-web) | `web.<ext>`, `web/`, `menu`, `skin`, `shortcut` | [ui]({{ p }}/ui/), [hub]({{ p }}/hub/) |
+| C4 | [Data API](#contract-api) | routes in `web.py`, `rpc.<ext>` | [jsonrpc]({{ p }}/jsonrpc/) |
+| C5 | [Sockets](#contract-sockets) | `websocket.js` | [hub]({{ p }}/hub/) |
+| C6 | [Init](#contract-init) | `init` phases | tkt |
+| C7 | [Demo content](#contract-demo-content) | the `demo` phase | tkt |
+| C8 | [Build](#contract-build) | the `build` phase | tkt |
+| C9 | [SQL](#contract-sql) | `sql/` | its own `init` |
+| C10 | [Wiki pages](#contract-wiki) | `wiki/` | [wiki]({{ p }}/wiki/) |
+| C11 | [Services](#contract-services) | `services` | [services]({{ p }}/services/) |
+| C12 | [Actions](#contract-actions) | `actions` | [jobs]({{ p }}/jobs/#domain-model) |
+| C13 | [Tools](#contract-tools) | `tools.py` or `tools/` | [harness]({{ p }}/harness/#domain-model), [mcp]({{ p }}/mcp/) |
+| C14 | [Roles](#contract-roles) | `roles/` | [harness]({{ p }}/harness/#domain-model), [mcp]({{ p }}/mcp/) |
+| C15 | [Prompts](#contract-prompts) | `prompts/` | [harness]({{ p }}/harness/#domain-model), [mcp]({{ p }}/mcp/) |
+| C16 | [Skill](#contract-skill) | `skill.md` or `skill/` | tkt |
+| C17 | [Tickets](#contract-tickets) | `statuses`, `fields` and the like | [ticket]({{ p }}/ticket/) |
+| C18 | [Kinds](#contract-kinds) | `kinds` | [hub]({{ p }}/hub/) |
+| C19 | [MCP servers]({{ p }}/mcp/#contributions) | `servers` | [mcp]({{ p }}/mcp/#contributions) |
+
+<a id="contract-config"></a>
+## Config
+
+A plugin's `tkt.json` speaks for `plugins.<name>` in the merged config, where the project's `.tkt/tkt.json` wins; see [Config Layers]({{ site }}/config/#layers).  Every plugin is on unless that says otherwise, and a `core` plugin can't be turned off.
+
+```json
+{
+  "plugins": {
+    "kanban": {"enabled": false}
+  }
+}
+```
+
+`requires` names what the plugin needs before its `init` runs.  An unmet one is a warning, or a failed init when `strict` is set.
+
+```json
+{
+  "description": "One sentence, shown wherever plugins are listed.",
+  "requires": {"plugins": ["wiki"], "tools": ["docker"], "assert": ["docker compose version"], "strict": true}
+}
+```
+
+<a id="contract-cli"></a>
+## Command
+
+`main.<ext>` answers `tkt <name>`, or `tkt <cli_name>` when the config gives one.  Commands follow the [CLI contract]({{ site }}/dev/#cli-contract).
+
+```json
+{"cli_name": "plugins"}
+```
+
+<a id="contract-web"></a>
+## Pages
+
+`web.<ext>` is the plugin's page, and only files under `web/` are served beside it.  The [hub]({{ p }}/hub/) serves it at `/<name>`, or at its `route`.  The rest is config that [ui]({{ p }}/ui/) draws: `menu` entries, `skin` files for other pages, and `shortcut` keys, as in the [keymap]({{ site }}/config/keymap/).
+
+```json
+{
+  "route": "/k",
+  "menu": [{"label": "Kanban", "icon": "layout-kanban"}],
+  "skin": [{"pages": ["ticket"], "css": ["submenu.css"], "js": ["submenu.js"]}],
+  "shortcut": [{"key": "k", "url": "/kanban", "label": "kanban"}]
+}
+```
+
+<a id="contract-api"></a>
+## Data API
+
+A python page's routes answer json under the [Data API]({{ site }}/api/), and each plugin's page lists its own.  `rpc.<ext>` adds methods named `<name>.<method>` to the [jsonrpc]({{ p }}/jsonrpc/#plugin-methods) endpoint.
+
+<a id="contract-sockets"></a>
+## Sockets
+
+A `websocket.js` is the plugin's named socket on the [hub]({{ p }}/hub/#web-sockets); see [static]({{ p }}/static/) for one in use.
+
+<a id="contract-init"></a>
+## Init
+
+`tkt init` runs each enabled plugin's own `init` command, for the phases its config lists.  It must be safe to run again, since `tkt init` is also how a tracker migrates.  A plugin that fails is reported and the rest carry on.
+
+```json
+{"init": ["init", "demo", "build"]}
+```
+
+| # | Phase | Runs on | As |
+| --- | --- | --- | --- |
+| P1 | `init` | every `tkt init` | `tkt <name> init` |
+| P2 | `demo` | `tkt init --demo` | `tkt <name> init --demo` |
+| P3 | `build` | every `tkt init`, and alone on `tkt init --build` | `tkt <name> init --build` |
+
+```python
+@plugin.command(hidden=True)
+def init(*, demo: bool = False):
+    """Make the table the project's own config is kept in."""
+```
+
+Whatever its phases, a plugin's menu icons and its [wiki pages](#contract-wiki) are stored by `tkt init`.
+
+<a id="contract-init-core"></a>
+### Before the plugins
+
+`tkt init` writes these itself, each time it runs:
+
+| # | What | Where it is kept |
+| --- | --- | --- |
+| N1 | Ticket schema; view, new and edit pages | fossil's config |
+| N2 | Menu, skin and home page | fossil's config |
+| N3 | Reports | fossil's report table, replaced by title |
+| N4 | Read access for visitors who are not logged in | fossil's users |
+| N5 | Page scripts | unversioned files, about 2MB |
+| N6 | Formatting guide | the unversioned file `help/formatting.md` |
+| N7 | `.tkt/tkt.json` | the project, when it has none |
+| N8 | `.gitignore` lines for the tracker | the project, in a git checkout |
+| N9 | Agent skill | each of `.claude/`, `.pi/` and `.agents/` the project has |
+
+The page scripts (N5) are Prism, its grammars for about 50 languages, and mermaid, fetched once from cdnjs.  The main scripts must match hashes pinned in `tkt`.  When the fetch fails, pages load them from cdnjs and a later `tkt init` tries again.  Either one can be left out:
+
+```bash
+TKT_HIGHLIGHT=0 TKT_MERMAID=0 tkt init
+```
+
+<a id="contract-demo-content"></a>
+## Demo content
+
+Demo content is opt-in: it's added on a `--demo` run and never by a plain `tkt init`.  Mark it so it can be found and removed, as [kanban]({{ p }}/kanban/) does with a `demo` tag and titles that start `DEMO:`.  See also [ui]({{ p }}/ui/), [chat]({{ p }}/chat/) and [forum]({{ p }}/forum/).
+
+```bash
+tkt init --demo
+```
+
+<a id="contract-build"></a>
+## Build
+
+The `build` phase is for slow, repeatable work such as docker images.  Builds run in the background beside the other plugins' inits, and a failed one fails `tkt init`.  See [mcp]({{ p }}/mcp/), [git]({{ p }}/git/) and [ircd]({{ p }}/ircd/).
+
+```bash
+tkt init --build
+```
+
+<a id="contract-sql"></a>
+## SQL
+
+A plugin's own tables come from its `sql/` folder, applied by its `init`.  Nothing applies them otherwise, so it needs the `init` phase.
+
+```python
+tkt("run", "sql", stdin=schema)
+```
+
+For a column on the ticket itself, see [Tickets](#contract-tickets).
+
+<a id="contract-wiki"></a>
+## Wiki pages
+
+A `wiki/` folder mirrors page names as files, and `tkt init` hands it to [wiki]({{ p }}/wiki/), which creates the pages the tracker lacks.  See [plugman]({{ p }}/plugman/) for pages kept current instead.
+
+<a id="contract-services"></a>
+## Services
+
+Entries under `services` join the project's, and [services]({{ p }}/services/) lists, starts and stops them.  The keys are under [Services]({{ site }}/config/#services).  See [inference]({{ p }}/inference/) for monitored ones and [bots]({{ p }}/bots/) for a managed one.
+
+```json
+{
+  "services": {
+    "bots": {"label": "IRC bots", "type": "managed", "cmd": ["tkt", "bots", "up"], "enabled": true}
+  }
+}
+```
+
+<a id="contract-actions"></a>
+## Actions
+
+Entries under `actions` are buttons that run a command or an agent as a job; see the [jobs domain model]({{ p }}/jobs/#domain-model).
+
+```json
+{
+  "actions": [{"name": "test", "label": "Run Tests", "icon": "player-play", "command": "make test"}]
+}
+```
+
+<a id="contract-tools"></a>
+## Tools
+
+`tools.py`, or a `tools/` package, declares the plugin's tools for agents.  A tool is a function framed by a prompt, and its reply is held to a schema.  The [harness]({{ p }}/harness/#domain-model) runs it and [mcp]({{ p }}/mcp/) publishes it.  See [planner]({{ p }}/planner/#tools).
+
+```python
+@harness.Tool.declare(
+    prompt=str(mcp.Urn.make("prompts", "roles/planner/critic")),
+    aql=AQL(retries=2, schema=CRITIQUE),
+    needs=["harness/web", "project/read"],
+)
+def critic(reply):
+    """A verdict on a dependency, design or claim, with the evidence for it."""
+```
+
+A `tools` entry in the config sets a tool's options.
+
+```json
+{
+  "tools": {"critic": {"agent": "opus"}}
+}
+```
+
+<a id="contract-roles"></a>
+## Roles
+
+Each `roles/<name>.md` is a role: a prompt that says who the agent is.  It is published as the prompt `roles/<plugin>/<name>`, and a tool framed by it gives the role a bot.  See [planner]({{ p }}/planner/#roles) and [wiki]({{ p }}/wiki/#roles).
+
+```text
+roles/critic.md
+```
+
+```markdown
+# Critic
+
+You are a researcher who must come to a verdict.
+```
+
+<a id="contract-prompts"></a>
+## Prompts
+
+Each file in `prompts/` is a prompt for a task, published as `tkt/<plugin>/<name>`.  An [action](#contract-actions) runs one from its file, and a tool is framed by one by name.  See [planner]({{ p }}/planner/#prompts) and [project]({{ p }}/project/#prompts).
+
+```text
+prompts/release-review.prompt
+```
+
+```text
+Review this repository for a release. You only read and check: edit no files, file no tickets.
+```
+
+```json
+{"name": "ticket-clean", "urn": "urn:tkt:ticket:*", "prompt": "@{plugin_dir}/prompts/ticket-janitor.prompt"}
+```
+
+<a id="contract-skill"></a>
+## Skill
+
+A `skill.md`, or a `skill/` folder, is the plugin's part of the [agent skill]({{ site }}/#skill): a short table of intents and commands, as [forum]({{ p }}/forum/) and [jobs]({{ p }}/jobs/) have.
+
+<a id="contract-tickets"></a>
+## Tickets
+
+A plugin can add choices to the ticket form and columns to the ticket table, as [planner]({{ p }}/planner/) does.  [ticket]({{ p }}/ticket/#contributions) has the keys and rules.
+
+```json
+{
+  "statuses": ["Backlog", "Elaboration", "Grooming"],
+  "fields": {"microscope_data": {"type": "TEXT", "description": "the ticket's microscope points"}}
+}
+```
+
+<a id="contract-kinds"></a>
+## Kinds
+
+`kinds` names the kinds of thing the plugin owns, each with an icon, so they can be addressed as [urns]({{ site }}/api/#urns).
+
+```json
+{
+  "kinds": {"ticket": {"icon": "grid-scan"}, "comment": {"icon": "message-circle"}}
+}
+```

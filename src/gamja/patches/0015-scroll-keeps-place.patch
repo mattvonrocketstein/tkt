@@ -1,0 +1,37 @@
+A redraw keeps the buffer where it was: the line it sticks to is saved with its distance from the top edge, so the scroll no longer snaps to that line.
+
+--- a/components/scroll-manager.js
++++ b/components/scroll-manager.js
+@@ -20,14 +20,14 @@
+ 		let sticky = target.querySelectorAll(this.props.stickTo);
+-		let stickToKey = null;
++		let stick = null;
+ 		if (!this.isAtBottom()) {
+ 			for (let i = 0; i < sticky.length; i++) {
+ 				let el = sticky[i];
+ 				if (el.offsetTop >= target.scrollTop + target.offsetTop) {
+-					stickToKey = el.dataset.key;
++					stick = { key: el.dataset.key, gap: el.offsetTop - target.offsetTop - target.scrollTop };
+ 					break;
+ 				}
+ 			}
+ 		}
+
+-		store.set(scrollKey, stickToKey);
++		store.set(scrollKey, stick);
+ 	}
+@@ -40,10 +40,10 @@
+
+-		let stickToKey = store.get(this.props.scrollKey);
+-		if (!stickToKey) {
++		let stick = store.get(this.props.scrollKey);
++		if (!stick) {
+ 			target.scrollTop = target.scrollHeight;
+ 		} else {
+-			let stickTo = target.querySelector("[data-key=\"" + stickToKey + "\"]");
++			let stickTo = target.querySelector("[data-key=\"" + stick.key + "\"]");
+ 			if (stickTo) {
+-				target.scrollTop = stickTo.offsetTop - target.offsetTop;
++				target.scrollTop = stickTo.offsetTop - target.offsetTop - stick.gap;
+ 			}
+ 		}

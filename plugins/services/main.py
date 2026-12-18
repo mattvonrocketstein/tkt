@@ -3,8 +3,10 @@ run tkt's service functions in bash, and stop is tkt stop --service, so this plu
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import zlib
 from typing import Annotated
 
 try:
@@ -140,6 +142,35 @@ def act(r, cfg):
     return "stop" if r["started"] else ""
 
 
+def containers():
+    """Every container of a tkt compose project, by project name: its compose service, image, image id and state."""
+    if not shutil.which("docker"):
+        return {}
+    try:
+        done = subprocess.run(
+            ["docker", "ps", "-a", "--filter", "label=com.docker.compose.project", "--format", "json"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=LIMIT,
+        )
+    except subprocess.TimeoutExpired:
+        return {}
+    found = {}
+    for line in done.stdout.splitlines() if done.returncode == 0 else ():
+        c = json.loads(line)
+        labels = dict(kv.partition("=")[::2] for kv in (c.get("Labels") or "").split(","))
+        found.setdefault(labels.get("com.docker.compose.project"), []).append(
+            {
+                "service": labels.get("com.docker.compose.service"),
+                "image": c.get("Image"),
+                "id": (labels.get("com.docker.compose.image") or "").removeprefix("sha256:")[:12] or None,
+                "state": c.get("State"),
+            }
+        )
+    return found
+
+
 def listing(probe=True):
     """Every service with its state, the services config, and the plugins, from one run of tkt's service functions."""
     done = lib(list_sh, *([] if probe else ["no-probe"]), capture=True)
@@ -159,8 +190,12 @@ def listing(probe=True):
     cfgs = configured((tagged.get("config") or ["{}"])[0])
     plugs = json.loads((tagged.get("plugins") or ["[]"])[0] or "[]")
     plugins = owners(plugs)
+    boxes = containers() if probe else {}
+    crc = zlib.crc32((os.environ.get("TKT_DB") or "").encode())
     for r in found:
         r["plugin"] = plugins.get(r["name"])
+        r["containers"] = boxes.get("tkt-%s-%d" % (r["plugin"], crc), []) if r["plugin"] else []
+        r["images"] = " ".join(sorted({"%s=%s" % (c["service"], c["image"]) for c in r["containers"]})) or None
         r["enabled"] = cfgs.get(r["name"], {}).get("enabled") is not False
         # a disabled service that is not running shows as off, and one started by hand shows its real state
         if not r["enabled"] and r["state"] == "down":
@@ -181,10 +216,25 @@ def rows():
     return listing()["services"]
 
 
-@plugin.command(aliases=["ls"], fields=["name", "type", "state", "pid", "port", "log"])
-def list_(*, no_probe: NoProbe = False):
-    """Each service, tkt's own first: name, type, state, pid, port and log; a disabled one not running is off."""
-    return listing(probe=not no_probe)["services"]
+@plugin.command(aliases=["ls"], fields=["name", "type", "state", "pid", "port", "images", "log"])
+def list_(*, no_probe: NoProbe = False, plugin: Annotated[str, "only the services this plugin owns"] = ""):
+    """Each service, tkt's own first: name, type, state, pid, port, its compose images and log; a disabled one not
+    running is off."""
+    found = listing(probe=not no_probe)["services"]
+    for r in found:
+        r["log"] = short(r["log"])
+    return [r for r in found if r["plugin"] == plugin] if plugin else found
+
+
+def short(path):
+    """A path relative to the project's folder, or to the home folder as ~, so no user name shows."""
+    if not path:
+        return path
+    root = os.path.dirname(os.environ.get("TKT_DB") or "") or os.getcwd()
+    if os.path.commonpath([root, path]) == root:
+        return os.path.relpath(path, root)
+    home = os.path.expanduser("~")
+    return "~/" + os.path.relpath(path, home) if os.path.commonpath([home, path]) == home else path
 
 
 @plugin.command(hidden=True)
@@ -249,19 +299,17 @@ def do_start(svc):
     return lib(start_sh, svc).returncode
 
 
-def do_stop(svc):
+def do_stop(svc, down=False):
     tkt = os.environ.get("TKT_SELF") or "tkt"
     try:
         return subprocess.run(
-            [tkt, "stop", "--service", svc], env=env(), stdin=subprocess.DEVNULL, timeout=LIMIT
+            [tkt, "stop", "--service", svc, *(["--down"] if down else [])],
+            env=env(),
+            stdin=subprocess.DEVNULL,
+            timeout=LIMIT,
         ).returncode
     except subprocess.TimeoutExpired:
         die("stopping %s did not finish within %ds" % (svc, LIMIT))
-
-
-@plugin.command(hidden=True)
-def init(*, demo: bool = False):
-    """Nothing to set up."""
 
 
 @plugin.command(writes=True)
@@ -271,9 +319,9 @@ def start(service: str):
 
 
 @plugin.command(writes=True)
-def stop(service: str):
+def stop(service: str, *, down: Annotated[bool, "also remove its containers"] = False):
     """Stop one service, as tkt stop --service does; a monitored one only if tkt started it."""
-    sys.exit(do_stop(service))
+    sys.exit(do_stop(service, down))
 
 
 @plugin.command(writes=True)

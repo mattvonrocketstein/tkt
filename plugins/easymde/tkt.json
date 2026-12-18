@@ -1,0 +1,37 @@
+{
+  "description": "EasyMDE, vendored, as a markdown editor for src files and ticket and wiki bodies.",
+  "routes": {
+    "src": {
+      "easymde": "/g/{src}?view=easymde"
+    }
+  },
+  "urn_actions": [
+    {
+      "name": "easymde",
+      "label": "EasyMDE",
+      "hint": "Edit: EasyMDE",
+      "icon": "markdown",
+      "ui": "easymde.easymde",
+      "urn": [
+        "urn:tkt:src:git:*:*.md",
+        "urn:tkt:src:git:*:*.md.j2",
+        "urn:tkt:src:fs:*:*.md",
+        "urn:tkt:src:fs:*:*.md.j2",
+        "urn:tkt:(ticket|wiki):*"
+      ],
+      "tags": [
+        "mode"
+      ]
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "*"
+      ],
+      "js": [
+        "easymde.js"
+      ]
+    }
+  ]
+}

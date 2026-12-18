@@ -6,27 +6,18 @@ import os
 import re
 import sys
 from html import escape as esc
-from wsgiref.handlers import CGIHandler
 
 from microdot.wsgi import Microdot, Response
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from libtkt import config, ui  # noqa: E402
 from libtkt.ircd import util as ircd  # noqa: E402
+from libtkt.views import BaseView, answers_json, serve  # noqa: E402
 from util import base_url, servers, survey, tkt_json  # noqa: E402
 
 app = Microdot()
 BASE = os.environ.get("SCRIPT_NAME") or ""
-
-
-def skinned(title, body, status=200):
-    """A page fossil wraps in the site's skin, which it does for html that opens with this div."""
-    return Response(
-        "<div class='fossil-doc' data-title='%s'>\n<div class='submenu tkt-submenu-group'></div>\n%s</div>\n"
-        % (esc(title), body),
-        status,
-        {"Content-Type": "text/html; charset=utf-8"},
-    )
+SUBMENU = "<div class='submenu tkt-submenu-group'></div>\n"
 
 
 def inline_md(text):
@@ -80,10 +71,13 @@ def service(name, cfg, svc="", irc="", known=None, pm=""):
 
 
 def details(name, cfg, svc="", irc="", known=None, pm=""):
-    """A server's metadata as label and value pairs, above its models; its name links to its row on the services page."""
+    """A server's metadata as label and value pairs, above its models: its engine chip, then its health check."""
     rows = [
-        ("Service", service(name, cfg, svc, irc, known, pm)),
-        ("API", "<code>%s</code>" % esc(base_url(cfg))),
+        (
+            "Engine",
+            '<span class="tkt-engine-chip" data-api="%s">%s</span>'
+            % (esc(base_url(cfg)), service(name, cfg, svc, irc, known, pm)),
+        ),
         ("Health", "<code>%s</code>" % esc(str(cfg["health"])) if cfg.get("health") else ""),
     ]
     about = inline_md(str(cfg.get("description") or ""))
@@ -110,34 +104,40 @@ def panel(name, cfg, first, svc="", irc="", agents=None, known=None, pm=""):
     )
 
 
-@app.get("/")
-def route_page(request):
-    found = list(servers(every=True).items())
-    if not found:
-        return skinned("Inference", '<p class="tkt-card-meta">No service in the config has kind inference.</p>')
-    tabs = [(n, str(c.get("label") or n)) for n, c in found]
-    svc, irc = plugin_base("services"), plugin_base("session")
-    try:
-        agents = (config("plugins.harness.agents") or {}) if irc else {}
-    except RuntimeError:
-        agents = {}
-    agents = agents if isinstance(agents, dict) else {}
-    known, pm = listed() if svc else {}, plugin_base("plugman")
-    panels = "".join(panel(n, c, i == 0, svc, irc, agents, known, pm) for i, (n, c) in enumerate(found))
-    body = ui.card(
-        "Inference Servers: ",
-        panels,
-        kind="tkt-card-report",
-        tabs=tabs,
-        attrs={"id": "tkt-inference", "data-base": BASE},
-    ) + '<link rel="stylesheet" href="%s/inference.css">\n<script defer src="%s/inference.js"></script>\n' % (
-        esc(BASE),
-        esc(BASE),
-    )
-    return skinned("Inference", body)
+class Inference(BaseView):
+    """One models card with a tab per inference server."""
+
+    at, title, styles = "urn:tkt:plugin:inference", "Inference", ("inference.css",)
+
+    def page_html(self, request):
+        found = list(servers(every=True).items())
+        if not found:
+            return SUBMENU + '<p class="tkt-card-meta">No service in the config has kind inference.</p>'
+        svc, irc = plugin_base("services"), plugin_base("session")
+        try:
+            agents = (config("plugins.harness.agents") or {}) if irc else {}
+        except RuntimeError:
+            agents = {}
+        agents = agents if isinstance(agents, dict) else {}
+        known, pm = listed() if svc else {}, plugin_base("plugman")
+        panels = "".join(panel(n, c, i == 0, svc, irc, agents, known, pm) for i, (n, c) in enumerate(found))
+        tabs = [(n, str(c.get("label") or n)) for n, c in found]
+        card = ui.card(
+            "",
+            panels,
+            kind="tkt-card-rsrc tkt-card-report",
+            tabs=tabs,
+            attrs={"id": "tkt-inference", "data-base": BASE},
+            spa={"auto": True},
+        )
+        return SUBMENU + card + '<script defer src="%s/inference.js"></script>\n' % esc(BASE)
+
+
+Inference.route(app)
 
 
 @app.get("/models")
+@answers_json
 def route_models(request):
     """Every server's models as json, or one server's with server; fossil keeps name for itself."""
     only = request.args.get("server") or None
@@ -146,19 +146,6 @@ def route_models(request):
         200,
         {"Content-Type": "application/json", "Cache-Control": "no-store"},
     )
-
-
-def serve(app):
-    """Run the app for the one request fossil handed tkt, mounted at this plugin's address."""
-    env = os.environ
-    root = Microdot()
-    root.mount(app, url_prefix=BASE)
-    # the page's bare address carries no path of its own, and fossil leaves out two things the adapter reads
-    if not env.get("PATH_INFO"):
-        env["PATH_INFO"] = "/"
-    env.setdefault("REMOTE_ADDR", "127.0.0.1")
-    env.setdefault("SERVER_PROTOCOL", "HTTP/1.1")
-    CGIHandler().run(root)
 
 
 serve(app)

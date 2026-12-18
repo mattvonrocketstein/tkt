@@ -1,0 +1,9 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Dashboards: a grid of containers, each drawing a kind's rows or a urn's listing as chips.
+
+Not to be confused with [kanban](kanban.md) boards, which are also set under `boards` but move tickets between statuses. Its chips come from [ui](ui.md), and [report](report.md) links into it.
+{%- endblock %}
+{% block web -%}
+Each dashboard under `boards` is a page at `/dboard/<name>`, and its data is at `/dboard/api/<name>`.
+{%- endblock %}

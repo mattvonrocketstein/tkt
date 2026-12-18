@@ -13,12 +13,22 @@ from zeromcp import McpServer
 from zeromcp.jsonrpc import JsonRpcException
 
 
+def roles_tier(path):
+    """The roles/ folder a role file is under, the nearest one whose parent is a plugin or concern; None for a non-role."""
+    return next((d for d in path.parents if d.name == "roles" and (d.parent / "tkt.json").is_file()), None)
+
+
 def prompt_name(path):
     """A written prompts/<plugin>/<name>.md is named by its path; a lone skill.md is the plugin's main component; a
-    skill/ or prompts/ file drops its sort number. A role, roles/<name>.md, is its plugin and name, and a plugin's
-    roles/__main__.md is the plugin alone, with no component."""
-    if path.parent.name == "roles":
-        return path.parent.parent.name, None if path.stem == "__main__" else path.stem
+    skill/ or prompts/ file drops its sort number. A role, roles/<path>.md, is its plugin and path, and a plugin's
+    roles/__main__.md is the plugin alone, with no component; a concern's roles are its plugin's."""
+    tier = roles_tier(path)
+    if tier:
+        home = tier.parent
+        if (home.parent / "tkt.json").is_file():
+            home = home.parent
+        role = path.relative_to(tier).with_suffix("").as_posix()
+        return home.name, None if role == "__main__" else role
     if path.suffix == ".md" and path.parent.parent.name == "prompts":
         return path.parent.name, path.stem
     if path.name == "skill.md":
@@ -51,10 +61,13 @@ class Rpc:
         u = urllib.parse.urlsplit(url)
         self.referer = "%s://%s/" % (u.scheme, u.netloc)
 
-    def call(self, method, params=None):
+    def call(self, method, params=None, who=None):
+        """who, the bot and job a call is made for, goes in the query, so the tracker signs what it writes as the bot."""
         self.next += 1
         body = json.dumps({"jsonrpc": "2.0", "id": self.next, "method": method, "params": params or {}}).encode()
-        req = urllib.request.Request(self.url, body, {"Content-Type": "application/json", "Referer": self.referer})
+        query = urllib.parse.urlencode({k: v for k, v in (who or {}).items() if v})
+        url = self.url + ("?" + query if query else "")
+        req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Referer": self.referer})
         with urllib.request.urlopen(req, timeout=300) as r:
             reply = json.loads(r.read() or b"null")
         if not isinstance(reply, dict):
@@ -79,9 +92,42 @@ class Rpc:
 class Server(McpServer):
     """zeromcp's server with proxy tools beside its own, each with the params schema its method describes."""
 
-    def __init__(self, name, rpc=None, describe=True):
+    def __init__(self, name, rpc=None, describe=True, wiki=""):
         super().__init__(name)
-        self.rpc, self.found, self.describe = rpc, None, describe
+        self.rpc, self.found, self.describe, self.wiki = rpc, None, describe, wiki
+
+    def pages(self):
+        """The wiki prompts by name, each the page under the wiki folder, read from the tracker on every call."""
+        if not (self.wiki and self.rpc):
+            return {}
+        try:
+            listed = self.rpc.call("wiki.list", {"prefix": self.wiki}) or []
+        except (OSError, RuntimeError, ValueError) as e:
+            print("tkt mcp: no wiki prompts, since %s did not answer: %s" % (self.rpc.url, e), file=sys.stderr)
+            return {}
+        stem = self.wiki + "/"
+        return {r["page"][len(stem) :]: r["page"] for r in listed if r["page"].startswith(stem)}
+
+    def _mcp_prompts_list(self, cursor=None, _meta=None):
+        listed = super()._mcp_prompts_list(cursor, _meta)
+        listed["prompts"] += [
+            {"name": name, "description": "The wiki page %s" % page, "arguments": []}
+            for name, page in self.pages().items()
+        ]
+        return listed
+
+    def _mcp_prompts_get(self, name, arguments=None, _meta=None):
+        if not self.wiki or name in self.prompts.methods:
+            return super()._mcp_prompts_get(name, arguments, _meta)
+        page = "%s/%s" % (self.wiki, name)
+        try:
+            text = self.rpc.call("wiki.show", {"page": page})["text"]
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as e:
+            raise JsonRpcException(-32002, "wiki prompt %s cannot be read: %s" % (page, e)) from None
+        return {
+            "description": "The wiki page %s" % page,
+            "messages": [{"role": "user", "content": {"type": "text", "text": text}}],
+        }
 
     def proxied(self):
         """The proxy tools by name, from the endpoint's rpc.describe once it has answered; asked again until it does.
@@ -113,7 +159,9 @@ class Server(McpServer):
             return super()._mcp_tools_call(name, arguments, _meta)
         tool = self.proxied()[name]
         try:
-            out = self.rpc.call(tool["method"], arguments)
+            meta = _meta if isinstance(_meta, dict) else {}
+            who = {k: meta.get("tkt/" + k) for k in ("bot", "job")}
+            out = self.rpc.call(tool["method"], arguments, who)
         except (OSError, RuntimeError, ValueError) as e:
             return {"content": [{"type": "text", "text": str(e)}], "isError": True}
         text = out if isinstance(out, str) else json.dumps(out, indent=2)
@@ -130,26 +178,31 @@ def read_prompt(path):
     except OSError as e:
         raise JsonRpcException(
             -32002,
-            "prompt file %s is gone (%s); run tkt mcp register to list the prompts again" % (path, e.strerror or e),
+            "prompt file %s is gone (%s); run tkt mcp bootstrap to list the prompts again" % (path, e.strerror or e),
         ) from None
 
 
 rpc, name = None, "tkt"
 if args[:1] == ["--name"]:
     name, args = args[1], args[2:]
-describe = True
 if args[:1] == ["--rpc"]:
     rpc, args = Rpc(args[1]), args[2:]
-mcp = Server(name, rpc, describe)
+wiki = ""
+if args[:1] == ["--wiki"]:
+    wiki, args = args[1].strip("/"), args[2:]
+mcp = Server(name, rpc, not wiki, wiki)
 for path in map(Path, args):
     plugin, component = prompt_name(path)
     prompt = lambda path=path: read_prompt(path)
-    sources, key = path.parent.parent / "sources.json", plugin if component is None else "%s/%s" % (plugin, component)
+    sources, key = (
+        (roles_tier(path) or path.parent).parent / "sources.json",
+        plugin if component is None else "%s/%s" % (plugin, component),
+    )
     sourced = json.loads(sources.read_text()) if sources.is_file() else {}
     if key in sourced:
         prompt.__doc__ = sourced[key]
     else:
-        if path.parent.name == "roles":
+        if roles_tier(path):
             prompt.__doc__ = "The %s plugin's role: %s" % (plugin, component or plugin)
         elif path.parent.name == "prompts":
             prompt.__doc__ = "The %s plugin's action prompt: %s" % (plugin, component)

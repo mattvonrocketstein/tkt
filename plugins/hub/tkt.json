@@ -1,11 +1,45 @@
 {
+  "description": "websocketd in a container, carrying each plugin's `websocket.js` as a named socket over one websocket per page.",
+  "init": [
+    "build"
+  ],
   "core": true,
+  "menu_groups": {
+    "hub": {
+      "label": "Tray",
+      "members": [
+        "Search",
+        "GitHub",
+        "Docs"
+      ],
+      "ui_icon": {
+        "name": "poly-16-cell-deep-zoom-rapid",
+        "size": 21,
+        "fit": 18,
+        "glow": "bright hover",
+        "shade": "pencil"
+      },
+      "last": true
+    }
+  },
   "menu": [
     {
-      "label": "Sockets",
-      "icon": "plug-connected",
-      "group": "lab",
-      "shy": true
+      "label": "Hub",
+      "icon": "hexagon-asterisk",
+      "group": "hub"
+    },
+    {
+      "label": "Hub",
+      "icon": "hexagon-asterisk",
+      "ui_icon": {
+        "name": "poly-16-cell-deep-tumble-zoom-rapid",
+        "size": 32,
+        "fit": 18,
+        "color": "var(--tkt-status-idle)",
+        "glow": "bright",
+        "shade": "shade"
+      },
+      "group": "core"
     }
   ],
   "websocket": {
@@ -15,17 +49,178 @@
       "clock"
     ]
   },
+  "urn_actions": [
+    {
+      "name": "extract-elab",
+      "label": "Extract and elaborate",
+      "icon": "arrow-fork-triple",
+      "urn": "urn:tkt:(ticket|wiki):*:*:/*",
+      "tags": [
+        "topology"
+      ],
+      "steps": [
+        {
+          "name": "extract",
+          "urn": "{urn};tool=self:extract"
+        },
+        {
+          "name": "elaborate",
+          "urn": "{last_urn};tool=elaborate"
+        }
+      ]
+    },
+    {
+      "name": "demote",
+      "label": "Demote",
+      "icon": "arrow-bar-down",
+      "hint": "Move the section out of the text into a note; the section is removed",
+      "urn": "urn:tkt:(ticket|wiki):*:*:/*",
+      "tags": [
+        "topology"
+      ],
+      "steps": [
+        {
+          "name": "lift",
+          "urn": "{urn};tool=self:lift;n=-1"
+        }
+      ]
+    },
+    {
+      "name": "promote",
+      "label": "Promote",
+      "icon": "arrow-bar-up",
+      "hint": "Merge into the description: sections replace those of the same name, new ones are added at the end; the comment is removed",
+      "urn": "urn:tkt:ticket:*:/*",
+      "tags": [
+        "topology"
+      ],
+      "steps": [
+        {
+          "name": "lift",
+          "urn": "{urn};tool=self:lift;n=1"
+        }
+      ]
+    },
+    {
+      "name": "promote/replace",
+      "label": "Promote (replace)",
+      "icon": "arrow-bar-up",
+      "hint": "Replace the whole description with this comment; the old description is overwritten and the comment is removed",
+      "confirm": true,
+      "go": "Replace",
+      "urn": "urn:tkt:ticket:*:/*",
+      "tags": [
+        "topology"
+      ],
+      "steps": [
+        {
+          "name": "lift",
+          "urn": "{urn};tool=self:lift;n=1;replace=all"
+        }
+      ]
+    },
+    {
+      "name": "extract",
+      "label": "Extract",
+      "icon": "arrow-fork",
+      "hint": "Make the section a new one below this, and leave a link to it in its place",
+      "confirm": true,
+      "go": "Extract",
+      "urn": "urn:tkt:(ticket|wiki):*:*:/*",
+      "tags": [
+        "topology"
+      ],
+      "steps": [
+        {
+          "name": "extract",
+          "urn": "{urn};tool=self:extract"
+        }
+      ]
+    },
+    {
+      "name": "move",
+      "label": "Move",
+      "icon": "arrow-merge-right",
+      "hint": "Move the section into another ticket or page, or under a section of one; nothing is left in its place",
+      "go": "Move",
+      "urn": "urn:tkt:(ticket|wiki):*:*:/*",
+      "tags": [
+        "structure"
+      ],
+      "ui": {
+        "ask": {
+          "to": {
+            "label": "Where to: a ticket or page urn, under a section of one with #section, right after a sibling with ;after= or ahead of one with ;before=; empty makes a new one below this, with no link left",
+            "placeholder": "a new one below this"
+          }
+        }
+      },
+      "steps": [
+        {
+          "name": "move",
+          "urn": "{urn};tool=self:move"
+        }
+      ]
+    },
+    {
+      "name": "compact-neighborhood",
+      "label": "Compact Neighborhood",
+      "icon": "fold-neighborhood",
+      "hint": "Merge the neighbors, at most 3 at a time, into the most recently updated of each group; the rest are closed as OBE",
+      "confirm": true,
+      "go": "Compact",
+      "urn": "urn:tkt:(ticket|wiki):*",
+      "tags": [
+        "topology"
+      ],
+      "steps": [
+        {
+          "name": "compact_neighborhood",
+          "urn": "{urn};tool=self:compact_neighborhood"
+        }
+      ]
+    },
+    {
+      "name": "comment-extract",
+      "label": "Replace description",
+      "icon": "navigation-up",
+      "hint": "Make the comment the ticket's description in place of what is there; the comment is removed",
+      "confirm": true,
+      "go": "Replace",
+      "urn": "urn:tkt:ticket:*:/*",
+      "by": [
+        "bot:user_story"
+      ],
+      "steps": [
+        {
+          "name": "extract",
+          "urn": "{urn};tool=self:extract"
+        }
+      ]
+    }
+  ],
   "services": {
     "hub": {
       "label": "Hub",
       "description": "websocketd in a container: one websocket per page, carrying each plugin's websocket.js as a named socket.",
       "enabled": true,
       "type": "managed",
-      "port": "{port}+9016",
       "cmd": [
         "tkt",
         "hub",
         "up"
+      ]
+    },
+    "pages": {
+      "label": "Pages",
+      "description": "Plugin pages from one process that stays up, which fossil's own program hands each request to.",
+      "enabled": true,
+      "type": "managed",
+      "port": "{port}+9019",
+      "cmd": [
+        "tkt",
+        "hub",
+        "pages"
       ]
     }
   }

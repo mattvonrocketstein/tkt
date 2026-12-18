@@ -19,6 +19,7 @@ import os  # noqa: E402
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 from pydantic_ai import Agent  # noqa: E402
 from pydantic_ai.mcp import MCPToolset  # noqa: E402
+from pydantic_ai.messages import ModelResponse  # noqa: E402
 from pydantic_ai.models.openai import OpenAIChatModel  # noqa: E402
 from pydantic_ai.providers.openai import OpenAIProvider  # noqa: E402
 
@@ -45,7 +46,18 @@ class Turn:
                 instructions=self.instructions or None,
                 toolsets=[mcp.filtered(lambda ctx, tool: tool.name in self.tools)],
             )
-            return {"reply": (await agent.run(self.text)).output}
+            result = await agent.run(self.text)
+            return {"reply": result.output, "spent": spent(result.all_messages())}
+
+
+def spent(messages):
+    """Each answer's model and usage, as the jobs ledger records them."""
+    usage = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+    return [
+        {"model": m.model_name, "usage": {k: getattr(m.usage, k, 0) for k in usage}}
+        for m in messages
+        if isinstance(m, ModelResponse) and m.usage is not None
+    ]
 
 
 def main():

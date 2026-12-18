@@ -280,11 +280,12 @@
   });
 
   /* Mobile hamburger (was RTD's wy-nav-top handler).  Bound on the document because the
-   * toggle lives OUTSIDE `.wy-menu-vertical`; toggles the sidebar shift. */
+   * toggle lives OUTSIDE `.wy-menu-vertical`; toggles the sidebar shift.  A click outside
+   * the open sidebar closes it, since the sidebar covers its toggles. */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest("[data-toggle='wy-nav-top']");
-    if (!t) { return; }
     var shift = document.querySelector("[data-toggle='wy-nav-shift']");
-    if (shift) { shift.classList.toggle('shift'); }
+    if (!shift) { return; }
+    if (e.target.closest("[data-toggle='wy-nav-top']")) { shift.classList.toggle('shift'); }
+    else if (!e.target.closest('.wy-nav-side')) { shift.classList.remove('shift'); }
   });
 })();

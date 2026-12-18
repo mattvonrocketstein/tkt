@@ -1,6 +1,6 @@
 {
   "about": "The urn grammar's examples, read by tests/test_urn.py for libtkt.urn.Urn and by tests/urn_check.js for plugins/ui/web/urn.js; a case belongs here before it belongs in code.",
-  "kinds": ["ticket", "wiki", "kanban", "irc", "plugin", "mcp", "src", "github"],
+  "kinds": ["ticket", "wiki", "kanban", "irc", "plugin", "mcp", "model", "src", "github"],
   "parse": [
     {"text": "urn:tkt:wiki:Some/Page", "kind": "wiki", "id": "Some/Page", "view": "", "canonical": "urn:tkt:wiki:Some/Page"},
     {"text": "urn:wiki:Some/Page", "kind": "wiki", "id": "Some/Page", "view": "", "canonical": "urn:tkt:wiki:Some/Page"},
@@ -8,9 +8,37 @@
     {"text": "wiki:Some/Page", "kind": "wiki", "id": "Some/Page", "view": "", "canonical": "urn:tkt:wiki:Some/Page"},
     {"text": "urn:tkt:wiki:Some/Page;view=irc", "kind": "wiki", "id": "Some/Page", "view": "irc", "canonical": "urn:tkt:wiki:Some/Page;view=irc"},
     {"text": "wiki:Some/Page;view=irc", "kind": "wiki", "id": "Some/Page", "view": "irc", "canonical": "urn:tkt:wiki:Some/Page;view=irc"},
+    {"text": "urn:tkt:ticket:abc;bot=Diagrammer", "kind": "ticket", "id": "abc", "view": "", "params": {"bot": "Diagrammer"}, "canonical": "urn:tkt:ticket:abc;bot=Diagrammer"},
+    {"text": "urn:tkt:ticket:abc#Alpha;TO=urn%3Atkt%3Awiki%3ANotes/Plan%23Next", "kind": "ticket", "id": "abc", "view": "", "params": {"at": "alpha", "to": "urn:tkt:wiki:Notes/Plan#Next"}, "canonical": "urn:tkt:ticket:abc:description:/alpha;to=urn:tkt:wiki:Notes/Plan%23Next"},
+    {"text": "wiki:Some/Page;bot=diagrammer;view=irc", "kind": "wiki", "id": "Some/Page", "view": "irc", "params": {"bot": "diagrammer"}, "canonical": "urn:tkt:wiki:Some/Page;view=irc;bot=diagrammer"},
+    {"text": "urn:tkt:ticket:abc;field=description;at=Design", "kind": "ticket", "id": "abc", "view": "", "params": {"at": "design"}, "canonical": "urn:tkt:ticket:abc:description:/design"},
+    {"text": "urn:tkt:ticket:abc#Design", "kind": "ticket", "id": "abc", "view": "", "params": {"at": "design"}, "canonical": "urn:tkt:ticket:abc:description:/design"},
+    {"text": "urn:tkt:ticket:abc:description:/Plan;tool=compact", "kind": "ticket", "id": "abc", "view": "", "params": {"at": "plan", "tool": "compact"}, "canonical": "urn:tkt:ticket:abc:description:/plan;tool=compact"},
+    {"text": "urn:tkt:ticket:abc:title", "kind": "ticket", "id": "abc", "view": "", "params": {"field": "title"}, "canonical": "urn:tkt:ticket:abc:title"},
+    {"text": "urn:tkt:wiki:Mail%3AHome:body", "kind": "wiki", "id": "Mail:Home", "view": "", "params": {"field": "body"}, "canonical": "urn:tkt:wiki:Mail%3AHome:body"},
+    {"text": "urn:tkt:wiki:Notes:Plan", "kind": "wiki", "id": "Notes:Plan", "view": "", "canonical": "urn:tkt:wiki:Notes%3APlan"},
+    {"text": "urn:tkt:ticket:abc:title;field=body", "none": true},
+    {"text": "urn:tkt:ticket:abc;field=description;pre=markdown.to_json;post=markdown.from_json", "kind": "ticket", "id": "abc", "view": "", "params": {"field": "description", "pre": "markdown.to_json", "post": "markdown.from_json"}, "canonical": "urn:tkt:ticket:abc:description;pre=markdown.to_json;post=markdown.from_json"},
+    {"text": "urn:tkt:ticket:abc#design;tool=compact", "kind": "ticket", "id": "abc", "view": "", "params": {"at": "design", "tool": "compact"}, "canonical": "urn:tkt:ticket:abc:description:/design;tool=compact"},
+    {"text": "urn:tkt:ticket:abc;comment=317", "kind": "ticket", "id": "abc", "view": "", "params": {"comment": "317"}, "canonical": "urn:tkt:ticket:abc:/317"},
+    {"text": "urn:tkt:ticket:abc:/317:/Design", "kind": "ticket", "id": "abc", "view": "", "params": {"comment": "317", "at": "design"}, "canonical": "urn:tkt:ticket:abc:/317:/design"},
+    {"text": "ticket:abc;comment=317;at=Design;tool=compact", "kind": "ticket", "id": "abc", "view": "", "params": {"comment": "317", "at": "design", "tool": "compact"}, "canonical": "urn:tkt:ticket:abc:/317:/design;tool=compact"},
+    {"text": "wiki:Some/Page#intro;view=irc", "kind": "wiki", "id": "Some/Page", "view": "irc", "params": {"at": "intro"}, "canonical": "urn:tkt:wiki:Some/Page:body:/intro;view=irc"},
+    {"text": "urn:tkt:ticket:abc#design;at=design", "kind": "ticket", "id": "abc", "view": "", "params": {"at": "design"}, "canonical": "urn:tkt:ticket:abc:description:/design"},
+    {"text": "urn:tkt:wiki:Has%23Hash", "kind": "wiki", "id": "Has#Hash", "view": "", "canonical": "urn:tkt:wiki:Has%23Hash"},
+    {"text": "urn:tkt:ticket:abc#", "none": true},
+    {"text": "urn:tkt:ticket:abc#design;at=other", "none": true},
+    {"text": "urn:tkt:ticket:abc#de%zzsign", "none": true},
+    {"text": "urn:tkt:ticket:abc;field=status;tool=aql", "kind": "ticket", "id": "abc", "view": "", "params": {"field": "status", "tool": "aql"}, "canonical": "urn:tkt:ticket:abc:status;tool=aql"},
+    {"text": "urn:tkt:ticket:abc:status;prompt=roles/planner", "kind": "ticket", "id": "abc", "view": "", "params": {"field": "status", "prompt": "roles/planner"}, "canonical": "urn:tkt:ticket:abc:status;prompt=roles/planner"},
+    {"text": "urn:tkt:ticket:abc;prompt=/x", "none": true},
+    {"text": "urn:tkt:ticket:abc;bot=x;bot=y", "none": true},
+    {"text": "urn:tkt:ticket:abc;=x", "none": true},
+    {"text": "urn:tkt:ticket:abc;bot=", "none": true},
     {"text": "urn:irc:Some/Channel", "kind": "irc", "id": "Some/Channel", "view": "", "canonical": "urn:tkt:irc:Some/Channel"},
     {"text": "ticket:20435bb456", "kind": "ticket", "id": "20435bb456", "view": "", "canonical": "urn:tkt:ticket:20435bb456"},
     {"text": "urn:tkt:mcp:prompts:roles/planner", "kind": "mcp", "id": "prompts:roles/planner", "view": "", "canonical": "urn:tkt:mcp:prompts:roles/planner"},
+    {"text": "urn:tkt:model:ollama:qwen3:latest", "kind": "model", "id": "ollama:qwen3:latest", "view": "", "canonical": "urn:tkt:model:ollama:qwen3:latest"},
     {"text": "urn:tkt:wiki:Has%20Space%3Bsemi", "kind": "wiki", "id": "Has Space;semi", "view": "", "canonical": "urn:tkt:wiki:Has%20Space%3Bsemi"},
     {"text": "urn:tkt:wiki:Ends.%2E", "kind": "wiki", "id": "Ends..", "view": "", "canonical": "urn:tkt:wiki:Ends.%2E"},
     {"text": "urn:tkt:wiki:100%25", "kind": "wiki", "id": "100%", "view": "", "canonical": "urn:tkt:wiki:100%25"},
@@ -25,7 +53,11 @@
     {"text": "tkt://irc/w-Some/Page", "none": true},
     {"text": "irc:///all", "none": true},
     {"text": "urn:tkt:wiki://Some/Page", "none": true},
-    {"text": "urn:tkt:wiki:", "none": true},
+    {"text": "urn:tkt:wiki:", "kind": "wiki", "id": "", "view": "", "canonical": "urn:tkt:wiki"},
+    {"text": "urn:tkt:wiki", "kind": "wiki", "id": "", "view": "", "canonical": "urn:tkt:wiki"},
+    {"text": "tkt:wiki;view=list", "kind": "wiki", "id": "", "view": "list", "canonical": "urn:tkt:wiki;view=list"},
+    {"text": "urn:tkt:kind:wiki", "kind": "wiki", "id": "", "view": "", "canonical": "urn:tkt:wiki"},
+    {"text": "wiki", "none": true},
     {"text": "urn:tkt:Wi_ki:x", "none": true},
     {"text": "urn:tkt:wiki:Page;view=", "none": true},
     {"text": "urn:isbn:0451450523", "none": true},
@@ -44,16 +76,37 @@
     {"text": "src:git:@abc", "none": true},
     {"text": "src:git:@abc:", "none": true},
     {"text": "src:Git:@abc:a.py", "none": true},
-    {"text": "github://owner/repo/a.md", "none": true}
+    {"text": "github://owner/repo/a.md", "none": true},
+    {"text": "urn:tkt:/", "kind": "", "id": "/", "view": "", "canonical": "urn:tkt:/"},
+    {"text": "tkt:/", "kind": "", "id": "/", "view": "", "canonical": "urn:tkt:/"},
+    {"text": "urn:tkt:report:recent-activity", "kind": "report", "id": "recent-activity", "view": "", "canonical": "urn:tkt:report:recent-activity"},
+    {"text": "tkt:report:by-tag;tag=serve", "kind": "report", "id": "by-tag", "view": "", "params": {"tag": "serve"}, "canonical": "urn:tkt:report:by-tag;tag=serve"},
+    {"text": "urn:tkt:report:wiki-pages;prefix=agents%2F%48ome", "kind": "report", "id": "wiki-pages", "view": "", "params": {"prefix": "agents/Home"}, "canonical": "urn:tkt:report:wiki-pages;prefix=agents/Home"},
+    {"text": "urn:tkt:report:RecentActivity;prefix=Agents", "kind": "report", "id": "RecentActivity", "view": "", "params": {"prefix": "Agents"}, "canonical": "urn:tkt:report:RecentActivity;prefix=Agents"},
+    {"text": "urn:tkt:/;view=timeline", "kind": "", "id": "/", "view": "timeline", "canonical": "urn:tkt:/;view=timeline"},
+    {"text": "urn:tkt:/;s=urn%20chip;view=search", "kind": "", "id": "/", "view": "search", "params": {"s": "urn chip"}, "canonical": "urn:tkt:/;view=search;s=urn%20chip"},
+    {"text": "urn:tkt:plugin:ui/console/urn", "kind": "plugin", "id": "ui/console/urn", "view": "", "canonical": "urn:tkt:plugin:ui/console/urn"},
+    {"text": "urn:tkt:ticket:abc;view=history", "kind": "ticket", "id": "abc", "view": "history", "canonical": "urn:tkt:ticket:abc;view=history"},
+    {"text": "urn:/", "none": true},
+    {"text": "/;view=timeline", "none": true},
+    {"text": "urn:tkt://", "none": true},
+    {"text": "urn:tkt:/reports", "none": true},
+    {"text": "urn:tkt:/;s=", "none": true},
+    {"text": "urn:tkt:/;s=a%zz", "none": true},
+    {"text": "urn:tkt:/;s=%ff", "none": true}
   ],
   "same": [
-    ["urn:tkt:wiki:Some/Page", "urn:wiki:Some/Page", "tkt:wiki:Some/Page", "wiki:Some/Page", "urn:tkt:wiki:Some/Page;view=irc"],
+    ["urn:tkt:/", "tkt:/", "urn:tkt:/;view=irc"],
+    ["urn:tkt:wiki:Some/Page", "urn:wiki:Some/Page", "tkt:wiki:Some/Page", "wiki:Some/Page", "urn:tkt:wiki:Some/Page;view=irc", "urn:tkt:wiki:Some/Page#intro"],
+    ["urn:tkt:ticket:abc", "urn:tkt:ticket:abc#design", "urn:tkt:ticket:abc;at=design"],
     ["urn:tkt:src:github:owner/repo@c3b91db:prompts/a.md", "github:owner/repo@c3b91db:prompts/a.md", "urn:tkt:github:owner/repo@c3b91db:prompts/a.md"],
     ["urn:tkt:src:git::a.py", "src:git:a.py", "urn:tkt:src:git:a.py", "src:git::a.py"],
     ["urn:tkt:src:git::a.py#L7", "src:git:a.py#7", "src:git::a.py#l7", "src:git::a.py#L7-L7"],
-    ["urn:tkt:src:git::a.py#L7-L9", "src:git:a.py#7-9", "src:git::a.py#L7-9"]
+    ["urn:tkt:src:git::a.py#L7-L9", "src:git:a.py#7-9", "src:git::a.py#L7-9"],
+    ["urn:tkt:src:fs::a.py", "urn:tkt:src:fs::a.py#Ticket.retire", "urn:tkt:src:fs::a.py;at=ticket.retire"]
   ],
   "differ": [
+    ["urn:tkt:src:fs::a.py#L7", "urn:tkt:src:fs::a.py#L7x"],
     ["urn:tkt:wiki:Some/Page", "urn:tkt:wiki:some/page"],
     ["urn:tkt:wiki:x", "urn:tkt:kanban:x"]
   ],
@@ -67,14 +120,16 @@
     {"text": "note: x, http://a.b/c and mywiki:Foo", "found": []},
     {"text": "wiki://Some/Page", "found": []},
     {"text": "see tkt://wiki/Some/Page and tkt://ticket/abc", "found": []},
-    {"text": "two:wiki:x", "found": []}
+    {"text": "two:wiki:x", "found": []},
+    {"text": "see urn:tkt:/;view=timeline.", "found": ["urn:tkt:/;view=timeline"]},
+    {"text": "see urn:tkt:report:open-tickets.", "found": ["urn:tkt:report:open-tickets"]}
   ],
   "encode": [
     {"kind": "wiki", "id": "Some/Page", "view": "", "canonical": "urn:tkt:wiki:Some/Page"},
     {"kind": "wiki", "id": "Has Space;semi", "view": "irc", "canonical": "urn:tkt:wiki:Has%20Space%3Bsemi;view=irc"},
     {"kind": "wiki", "id": "Why?", "view": "", "canonical": "urn:tkt:wiki:Why%3F"},
     {"kind": "wiki", "id": "100%", "view": "", "canonical": "urn:tkt:wiki:100%25"},
-    {"kind": "mcp", "id": "tools:tkt/harness/diagrammer", "view": "", "canonical": "urn:tkt:mcp:tools:tkt/harness/diagrammer"}
+    {"kind": "mcp", "id": "tools:tkt/planner/diagrammer", "view": "", "canonical": "urn:tkt:mcp:tools:tkt/planner/diagrammer"}
   ],
   "json": [
     {"from": "ticket:abc", "json": {"urn": "urn:tkt:ticket:abc", "kind": "ticket", "id": "abc", "view": ""}},
@@ -83,8 +138,48 @@
     {"from": {"urn": "src:git::a:b.txt"}, "json": {"urn": "urn:tkt:src:git::a:b.txt", "kind": "src", "id": "git::a:b.txt", "view": "", "provider": "git", "meta": "", "path": "a:b.txt", "ref": "", "lines": ""}},
     {"from": "src:git:@v1:a.py#10-20", "json": {"urn": "urn:tkt:src:git:@v1:a.py#L10-L20", "kind": "src", "id": "git:@v1:a.py#L10-L20", "view": "", "provider": "git", "meta": "@v1", "path": "a.py", "ref": "v1", "lines": "L10-L20"}},
     {"from": "urn:tkt:mcp:prompts:roles/planner", "json": {"urn": "urn:tkt:mcp:prompts:roles/planner", "kind": "mcp", "id": "prompts:roles/planner", "view": "", "primitive": "prompts", "name": "roles/planner"}},
+    {"from": "urn:tkt:model:ollama:qwen3:latest", "json": {"urn": "urn:tkt:model:ollama:qwen3:latest", "kind": "model", "id": "ollama:qwen3:latest", "view": "", "backend": "ollama", "model": "qwen3:latest"}},
+    {"from": "tkt:/;view=search;s=chip", "json": {"urn": "urn:tkt:/;view=search;s=chip", "kind": "", "id": "/", "view": "search", "params": {"s": "chip"}}},
+    {"from": "tkt:report:by-tag;tag=serve", "json": {"urn": "urn:tkt:report:by-tag;tag=serve", "kind": "report", "id": "by-tag", "view": "", "params": {"tag": "serve"}}},
     {"from": {"kind": "src", "id": "x"}, "none": true},
     {"from": {"kind": "", "id": "abc"}, "none": true},
     {"from": 7, "none": true}
-  ]
+  ],
+  "routes": {
+    "table": {
+      "comment": {"routes": {"": "/ext/tkt/plugin/ticket/comment/{id}"}},
+      "ticket": {"routes": {"": "/tktview/{id}", "edit": "/tktedit/{id}", "related": "/ext/tkt/plugin/ticket/{path}/related"}},
+      "wiki": {"routes": {"": "/wiki?name={id}", "history": "/whistory?name={id}", "related": "/ext/tkt/plugin/wiki/{path}/related"}},
+      "src": {"routes": {"symbolist": "/ext/tkt/plugin/planner/symbolist/{src}?line={line}"}}
+    },
+    "short": {"wiki": "/w", "ticket": "/t"},
+    "unroute": [
+      {"path": "/tktview/01a163652c", "urn": "urn:tkt:ticket:01a163652c"},
+      {"path": "/tktview", "query": {"name": "01a163652c"}, "urn": "urn:tkt:ticket:01a163652c"},
+      {"path": "/tktedit/01a163652c", "urn": "urn:tkt:ticket:01a163652c;view=edit"},
+      {"path": "/wiki", "query": {"name": "Home Page"}, "urn": "urn:tkt:wiki:Home%20Page"},
+      {"path": "/wiki/notes/Card", "urn": "urn:tkt:wiki:notes/Card"},
+      {"path": "/whistory", "query": {"name": "X"}, "urn": "urn:tkt:wiki:X;view=history"},
+      {"path": "/ext/tkt/plugin/ticket/comment/5", "urn": "urn:tkt:comment:5"},
+      {"path": "/ext/tkt/plugin/ticket/comment/5/x", "urn": null},
+      {"path": "/tktview", "urn": null},
+      {"path": "/timeline", "urn": null},
+      {"path": "/wikiedit", "query": {"name": "X"}, "urn": null},
+      {"path": "/ext/tkt/plugin/ticket/01a163652c/related", "urn": "urn:tkt:ticket:01a163652c;view=related"},
+      {"path": "/ext/tkt/plugin/wiki/notes/Card/related", "urn": "urn:tkt:wiki:notes/Card;view=related"}
+    ],
+    "href": [
+      {"urn": "urn:tkt:ticket:01a163652c", "href": "/tktview/01a163652c"},
+      {"urn": "urn:tkt:ticket:01a163652c;view=related", "href": "/ext/tkt/plugin/ticket/01a163652c/related"},
+      {"urn": "urn:tkt:wiki:Home%20Page", "href": "/wiki?name=Home%20Page"},
+      {"urn": "urn:tkt:wiki:notes/Card;view=related", "href": "/ext/tkt/plugin/wiki/notes/Card/related"},
+      {"urn": "urn:tkt:wiki:X;view=edit", "href": ""}
+    ],
+    "long": [
+      {"path": "/w/notes/Card", "site": "", "long": "/ext/tkt/plugin/wiki/notes/Card"},
+      {"path": "/t", "site": "", "long": "/ext/tkt/plugin/ticket"},
+      {"path": "/site/w", "site": "/site", "long": "/site/ext/tkt/plugin/wiki"},
+      {"path": "/wx", "site": "", "long": "/wx"}
+    ]
+  }
 }

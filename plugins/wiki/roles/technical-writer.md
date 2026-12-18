@@ -83,6 +83,9 @@ Never:
 - Hedge without reason: "might", "could potentially", "in some cases" — if uncertain, say why and
   what the condition is.
 - Use passive voice in instructions.
+- Narrate the journey. Document what the thing does, not how it came to be: no reasons a choice
+  was made, no history, no status of the work. Wrong: "Processes, each with the reason it was
+  picked:" or "It only reads for now." Right: "Processes it stops:"
 - Start consecutive sentences with the same word.
 
 ## Code examples

@@ -1,0 +1,192 @@
+/* the call graph's controls: one toolbar of ruled groups, nav, query, filters and view, each wrapping whole; open knobs take a row under it */
+.tkt-callgraph-panel {
+  padding: 5px 10px;
+  border: 1px solid var(--tkt-graph-edge);
+  border-bottom: 0;
+  background: var(--tkt-graph-panel);
+  color: var(--tkt-graph-text);
+  font: 12px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+.tkt-callgraph-panel.tkt-busy { opacity: .6; cursor: progress; }
+
+.tkt-callgraph-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
+.tkt-callgraph-toolbar > div:not(.tkt-graph-knobs) { display: flex; flex-wrap: nowrap; align-items: center; gap: 0 8px; min-height: 26px; padding: 0 8px; border-left: 1px solid var(--tkt-graph-edge); }
+.tkt-callgraph-toolbar > div:first-child { padding-left: 2px; border-left: 0; }
+.tkt-callgraph-toolbar > .tkt-callgraph-view { margin-left: auto; padding-right: 2px; gap: 0 6px; }
+.tkt-callgraph-toolbar > .tkt-callgraph-view:empty { display: none; }
+.tkt-callgraph-toolbar > .tkt-graph-knobs { flex: 1 0 100%; margin: 6px 0 2px; padding: 8px 2px 2px; border-left: 0; border-top: 1px dashed var(--tkt-graph-edge); }
+.tkt-callgraph-toolbar > .tkt-graph-knobs[hidden] { display: none; }
+
+.tkt-callgraph-modes label, .tkt-callgraph-filters label {
+  display: inline-flex; align-items: center; gap: 4px; margin: 0; color: var(--tkt-graph-text); white-space: nowrap;
+}
+.tkt-callgraph-modes label { font-weight: 600; color: var(--tkt-graph-muted); }
+.tkt-callgraph-filters label { font-weight: 500; cursor: pointer; }
+.tkt-callgraph-filters input { accent-color: var(--tkt-graph-accent); margin: 0; }
+/* the filters' dropdown: a pill like the selects, its list of checkboxes floating under it */
+.tkt-callgraph-filtermenu { position: relative; }
+.tkt-callgraph-filtermenu > summary {
+  list-style: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; box-sizing: border-box; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px;
+  background: var(--tkt-graph-tag-bg); color: var(--tkt-graph-accent); font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.tkt-callgraph-filtermenu > summary::-webkit-details-marker { display: none; }
+.tkt-callgraph-filtermenu > summary::after {
+  content: ""; width: 12px; height: 12px; background-color: currentColor;
+  -webkit-mask: url("/uv/plugin/ui/icons/chevron-down.svg") center / contain no-repeat; mask: url("/uv/plugin/ui/icons/chevron-down.svg") center / contain no-repeat;
+}
+.tkt-callgraph-filtermenu > summary:hover, .tkt-callgraph-filtermenu[open] > summary { border-color: var(--tkt-graph-accent); }
+.tkt-callgraph-filtercount { font-weight: 400; color: var(--tkt-graph-label); }
+.tkt-callgraph-filterlist {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px;
+  border: 1px solid var(--tkt-graph-edge); border-radius: 6px; background: var(--tkt-graph-panel); box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+}
+.tkt-callgraph-view .tkt-callgraph-lamps { gap: 2px; }
+
+/* each mode led by its icon from the ui plugin's set, masked to the text's color */
+.tkt-callgraph-modes label::before {
+  content: ""; width: 15px; height: 15px; background-color: currentColor; opacity: .75;
+  -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+}
+/* the reader's one-line description repeats the body's first line, which says more */
+.tkt-callgraph .tkt-graph-reader .tkt-graph-desc { display: none; }
+/* with the symbol's chip as its title, the reader drops what the chip already says: the type and kind tags, and the body's line of where it is */
+.tkt-callgraph .tkt-graph-reader.is-chipped .tkt-graph-title { font-size: 1em; }
+.tkt-callgraph .tkt-graph-reader.is-chipped .tkt-graph-tag:not(:nth-child(2)) { display: none; }
+.tkt-callgraph .tkt-graph-reader.is-chipped .tkt-graph-body > .markdown > p:first-child { display: none; }
+.tkt-callgraph .tkt-graph-reader.is-chipped .tkt-graph-headline { margin-bottom: 4px; }
+/* the center node's color is nord's red, so its node, its ball and its icon agree */
+.tkt-graph.tkt-callgraph { --tkt-graph-type-center: var(--tkt-graph-center); }
+/* incoming and outgoing as one head each, ball, checkbox, label and count, a chevron on the outer side opening the whole list in the drawer */
+.tkt-callgraph :is(.tkt-graph-bar, .tkt-callgraph-center) .tkt-graph-group-items { display: none; }
+.tkt-callgraph :is(.tkt-graph-bar, .tkt-callgraph-center, .tkt-graph-links) .tkt-graph-group-head { display: inline-flex; align-items: center; text-decoration: none; }
+.tkt-callgraph :is(.tkt-graph-bar, .tkt-callgraph-center, .tkt-graph-links) .tkt-graph-group-head::after { content: none; }
+.tkt-callgraph-count { margin-left: .4em; font-weight: 400; color: var(--tkt-graph-label); }
+.tkt-graph.tkt-callgraph :is(.tkt-graph-bar, .tkt-callgraph-center, .tkt-graph-links) .tkt-graph-group .tkt-callgraph-expand:not(#tkt-none) {
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin: 0 0 0 6px; padding: 0;
+  border: 1px solid transparent; border-radius: 4px; background: none; box-shadow: none; cursor: pointer;
+}
+.tkt-graph.tkt-callgraph .tkt-callgraph-center .tkt-graph-group[data-type="up"] .tkt-callgraph-expand:not(#tkt-none) { margin: 0 6px 0 0; }
+.tkt-callgraph-expand::before {
+  content: ""; width: 14px; height: 14px; background-color: var(--tkt-graph-accent); transform: rotate(-90deg); transition: transform .15s ease;
+  -webkit-mask: url("/uv/plugin/ui/icons/chevron-down.svg") center / contain no-repeat; mask: url("/uv/plugin/ui/icons/chevron-down.svg") center / contain no-repeat;
+}
+/* outgoing mirrors incoming: its label and count, then its chevron, its checkbox and its ball */
+.tkt-callgraph-center .tkt-graph-group[data-type="down"] .tkt-callgraph-count { order: 1; }
+.tkt-graph.tkt-callgraph .tkt-callgraph-center .tkt-graph-group[data-type="down"] .tkt-callgraph-expand:not(#tkt-none) { order: 2; margin: 0 6px; }
+.tkt-callgraph-center .tkt-graph-group[data-type="down"] .tkt-callgraph-side { order: 3; margin: 0 6px 0 0; }
+.tkt-callgraph-center .tkt-graph-group[data-type="down"] .tkt-graph-swatch { order: 4; margin: 0; }
+/* incoming's chevron points left, outward, as outgoing's points right */
+.tkt-callgraph .tkt-graph-group[data-type="up"] .tkt-callgraph-expand::before { transform: rotate(90deg); }
+.tkt-graph.tkt-callgraph :is(.tkt-graph-bar, .tkt-callgraph-center, .tkt-graph-links) .tkt-graph-group .tkt-callgraph-expand:not(#tkt-none):hover { border-color: var(--tkt-graph-edge); }
+.tkt-graph.tkt-callgraph .tkt-callgraph-center .tkt-graph-group.is-drawn .tkt-callgraph-expand:not(#tkt-none),
+.tkt-graph.tkt-callgraph .tkt-graph-links .tkt-graph-group.is-open .tkt-callgraph-expand:not(#tkt-none) { background: var(--tkt-graph-tag-bg); }
+.tkt-callgraph .tkt-graph-group:is(.is-drawn, .is-open) .tkt-callgraph-expand::before { transform: none; }
+/* in the reader, the lists' heads in one row, an open list beneath the row one chip a line */
+.tkt-callgraph .tkt-graph-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); align-items: center; gap: 4px 12px; }
+.tkt-callgraph .tkt-graph-links .tkt-graph-group-head { min-width: 0; white-space: nowrap; }
+.tkt-callgraph .tkt-graph-reader .tkt-graph-links { margin: 0; padding-top: 6px; }
+.tkt-callgraph .tkt-graph-reader .tkt-callgraph-links-rail { margin-left: 1.2em; }.tkt-callgraph .tkt-graph-reader pre.tkt-md-code, .tkt-callgraph .tkt-graph-reader pre.tkt-md-code > code { white-space: pre; overflow-x: auto; }
+.tkt-callgraph .tkt-graph-links .tkt-graph-group.is-empty .tkt-graph-group-head { opacity: .45; }
+.tkt-graph.tkt-callgraph .tkt-graph-links .tkt-graph-group.is-empty .tkt-callgraph-expand:not(#tkt-none) { cursor: default; border-color: transparent; }
+.tkt-callgraph .tkt-graph-links .tkt-graph-group { display: contents; }
+.tkt-callgraph .tkt-graph-links .tkt-graph-group-items { display: none; }
+.tkt-callgraph .tkt-graph-links .tkt-graph-group.is-open .tkt-graph-group-items { order: 1; grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 2px 0 8px 1.2em; }
+.tkt-callgraph .tkt-graph-links .tkt-graph-group.is-open .tkt-graph-group-items > a { max-width: 100%; }
+.tkt-callgraph .tkt-graph-drawer-items { gap: 4px 6px; }
+
+.tkt-callgraph-side { margin: 0 6px 0 0; text-decoration: none; vertical-align: -.1em; accent-color: var(--tkt-graph-accent); cursor: pointer; }
+.tkt-callgraph-side:disabled { opacity: .5; cursor: default; }
+.tkt-callgraph-modes [data-mode="hops"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 19a2 2 0 1 0 4 0a2 2 0 0 0 -4 0'/%3E%3Cpath d='M19 7a2 2 0 1 0 0 -4a2 2 0 0 0 0 4z'/%3E%3Cpath d='M11 19h5.5a3.5 3.5 0 0 0 0 -7h-8a3.5 3.5 0 0 1 0 -7h4.5'/%3E%3C/svg%3E"); }
+.tkt-callgraph-modes [data-mode="kinds"] { --icon: url("/uv/plugin/ui/icons/cube-grid.svg"); }
+.tkt-callgraph-modes [data-mode="zoom"] { --icon: url("/uv/plugin/ui/icons/search.svg"); }
+.tkt-callgraph-modes [data-mode="resolve"] { --icon: url("/uv/plugin/ui/icons/gps.svg"); }
+/* symbol chips in the src chip's manner: a faint frost tile, the kind dim before a colon, the name bold and glowing, the file after an at sign */
+.tkt-callgraph .tkt-callgraph-chip {
+  display: inline-flex; align-items: baseline; gap: 0; padding: 0 .35em; border: 1px solid transparent; border-radius: 4px;
+  background: color-mix(in srgb, var(--tkt-graph-accent) 8%, transparent); color: var(--tkt-graph-accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85em; white-space: nowrap;
+}
+.tkt-callgraph .tkt-callgraph-kind, .tkt-callgraph .tkt-callgraph-colon, .tkt-callgraph .tkt-callgraph-scope { color: var(--tkt-graph-accent); opacity: .6; }
+.tkt-callgraph .tkt-callgraph-name { color: var(--tkt-graph-accent); font-weight: 700; text-shadow: 0 0 6px color-mix(in srgb, var(--tkt-graph-accent) 55%, transparent); }
+.tkt-callgraph .tkt-callgraph-at { color: var(--tkt-graph-label); }
+.tkt-callgraph .tkt-graph-drawer-items .tkt-graph-page { max-width: none; }
+.tkt-callgraph .tkt-graph-drawer-head { display: none; }
+/* in columns the pages pane is wide enough for a whole chip, and a longer one is cut at its file */
+.tkt-graph.tkt-callgraph:not(.is-rows) .tkt-graph-pages { max-width: min(30rem, 34vw); }
+.tkt-graph.tkt-callgraph:not(.is-rows) .tkt-graph-drawer-items .tkt-graph-page { display: flex; min-width: 0; }
+.tkt-graph.tkt-callgraph:not(.is-rows) .tkt-graph-drawer-items .tkt-callgraph-chip { min-width: 0; max-width: 100%; overflow: hidden; }
+.tkt-graph.tkt-callgraph:not(.is-rows) .tkt-graph-bar .tkt-graph-group-head { white-space: nowrap; }
+.tkt-callgraph .tkt-graph-links a.tkt-graph-chip { max-width: none; padding: 0; background: none; text-decoration: none; }
+.tkt-callgraph .tkt-graph-links a.tkt-graph-chip:hover { outline: 0; }
+.tkt-callgraph a:hover .tkt-callgraph-chip, .tkt-callgraph a.is-on .tkt-callgraph-chip { border-color: var(--tkt-graph-accent); }
+
+/* the layout's lamps: mode lamps, the one in force lit */
+.tkt-callgraph-lamps { display: inline-flex; gap: 4px; }
+
+/* the selects as frost pills, over the skin's own select */
+.tkt-callgraph-panel .tkt-callgraph-modes select:not(#tkt-none) {
+  appearance: none; -webkit-appearance: none; box-sizing: border-box; height: 22px; margin: 0;
+  font: inherit; font-weight: 600; line-height: 16px; letter-spacing: normal; text-transform: none;
+  color: var(--tkt-graph-accent); background: var(--tkt-graph-tag-bg); border: 1px solid transparent; border-radius: 6px; box-shadow: none;
+  padding: 2px 6px; cursor: pointer;
+}
+.tkt-callgraph-panel .tkt-callgraph-modes select:not(#tkt-none):hover, .tkt-callgraph-panel .tkt-callgraph-modes select:not(#tkt-none):focus-visible { border-color: var(--tkt-graph-accent); outline: none; }
+
+/* the center moves out of the in and out bar to a bar of its own, centered over the canvas's top */
+.tkt-callgraph .tkt-graph-bar .tkt-graph-group[data-type="center"] { display: none; }
+.tkt-callgraph-center {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 1; display: flex; justify-content: safe center; align-items: center; flex-wrap: wrap; gap: 4px 8px; overflow: hidden;
+  padding: 4px 10px; border-bottom: 1px solid var(--tkt-graph-edge); background: var(--tkt-graph-bg); color: var(--tkt-graph-text);
+  font: 12px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; white-space: nowrap;
+}
+.tkt-callgraph-center[hidden] { display: none; }
+.tkt-callgraph-center-mid { display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; }
+.tkt-callgraph-center-mid > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tkt-callgraph-center-mid > .tkt-callgraph-center-head { flex: none; }
+/* incoming floated left and outgoing right of the center, each taking an equal share of the row */
+.tkt-callgraph-center-side { flex: 1 1 0; display: flex; min-width: max-content; }
+.tkt-callgraph-center-side[data-side="down"] { justify-content: flex-end; }
+.tkt-callgraph-center .tkt-graph-group { margin: 0; }
+.tkt-callgraph-center-head { font-weight: 700; color: var(--tkt-graph-heading); text-decoration: underline; text-underline-offset: 3px; }
+.tkt-callgraph-center-head .tkt-graph-swatch { background-color: var(--tkt-graph-key-center, var(--tkt-graph-center)); margin-right: 6px; }
+/* the pages pane holds only the drawer now, so it shows only while the drawer is open */
+.tkt-callgraph .tkt-graph-pages:has(> .tkt-graph-drawer[hidden]), .tkt-callgraph .tkt-graph-pages:has(> .tkt-graph-drawer[hidden]) + .tkt-graph-split { display: none; }
+/* a full chip: the at sign and the whole path and lines as a link, the folder dimmed */
+.tkt-callgraph .tkt-callgraph-chip.is-full { padding: 1px .45em; font-size: 12px; cursor: pointer; min-width: 0; }
+.tkt-callgraph .tkt-callgraph-chip.is-full:hover { border-color: var(--tkt-graph-accent); }
+.tkt-callgraph .tkt-callgraph-sep { margin: 0 .45em; }
+.tkt-callgraph .tkt-callgraph-chip.is-full a.tkt-callgraph-at:not(#tkt-none) { margin: 0; color: var(--tkt-graph-muted); text-decoration: underline dotted; text-underline-offset: 2px; overflow: hidden; text-overflow: ellipsis; }
+.tkt-callgraph .tkt-callgraph-chip.is-full a.tkt-callgraph-at:not(#tkt-none):hover { color: var(--tkt-graph-accent); }
+.tkt-callgraph .tkt-callgraph-dir { color: var(--tkt-graph-label); }
+.tkt-callgraph .tkt-callgraph-sep { color: var(--tkt-graph-muted); opacity: .55; }
+
+/* the trace bar along the canvas's foot: back, the steps as breadcrumbs split by chevrons, next */
+.tkt-callgraph-trace {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 3px 10px;
+  border-top: 1px solid var(--tkt-graph-edge); background: var(--tkt-graph-bg); color: var(--tkt-graph-text);
+  font: 12px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+.tkt-callgraph-crumbs { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.tkt-callgraph-crumbs.is-empty { justify-content: center; color: var(--tkt-graph-label); font-style: italic; }
+.tkt-callgraph-trace .tkt-callgraph-crumb:not(#tkt-none) {
+  appearance: none; -webkit-appearance: none; flex: 0 0 auto; height: 20px; margin: 0; padding: 0 6px; border: 0; border-radius: 4px; box-shadow: none;
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: none; letter-spacing: normal; color: var(--tkt-graph-muted) !important; background: none; cursor: pointer;
+}
+.tkt-callgraph-crumb + .tkt-callgraph-crumb::before { content: "›"; margin: 0 8px 0 -2px; color: var(--tkt-graph-sep); font-family: Inter, sans-serif; }
+.tkt-callgraph-trace .tkt-callgraph-crumb:not(#tkt-none):hover { color: var(--tkt-graph-accent) !important; }
+.tkt-callgraph-trace .tkt-callgraph-crumb.is-on:not(#tkt-none) { color: var(--tkt-graph-bright) !important; font-weight: 700; background: var(--tkt-graph-tag-bg); }
+
+/* back and next as bold text by a masked chevron, over the skin's own button */
+.tkt-callgraph-trace .tkt-callgraph-step:not(#tkt-none) {
+  appearance: none; -webkit-appearance: none; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 22px; margin: 0; padding: 0;
+  font: inherit; font-weight: 700; letter-spacing: .04em; text-transform: none; color: var(--tkt-graph-text) !important;
+  background: none; border: 0; box-shadow: none; cursor: pointer;
+}
+.tkt-callgraph-step::before, .tkt-callgraph-step::after {
+  width: 15px; height: 15px; background-color: currentColor; opacity: .75;
+  -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+}
+.tkt-callgraph-step[data-step="-1"]::before { content: ""; --icon: url("/uv/plugin/ui/icons/chevron-left.svg"); }
+.tkt-callgraph-step[data-step="1"]::after { content: ""; --icon: url("/uv/plugin/ui/icons/chevron-left.svg"); transform: scaleX(-1); }
+.tkt-callgraph-trace .tkt-callgraph-step:not(#tkt-none):hover:not(:disabled) { color: var(--tkt-graph-accent) !important; }
+.tkt-callgraph-trace .tkt-callgraph-step:not(#tkt-none):disabled { opacity: .35; cursor: default; }

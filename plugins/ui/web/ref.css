@@ -9,26 +9,112 @@ a.tkt-ref::after {
 }
 a.tkt-ref:hover::after { opacity: .9; }
 
+/* the bcp-14 key words, painted by level in the severities' colors: a requirement red, a recommendation amber, an option blue; a prohibition is tinted */
+::highlight(tkt-bcp-must) { color: #a3424b; }
+::highlight(tkt-bcp-must-not) { color: #a3424b; background-color: color-mix(in srgb, #a3424b 16%, transparent); }
+::highlight(tkt-bcp-should) { color: #8a6a12; }
+::highlight(tkt-bcp-should-not) { color: #8a6a12; background-color: color-mix(in srgb, #8a6a12 16%, transparent); }
+::highlight(tkt-bcp-may) { color: #4a6d91; }
+html[data-theme=dark] ::highlight(tkt-bcp-must) { color: #bf616a; }
+html[data-theme=dark] ::highlight(tkt-bcp-must-not) { color: #bf616a; background-color: color-mix(in srgb, #bf616a 16%, transparent); }
+html[data-theme=dark] ::highlight(tkt-bcp-should) { color: #ebcb8b; }
+html[data-theme=dark] ::highlight(tkt-bcp-should-not) { color: #ebcb8b; background-color: color-mix(in srgb, #ebcb8b 16%, transparent); }
+html[data-theme=dark] ::highlight(tkt-bcp-may) { color: #81a1c1; }
+
 /* a urn's parts; the scheme, kind, provider and ref are kept but hidden unless a variation shows them */
 .tkt-ref-urn { display: none; }
 .tkt-ref-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
 .tkt-ref-chip .tkt-ref-sep { opacity: .5; }
 
 /* a urn found in text: its kind, or a src urn's provider, then its last segment; the whole urn is its title */
-.tkt-ref-chip-compact { display: inline-flex; align-items: baseline; padding: 0 .35em; border-radius: 4px; font-size: .9em;
+.tkt-ref-chip-compact { display: inline-flex; align-items: baseline; text-indent: 0; padding: 0 .35em; border-radius: 4px; font-size: .9em;
   background: color-mix(in srgb, currentColor 8%, transparent); color: inherit; text-decoration: none; }
 a.tkt-ref-chip-compact:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
-.tkt-ref-chip-compact .tkt-ref-kind, .tkt-ref-chip-compact .tkt-ref-provider { display: inline; opacity: .55; }
-.tkt-ref-chip-src .tkt-ref-kind { display: none; }
+.tkt-ref-chip-compact :is(.tkt-ref-kind, .tkt-ref-colon-kind, .tkt-ref-provider, .tkt-ref-colon-provider) { display: inline; opacity: .55; }
+.tkt-ref-chip-src :is(.tkt-ref-kind, .tkt-ref-colon-kind) { display: none; }
+/* an mcp tool's name: its icon and mcp dimmed, the server dimmed, the tool its leaf; the colon and slash between them fainter */
+.tkt-ref-chip-mcp-name > .tkt-ref-colon { opacity: .3; }
 .tkt-ref-chip-compact .tkt-ref-dir, .tkt-ref-chip-compact .tkt-ref-sep { display: none; }
 .tkt-ref-chip-compact .tkt-ref-leaf { font-weight: 600; }
+/* a dereferenced chip names the resource whose body it heads, so it keeps its whole path */
+.tkt-ref-chip-deref .tkt-ref-dir, .tkt-ref-chip-deref .tkt-ref-sep { display: inline; }
+/* the tracker's own urn shows each param, its key dimmed */
+.tkt-ref-chip-compact :is(.tkt-ref-key, .tkt-ref-value, .tkt-ref-semi) { display: inline; }
+.tkt-ref-chip-compact .tkt-ref-key { opacity: .55; }
+:where(html:not([data-theme=dark])) .tkt-ref-chip-compact :is(.tkt-ref-kind, .tkt-ref-colon-kind, .tkt-ref-provider, .tkt-ref-colon-provider, .tkt-ref-key) { opacity: .75; }
+.tkt-ref-params { display: inline-block; margin-left: .4em; min-width: 0; max-width: 14em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-size: .8em; opacity: .6; }
+.tkt-ref-param-key { opacity: .7; }
+.tkt-ref-tool { display: inline-flex; align-items: center; gap: .2em; margin-right: .4em; }
+.tkt-ref-tool-open { display: inline-flex; opacity: .6; }
+.tkt-ref-tool-open[role="link"] { cursor: pointer; }
+.tkt-ref-tool-open[role="link"]:is(:hover, :focus-visible) { opacity: 1; }
+.tkt-ref-tool .tkt-ui-icon { width: .9em; height: .9em; }
+/* in a job chip, the tool's name takes the job's state */
+.tkt-job-chip[data-job-state="ok"] .tkt-ref-tool-name { color: var(--tkt-status-ok); }
+.tkt-job-chip[data-job-state="bad"] .tkt-ref-tool-name { color: var(--tkt-status-bad); }
+.tkt-job-chip[data-job-state="run"] .tkt-ref-tool-name { color: #81a1c1; }
+.tkt-job-chip[data-job-state="dead"] .tkt-ref-tool-name { color: var(--tkt-status-idle); }
+.tkt-ref-chip-compact .tkt-ref-root + .tkt-ref-semi { display: none; }
 
+/* a dereferenced chip: a compact chip with a dim blue glow, led by its bang */
+html .tkt-ref-chip-deref { background: color-mix(in srgb, #81a1c1 12%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #81a1c1 30%, transparent), 0 0 6px color-mix(in srgb, #81a1c1 35%, transparent); }
+html a.tkt-ref-chip-deref:hover { background: color-mix(in srgb, #81a1c1 20%, transparent); }
+/* in a card's label it reads like the other cards' meta: no box, no glow */
+html .tkt-card-label .tkt-ref-chip-deref { padding: 0; background: none; box-shadow: none; }
+.tkt-ref-chip-deref > .tkt-ref-bang { margin-right: .12em; font-weight: 650; color: var(--tkt-accent, #88c0d0); }
 /* the subtitle's chip: larger, its path leading, the other parts dimmed */
 .tkt-ref-chip-subtitle { display: inline-flex; align-items: baseline; gap: 0; font-size: 15px; letter-spacing: -.01em;
   padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, currentColor 7%, transparent); }
 .tkt-ref-chip-subtitle .tkt-ref-urn { display: inline; opacity: .45; font-size: .82em; font-weight: 400; }
+.tkt-ref-chip-subtitle .tkt-ref-colon { margin: 0 .16em; opacity: .28; }
+:where(html:not([data-theme=dark])) .tkt-ref-chip-subtitle .tkt-ref-urn { opacity: .68; }
+:where(html:not([data-theme=dark])) .tkt-ref-chip-subtitle .tkt-ref-colon { opacity: .5; }
+.tkt-ref-chip-subtitle .tkt-ref-sep { margin: 0 .14em; opacity: .4; }
+.tkt-ref-chip-subtitle .tkt-ref-semi { margin: 0 .1em 0 .3em; }
 .tkt-ref-chip-subtitle .tkt-ref-dir { opacity: .8; font-weight: 500; }
 .tkt-ref-chip-subtitle .tkt-ref-leaf { font-weight: 650; }
+/* a chip too long for the subtitle gives up its folders' width first, so its leaf, its params and its buttons stay whole */
+.tkt-ref-chip-subtitle { max-width: 100%; min-width: 0; box-sizing: border-box; }
+.tkt-ref-chip-subtitle > * { flex-shrink: 0; }
+.tkt-ref-chip-subtitle > .tkt-ref-dir { flex-shrink: 1; min-width: 1.2em; overflow: hidden; text-overflow: ellipsis; }
+.tkt-ref-chip-subtitle > :is(.tkt-ref-urn, .tkt-ref-colon):not(.tkt-ref-key) { flex-shrink: 4; min-width: 0; overflow: hidden; }
+/* the location bar: dimmest at its start, its path brighter, its leaf a dim blue */
+.tkt-ref-chip.tkt-locbar > .tkt-ref-dir { opacity: 1; }
+.tkt-ref-chip.tkt-locbar > .tkt-ref-sep { opacity: .6; }
+:where(html:not([data-theme=dark])) .tkt-ref-chip.tkt-locbar > .tkt-ref-sep { opacity: .75; }
+.tkt-ref-chip.tkt-locbar > .tkt-locbar-leaf { color: #47637f; opacity: 1; }
+html[data-theme=dark] .tkt-ref-chip.tkt-locbar > .tkt-locbar-leaf { color: #7f97ae; }/* the location bar as a composer: its urn so far, a block caret, the completion ghosted after it, and the hits below */
+.tkt-locbar-composer { position: relative; display: inline-flex; align-items: baseline; font-family: ui-monospace, monospace; white-space: pre; outline: none; caret-color: transparent; }
+.tkt-locbar-typed { color: #5b7896; }
+.tkt-locbar-ghost { opacity: .4; }
+.tkt-locbar-caret { display: inline-block; width: .6em; height: 1.1em; align-self: center; background: currentColor; animation: tkt-locbar-blink 1s steps(1) infinite; }
+.tkt-locbar-composer:not(:focus) .tkt-locbar-caret { animation: none; opacity: .3; }
+@keyframes tkt-locbar-blink { 50% { opacity: 0; } }
+.tkt-locbar-hits { position: fixed; z-index: 1000; max-height: 18em; overflow: auto; margin: 2px 0 0; padding: 2px 0; list-style: none; background: var(--bg, #fff); border: 1px solid rgba(128, 128, 128, .35); border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .15); }
+.tkt-locbar-hits:empty { display: none; }
+.tkt-locbar-hits > li { display: flex; gap: 1.5em; justify-content: space-between; padding: 1px 8px; cursor: pointer; }
+.tkt-locbar-hit-title { opacity: .55; font-family: system-ui, sans-serif; }
+.tkt-locbar-hits > li[aria-selected=true] { background: rgba(64, 140, 255, .15); }
+.tkt-locbar-hit-title { margin-left: 1em; opacity: .55; font-family: system-ui, sans-serif; }
+html[data-theme=dark] .tkt-locbar-typed { color: #7f97ae; }
+/* a proto ahead of the typed text: a terminal's prompt, bold and dim, with its text in the page's own ink */
+.tkt-locbar-proto { padding: .2em .4em .2em 0; margin: .15em 0; font-size: .85em; font-weight: 700; letter-spacing: .02em; color: #111; filter: brightness(.87); text-shadow: 0 0 4px rgba(0, 0, 0, .45), 0 0 10px rgba(0, 0, 0, .25); }
+html[data-theme=dark] .tkt-locbar-proto { color: #fff; text-shadow: 0 0 4px rgba(255, 255, 255, .8), 0 0 10px rgba(255, 255, 255, .45); }
+.tkt-locbar-proto[hidden] { display: none; }
+.tkt-locbar-about { margin-left: 1.5em; font-size: .85em; opacity: .5; }
+.tkt-locbar-about[hidden] { display: none; }
+/* the composer in a dialog of its own, where the page is */
+.tkt-locbar-modal { top: 22vh; margin: 0 auto; box-sizing: border-box; width: min(48em, 92vw); padding: .5em .6em; overflow: hidden; color: inherit; background: var(--bg, #fff); border: 1px solid rgba(128, 128, 128, .35); border-radius: 6px; box-shadow: 0 8px 28px rgba(0, 0, 0, .3); }
+.tkt-locbar-modal::backdrop { background: rgba(0, 0, 0, .25); }
+.tkt-locbar-modal > .tkt-locbar-composer { display: flex; }
+header .logo.tkt-locbar-edit-zone, header .logo.tkt-locbar-edit-zone * { cursor: text; }
+html[data-theme=dark] .tkt-locbar-modal { background: #1e1e1e; }
+.tkt-locbar-composer:not([data-proto=urn]) { padding: 0 1.5em 0 .35em; background: linear-gradient(90deg, color-mix(in srgb, currentColor 10%, transparent), transparent); }
+.tkt-locbar-composer:not([data-proto=urn]) .tkt-locbar-typed { color: inherit; font-weight: 500; }
+html[data-theme=dark] .tkt-locbar-hits { background: #1e1e1e; }
+.tkt-locbar-toast { animation: tkt-locbar-toast-in .2s ease-out; }
+@keyframes tkt-locbar-toast-in { from { opacity: 0; } }
 /* a chip whose path is gone from the working tree: tinted red, with no chat icon */
 .tkt-ref-chip.tkt-ref-chip-missing { color: #bf616a; background: color-mix(in srgb, #bf616a 14%, transparent); }
 html .tkt-ref-chip-missing > button.tkt-ref-chat { display: none; }
@@ -36,5 +122,13 @@ html .tkt-ref-chip-missing > button.tkt-ref-chat { display: none; }
 .tkt-ref-chip > button.tkt-ref-chat { display: none; align-self: center; margin-left: .4em; padding: 0 2px; }
 html[data-tkt-ref-chat] .tkt-ref-chip > button.tkt-ref-chat { display: inline-flex; }
 .tkt-ref-chip > button.tkt-ref-chat .tkt-ui-icon { width: 14px; height: 14px; }
-.tkt-ref-chip-subtitle a.tkt-ref-crumb { color: inherit; text-decoration: none; border-radius: 3px; }
-.tkt-ref-chip-subtitle a.tkt-ref-crumb:hover { opacity: 1; text-decoration: underline; background: color-mix(in srgb, currentColor 10%, transparent); }
+html .tkt-ref-chip > button.tkt-ref-icon { flex: none; align-self: center; position: relative; top: 1px; margin: 0 -4px 0 3px; padding: 1px; opacity: .45; }
+html .tkt-ref-chip > button.tkt-ref-icon + button.tkt-ref-icon { margin-left: 5px; }
+html .tkt-ref-chip > button.tkt-ref-icon:is(:hover, :focus-visible, .tkt-on) { opacity: 1; }
+.tkt-ref-chip > button.tkt-ref-icon .tkt-ui-icon { width: 10px; height: 10px; }
+/* a crumb under the pointer or the keyboard: it and the urn up to it are lit, since that is what it opens, and the rest dims */
+.tkt-ref-chip-subtitle > * { transition: opacity .12s; }
+.tkt-ref-chip-subtitle a.tkt-ref-crumb { --lit: color-mix(in srgb, currentColor 16%, transparent); color: inherit; text-decoration: none; border-radius: 3px; }
+.tkt-ref-chip-subtitle a.tkt-ref-crumb:is(:hover, :focus-visible) { opacity: 1; outline: none; background: var(--lit); box-shadow: 0 0 0 2px var(--lit); }
+.tkt-ref-chip-subtitle > :has(~ a.tkt-ref-crumb:is(:hover, :focus-visible)) { opacity: 1; }
+.tkt-ref-chip-subtitle > a.tkt-ref-crumb:is(:hover, :focus-visible) ~ :not(button) { opacity: .35; }

@@ -1,15 +1,15 @@
-"""planner's library, imported as from libtkt import planner: the schema of the touch-points role's output, which aql
-checks by shape; see roles/touch-points.md."""
+"""planner's library, imported as from libtkt import planner: the schema of the microscope tool's output, which aql
+checks by shape; see prompts/microscope.md."""
 
 import json
 import re
 
 from libtkt import Plugin
-from libtkt.urn import Src, Urn
+from libtkt.urn import Src, Urn, folder_of
 
 plugin = Plugin("planner")
 
-# each kind of contact by its keyword, in the role's order, with what it covers
+# each kind of contact by its keyword, in the prompt's order, with what it covers
 KINDS = {
     "change": "what the text is about",
     "caller": "what uses what changes",
@@ -32,8 +32,8 @@ def text(description: str) -> dict:
     return {"type": "string", "description": description}
 
 
-def touch_point() -> dict:
-    """One touch point: its source and where it meets the world are urns, and its kind is one the role names; the
+def point_schema() -> dict:
+    """One point: its source and where it meets the world are urns, and its kind is one the role names; the
     rest may be left out, so a file with no line, or a point with no lineage, still fits."""
     return {
         "type": "object",
@@ -63,8 +63,8 @@ def touch_point() -> dict:
     }
 
 
-def touch_points_schema() -> dict:
-    """The role's output as an aql schema: its touch points, and the passages elsewhere in the source that only record
+def microscope_schema() -> dict:
+    """The role's output as an aql schema: its points, and the passages elsewhere in the source that only record
     one, each quoted exactly so it can be moved."""
     moved = {
         "type": "object",
@@ -76,13 +76,13 @@ def touch_points_schema() -> dict:
     }
     return {
         "type": "object",
-        "title": "TouchPoints",
+        "title": "Microscope",
         "properties": {
-            "points": {"type": "array", "items": touch_point(), "description": "the touch points"},
+            "points": {"type": "array", "items": point_schema(), "description": "the points"},
             "moved": {
                 "type": "array",
                 "items": moved,
-                "description": "passages outside the Touch Points section that only record a touch point now listed",
+                "description": "passages in the source that only record a point now listed",
             },
         },
         "required": ["points"],
@@ -90,9 +90,9 @@ def touch_points_schema() -> dict:
 
 
 def display_schema() -> dict:
-    """The schema the page draws the records by, read-only: the touch points, each urn a plain string. The web
-    folder's touch-points.schema.json is this, written out."""
-    item = touch_point()
+    """The schema the page draws the records by, read-only: the points, each urn a plain string. The web
+    folder's microscope.schema.json is this, written out."""
+    item = point_schema()
     plain = lambda s: {"type": "string", "description": s.get("description", "")}  # noqa: E731
     item["properties"]["at"] = plain(item["properties"]["at"])
     ref = item["properties"]["source"]["properties"]["ref"]
@@ -100,56 +100,84 @@ def display_schema() -> dict:
     return {"type": "array", "title": HEADING, "items": item}
 
 
-HEADING = "Touch Points"
-ANCHOR = "touch-points"
-HINT = "See [Touch Points](#%s) for details." % ANCHOR
-SECTION = re.compile(
-    r'(?:^<a id="%s"></a>\n)?^## %s[ \t]*\n.*?(?=^(?:<a id="[^"]*"></a>\n)?## |\Z)' % (ANCHOR, HEADING), re.M | re.S
-)
-RECORDS = re.compile(r"^```json\n(.*?)^```", re.M | re.S)
+HEADING = "Microscope"
+# the ticket field planner owns, declared in its tkt.json
+FIELD = "microscope_data"
+HINT = "See [Microscope](#microscope) for details."
 
 
-def section(description: str) -> str:
-    """The Touch Points section of a description, its anchor and heading included; empty when it has none."""
-    m = SECTION.search(description)
-    return m.group(0) if m else ""
-
-
-def records(description: str) -> list:
-    """The records the Touch Points section holds in its json block, each an object; none when it has none."""
-    m = RECORDS.search(section(description))
+def records(data: str) -> list:
+    """The records a microscope_data value holds, each an object; none when it is empty or not a json list."""
     try:
-        found = json.loads(m.group(1)) if m else []
+        found = json.loads(data) if data else []
     except ValueError:
         return []
     found = [r for r in found if isinstance(r, dict)] if isinstance(found, list) else []
     return [dict(r, kind=LEGACY[r["kind"]]) if r.get("kind") in LEGACY else r for r in found]
 
 
-def with_section(description: str, body: str) -> str:
-    """The description with its Touch Points section holding body, in place, or added at its end."""
-    made = '<a id="%s"></a>\n## %s\n\n%s\n\n' % (ANCHOR, HEADING, body.strip())
-    if SECTION.search(description):
-        return SECTION.sub(lambda _: made, description, count=1).rstrip() + "\n"
-    return description.rstrip() + "\n\n" + made.rstrip() + "\n"
+def places(points: list) -> set:
+    """What a passage may name to record a point: each point's at, and the last segment of its path."""
+    out = set()
+    for p in points:
+        at = p.get("at")
+        at = str((at or {}).get("urn") if isinstance(at, dict) else at or "")
+        out |= {at, re.split(r"[:/]", at.split("#")[0])[-1]} if at else set()
+    return {n for n in out if len(n) >= 3}
 
 
-def with_hints(description: str, moved: list):
-    """The description with each moved passage outside the Touch Points section replaced by the hint, and the passages
-    left in place: those not found exactly once as whole lines, or found only in that section."""
-    own = section(description)
-    head, _, tail = description.partition(own) if own else (description, "", "")
-    left = []
+def fenced(text: str) -> set:
+    """The indexes of the lines inside a code fence, its own fence lines among them."""
+    from libtkt import markdown
+
+    out, fence = set(), None
+    for i, line in enumerate(text.split("\n")):
+        f = markdown.FENCE.match(line)
+        if f or fence:
+            out.add(i)
+        if f:
+            fence = None if fence == f.group(1) else fence or f.group(1)
+    return out
+
+
+def hinted(text: str, at: int) -> bool:
+    """Whether the hint is already in the section that line at is in, from its heading to the next of any level."""
+    from libtkt import markdown
+
+    heads = [h[0] for h in markdown.headings(text)]
+    start = max((i for i in heads if i <= at), default=0)
+    end = min((i for i in heads if i > at), default=None)
+    skip = fenced(text)
+    return any(line.strip() == HINT and i not in skip for i, line in enumerate(text.split("\n")[:end]) if i >= start)
+
+
+def without(text: str, at: int, count: int) -> str:
+    """The text less count lines from line at, and less one of the blank lines that then meet."""
+    lines = text.split("\n")
+    before, after = lines[:at], lines[at + count :]
+    if before and after and not before[-1].strip() and not after[0].strip():
+        after = after[1:]
+    return "\n".join(before + after)
+
+
+def with_hints(description: str, moved: list, points: list = ()):
+    """The description with each moved passage replaced by the hint, or taken out when its section has the hint, and
+    the passages left in place: those not found exactly once as whole lines, those in a code fence, and those that
+    name no point's place."""
+    left, named = [], places(points)
     for m in moved:
         passage = str(m.get("text") or "").strip()
-        rest = head + "\0" + tail
         whole = re.compile(r"^[ \t]*%s[ \t]*$" % re.escape(passage), re.M)
-        if not passage or HINT in passage or len(whole.findall(rest)) != 1:
+        found = whole.findall(description) if passage and HINT not in passage else []
+        at = len(found) == 1 and description[: whole.search(description).start()].count("\n")
+        if len(found) != 1 or at in fenced(description) or not any(n in passage for n in named):
             left.append(m)
             continue
-        rest = whole.sub(lambda _: HINT, rest, count=1)
-        head, _, tail = rest.partition("\0")
-    return (head + own + tail if own else head), left
+        if hinted(description, at):
+            description = without(description, at, passage.count("\n") + 1)
+        else:
+            description = whole.sub(lambda _: HINT, description, count=1)
+    return description, left
 
 
 def loads(point: dict) -> bool:
@@ -160,6 +188,16 @@ def loads(point: dict) -> bool:
     except ValueError:
         return False
     return True
+
+
+def present(point: dict) -> bool:
+    """Whether what a point is at is there: for a file, its provider reads it or lists it as a folder; anything
+    else counts as there."""
+    u = Urn.load(point.get("at"))
+    if not isinstance(u, Src):
+        return True
+    provider, meta, path = u.parts()
+    return u.exists() or folder_of(provider, meta, path.rstrip("/"))
 
 
 def same_point(point: dict) -> tuple:
@@ -180,11 +218,11 @@ ENRICH: list = []
 
 
 def render(points: list) -> str:
-    """The Touch Points section's body, the last step: the json records alone, by kind in the role's order; the
-    plugin's page script draws them."""
+    """The microscope_data value, the last step: the json records, by kind in the prompt's order; the plugin's page
+    script draws them."""
     order = {k: i for i, k in enumerate(KINDS)}
     ranked = sorted(points, key=lambda p: order.get(p.get("kind"), len(order)))
-    return "```json\n%s\n```" % json.dumps(ranked, indent=2)
+    return json.dumps(ranked, indent=2)
 
 
 def merged(old: list, new: list) -> list:

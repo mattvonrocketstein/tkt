@@ -30,6 +30,9 @@ TOASTS = "[...document.querySelectorAll('[class*=toast]')].map(t => t.textConten
 DONE = "(m => !!m && m[1] === m[2] && m[1] !== '0')((document.querySelector('.tkt-kanban-batch-bar') || {}).textContent?.match(/(\\d+)\\s*\\/\\s*(\\d+)/))"
 # how many times over the wait for the checks plays, and the wait for the job to start
 FAST = 3
+# the band cut adds below each video, and its color, the dark skin's page
+BAND = 48
+BAND_COLOR = "0x1d1f25"
 STARTING = 4
 
 
@@ -41,7 +44,10 @@ def main():
         ctx = browser.new_context(
             viewport=SIZE, color_scheme=THEME, bypass_csp=True, record_video_dir=str(tmp), record_video_size=SIZE
         )
-        ctx.add_init_script("try { localStorage.setItem('tkt-theme', '%s') } catch (e) {}" % THEME)
+        ctx.add_init_script(
+            "try { localStorage.setItem('tkt-theme', '%s'); localStorage.setItem('tkt-reload', 'off'); } catch (e) {}"
+            % THEME
+        )
         page = ctx.new_page()
         start = time.monotonic()
         page.goto(URL)
@@ -59,7 +65,7 @@ def main():
         focused = time.monotonic() - start
         page.wait_for_function(DONE, timeout=300000, polling=250)
         done = time.monotonic() - start
-        page.wait_for_function("(%s).includes('checked')" % TOASTS, timeout=60000, polling=250)
+        page.wait_for_function("(%s).includes('checked')" % TOASTS, timeout=180000, polling=250)
         print(page.evaluate(TOASTS).split(" | ")[-1])
         page.wait_for_timeout(4000)
         video = page.video.path()
@@ -91,7 +97,13 @@ def cut(src, out, parts):
         end = ":end=%.2f" % b if b is not None else ""
         chains.append("[0:v]trim=start=%.2f%s,setpts=(PTS-STARTPTS)/%d[v%d]" % (a, end, speed, i))
         names.append("[v%d]" % i)
-    graph = ";".join(chains) + ";%sconcat=n=%d:v=1[out]" % ("".join(names), len(parts))
+    # a band below the picture, in the page's dark, for a player's controls to cover instead of the take
+    graph = ";".join(chains) + ";%sconcat=n=%d:v=1,pad=iw:ih+%d:0:0:color=%s[out]" % (
+        "".join(names),
+        len(parts),
+        BAND,
+        BAND_COLOR,
+    )
     subprocess.run(
         [
             "ffmpeg",

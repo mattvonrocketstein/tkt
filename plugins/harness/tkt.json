@@ -1,84 +1,151 @@
 {
+  "description": "The agents and classifiers other plugins run by name, and one run of an agent.",
+  "kinds": {
+    "tool": {
+      "icon": "wrench"
+    }
+  },
   "requires": {
     "tools": [
       "uv"
     ]
   },
+  "shortcut": [
+    {
+      "key": "i",
+      "call": "instruct",
+      "label": "instruct",
+      "hint": "give the harness an instruction"
+    },
+    {
+      "key": "r r",
+      "call": "randomRole",
+      "label": "random role",
+      "hint": "land at a role picked at random, in the mcp browser"
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "*"
+      ],
+      "js": [
+        "instruct.js",
+        "random.js"
+      ]
+    }
+  ],
   "menu": [
     {
       "label": "Harness",
       "icon": "robot",
       "group": "agents"
-    },
-    {
-      "label": "Roles",
-      "url": "/ext/tkt/plugin/harness/roles",
-      "icon": "masks-theater",
-      "group": "agents"
     }
   ],
+  "grants": {
+    "harness/web": {
+      "description": "search the web and fetch its pages",
+      "instructions": "To search the web, fetch https://lite.duckduckgo.com/lite/?q= followed by the search words joined by +, then fetch the result pages worth reading.",
+      "capabilities": [
+        {
+          "web": true
+        }
+      ]
+    },
+    "harness/tkt": {
+      "description": "run the tkt command: read and change tickets and wiki pages",
+      "capabilities": [
+        {
+          "commands": [
+            "tkt"
+          ]
+        }
+      ]
+    }
+  },
   "agents": {
+    "instruct": {
+      "backend": "cli",
+      "template": "anthropic/claude",
+      "model": "opus",
+      "prompt": "@{plugin_dir}/prompts/instruct.md",
+      "timeout": 900,
+      "tags": [
+        "claude"
+      ],
+      "grants": [
+        "project/read",
+        "project/write",
+        "project/automation",
+        "project/shell",
+        "jobs/write",
+        "harness/web",
+        "harness/tkt",
+        "mcp/gateway",
+        "mcp/git/read-only",
+        "mcp/skills"
+      ]
+    },
     "qwen3": {
       "backend": "ollama",
       "tags": [
         "local"
       ],
-      "model": "qwen3:latest"
+      "model": "qwen3:latest",
+      "timeout": 900
     }
   },
-  "actions": [
-    {
-      "name": "ticket-elaborate",
-      "label": "Elaborate",
-      "icon": "sparkles",
-      "scope": "ticket",
-      "uvx": "aql",
-      "steps": [
-        {
-          "name": "status",
-          "fields": {
-            "status": [
-              "Open",
-              "WIP",
-              "Closed"
-            ],
-            "why": "the reason for the status, in one sentence"
-          },
-          "prompt": "@{plugin_dir}/prompts/10-status.prompt"
-        },
-        {
-          "name": "triage",
-          "fields": {
-            "type": null,
-            "priority": null,
-            "severity": null
-          },
-          "prompt": "@{plugin_dir}/prompts/20-triage.prompt"
-        },
-        {
-          "name": "tags",
-          "fields": {
-            "tags": null
-          },
-          "prompt": "@{plugin_dir}/prompts/30-tags.prompt"
-        }
+  "classifiers": {
+    "qwen2.5": {
+      "backend": "ollama",
+      "tags": [
+        "local"
       ],
-      "verdict": {
-        "field": "status",
-        "map": {
-          "WIP": "wip",
-          "Open": "open",
-          "Closed": "resolved"
-        },
-        "else": "unsure",
-        "why": "why"
-      },
-      "verdicts": [
-        "wip",
-        "open",
-        "resolved",
-        "unsure"
-      ]
+      "model": "qwen2.5:1.5b"
     }
-  ]
+  },
+  "board": {
+    "label": "Harness",
+    "grid": {
+      "columns": 3
+    },
+    "containers": [
+      {
+        "type": "harness",
+        "concern": "agents",
+        "label": "Agents",
+        "src": "/ext/tkt/plugin/harness/?filter=agents&format=json",
+        "href": "/harness/agents"
+      },
+      {
+        "type": "harness",
+        "concern": "models",
+        "label": "Models",
+        "src": "/ext/tkt/plugin/harness/?filter=models&format=json",
+        "href": "/harness/models"
+      },
+      {
+        "type": "harness",
+        "concern": "engines",
+        "label": "Engines",
+        "src": "/ext/tkt/plugin/harness/?filter=engines&format=json",
+        "href": "/harness/engines"
+      },
+      {
+        "type": "harness",
+        "concern": "classifiers",
+        "label": "Classifiers",
+        "src": "/ext/tkt/plugin/harness/?filter=classifiers&format=json",
+        "href": "/harness/classifiers"
+      },
+      {
+        "type": "harness",
+        "concern": "roles",
+        "label": "Roles",
+        "src": "/ext/tkt/plugin/harness/?filter=roles&format=json",
+        "href": "/harness/roles"
+      }
+    ]
+  },
+  "source_lines": 1000
 }

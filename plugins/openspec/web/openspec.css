@@ -1,0 +1,2 @@
+/* the verbs' job buttons are run from the OpenSpec dropdown, not shown in the bar */
+.submenu .tkt-submenu-job:is(.tkt-job-spec-propose, .tkt-job-spec-design, .tkt-job-spec-tasks) { display: none !important; }

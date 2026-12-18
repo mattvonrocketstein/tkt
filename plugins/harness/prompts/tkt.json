@@ -1,0 +1,11 @@
+{
+  "label": "Prompts",
+  "menu": [
+    {
+      "label": "Prompts",
+      "url": "/ext/tkt/plugin/harness/prompts",
+      "icon": "message-chatbot",
+      "group": "agents"
+    }
+  ]
+}

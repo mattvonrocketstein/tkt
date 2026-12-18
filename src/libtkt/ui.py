@@ -36,21 +36,26 @@ CLIP = (
     '<path d="M9 3m0 2a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v0a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z"/>'
 )
 CONTROLS = (
-    '<span class="tkt-card-ctl">'
     '<a href="#" class="tkt-fold" aria-label="Collapse">%s class="tkt-fold-up"><path d="M6 15l6 -6l6 6"/></svg>'
     '%s class="tkt-fold-down"><path d="M6 9l6 6l6 -6"/></svg></a>'
     '<a href="#" class="tkt-copy" aria-label="Copy contents">%s class="tkt-clip">%s</svg>'
-    '%s class="tkt-clipped">%s<path d="M9 14l2 2l4 -4"/></svg></a></span>' % (SVG, SVG, SVG, CLIP, SVG, CLIP)
+    '%s class="tkt-clipped">%s<path d="M9 14l2 2l4 -4"/></svg></a>' % (SVG, SVG, SVG, CLIP, SVG, CLIP)
 )
 
 
 def _tab(t):
-    """A tab as a dict of key, label and count, from a dict, a key alone, or a tuple of key, label and count."""
+    """A tab as a dict of key, label, count and tip, its tooltip, from a dict, a key alone, or a tuple of key, label,
+    count and tip."""
     if isinstance(t, dict):
-        return {"key": t["key"], "label": t.get("label") or t["key"], "count": t.get("count")}
+        return {"key": t["key"], "label": t.get("label") or t["key"], "count": t.get("count"), "tip": t.get("tip")}
     if isinstance(t, str):
-        return {"key": t, "label": t, "count": None}
-    return {"key": t[0], "label": t[1] if len(t) > 1 else t[0], "count": t[2] if len(t) > 2 else None}
+        return {"key": t, "label": t, "count": None, "tip": None}
+    return {
+        "key": t[0],
+        "label": t[1] if len(t) > 1 else t[0],
+        "count": t[2] if len(t) > 2 else None,
+        "tip": t[3] if len(t) > 3 else None,
+    }
 
 
 def tabs_html(tabs, active=None):
@@ -62,11 +67,12 @@ def tabs_html(tabs, active=None):
         on = t["key"] == active
         count = ' <span class="tkt-card-meta">%d</span>' % t["count"] if t["count"] is not None else ""
         out.append(
-            '<a href="#%s" class="tkt-tab%s" role="tab" data-tab="%s"%s%s>%s%s</a>'
+            '<a href="#%s" class="tkt-tab%s" role="tab" data-tab="%s"%s%s%s>%s%s</a>'
             % (
                 esc(t["key"]),
                 " tkt-tab-active" if on else "",
                 esc(t["key"]),
+                ' title="%s"' % esc(t["tip"]) if t.get("tip") else "",
                 " data-tab-default" if i == 0 else "",
                 ' aria-selected="true"' if on else ' aria-selected="false" tabindex="-1"',
                 esc(str(t["label"])),
@@ -76,24 +82,36 @@ def tabs_html(tabs, active=None):
     return '<span class="tkt-tabs" role="tablist">%s</span>' % "".join(out)
 
 
+def card_label(handle, *, lhs="", rhs="", frhs=""):
+    """A card's label row, a bar: the handle is its icon and title, then what sits left, right, and far right, its controls; all html."""
+    return (
+        '<div class="tkt-card-label tkt-bar"><span class="tkt-bar-handle">%s</span>'
+        '<span class="tkt-bar-lhs"><span class="tkt-bar-flhs"></span>%s</span>'
+        '<span class="tkt-bar-rhs">%s<span class="tkt-bar-frhs tkt-card-ctl">%s</span></span></div>'
+    ) % (handle, lhs, rhs, frhs)
+
+
 def card_open(
-    label, *, kind="", tabs=(), active=None, tail="", meta="", controls=False, attrs=None, body=True, spa=None
+    label, *, kind="", tabs=(), active=None, tail="", rhs="", meta="", controls=False, attrs=None, body=True, spa=None
 ):
-    """A card's opening html, through the start of its body; card_close ends it. label, tail and meta are html, tab labels text;
-    spa holds options ui.spa reads when it takes this card, such as footer=False."""
+    """A card's opening html, through the start of its body; card_close ends it. label, tail, rhs and meta are html, tab
+    labels text; tail follows the tabs on the bar's left, rhs sits on its right before the controls; spa holds options
+    ui.spa reads when it takes this card, such as footer=False."""
     tabs = [_tab(t) for t in tabs]
     spec = {"label": label, "kind": kind, "tabs": tabs, "active": active, "meta": meta, "controls": controls}
     if spa:
         spec["spa"] = spa
     attrs = dict(attrs or {}, **{"data-tkt-card": json.dumps(spec, separators=(",", ":"))})
     extra = "".join(' %s="%s"' % (k, esc(str(v))) for k, v in attrs.items() if v is not None)
-    head = label + (tabs_html(tabs, active) if tabs else "") + tail
-    head += '<span class="tkt-card-meta">%s</span>' % meta if meta else ""
-    head += CONTROLS if controls else ""
-    return '<div class="tkt-card%s"%s><div class="tkt-card-label">%s</div>\n%s' % (
+    lhs = (tabs_html(tabs, active) if tabs else "") + tail
+    lhs += '<span class="tkt-card-meta">%s</span>' % meta if meta else ""
+    # a card that starts folded offers to expand
+    folded = "tkt-collapsed" in kind.split()
+    ctl = CONTROLS.replace('aria-label="Collapse"', 'aria-label="Expand"') if folded else CONTROLS
+    return '<div class="tkt-card%s"%s>%s\n%s' % (
         " " + kind if kind else "",
         extra,
-        head,
+        card_label(label, lhs=lhs, rhs=rhs, frhs=ctl if controls else ""),
         '<div class="tkt-card-body">' if body else "",
     )
 

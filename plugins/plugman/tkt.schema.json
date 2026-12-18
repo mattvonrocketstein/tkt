@@ -60,9 +60,6 @@
             "kanban": {
               "$ref": "#/$defs/plugin-kanban"
             },
-            "irc": {
-              "$ref": "#/$defs/plugin-irc"
-            },
             "ircd": {
               "$ref": "#/$defs/plugin-ircd"
             },
@@ -214,6 +211,21 @@
       },
       "additionalProperties": {
         "$ref": "#/$defs/classifierCommand"
+      }
+    },
+    "tools": {
+      "title": "Tools",
+      "description": "Settings for harness tools, by tool name. Every enabled plugin's are gathered under the harness plugin's, whose own win.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "$ref": "#/$defs/agentChoice",
+            "title": "Agent",
+            "description": "The agent that runs this tool when an instruction names none, over the tool's own preference."
+          }
+        }
       }
     },
     "classifierChoice": {
@@ -498,7 +510,7 @@
         },
         "prompt": {
           "title": "Prompt",
-          "description": "Instead of a command: a prompt for the agent, given whole as its {prompt}. {ticket}, {repo}, {tkt} and a plugin's context are filled in; one using {ticket} makes a ticket action.",
+          "description": "Instead of a command: a prompt for the agent, given whole as its {prompt}. {ticket}, {repo}, {tkt} and a plugin's context are filled in.",
           "type": "string",
           "minLength": 1,
           "x-format": "textarea"
@@ -512,18 +524,55 @@
         },
         "scope": {
           "title": "Scope",
-          "description": "Where the action belongs: ticket needs a ticket id and shows on ticket pages; project shows on the actions page; plugin is shown by the plugin that defines it, which passes its own context, such as {board}; auto is ticket when the command uses {ticket}, the script uses ticket, or the action is a skill, else project.",
+          "description": "For an action with no urn: project shows it on the actions page; plugin is shown by the plugin that defines it, which passes its own context, such as {board}.",
           "type": "string",
           "enum": [
-            "auto",
-            "ticket",
             "project",
-            "plugin",
-            "wiki",
-            "template",
-            "instance"
+            "plugin"
           ],
-          "default": "auto"
+          "default": "project"
+        },
+        "urn": {
+          "title": "Attach to",
+          "description": "The tickets, wiki pages or tree paths it shows and runs on, as a urn pattern; an action with one takes no scope. * matches within one segment, a / included, and stops at a colon, a # or a semicolon.",
+          "type": "string",
+          "pattern": "^urn:tkt:(ticket:|wiki:|src:git::|src:fs::).+",
+          "examples": [
+            "urn:tkt:ticket:*",
+            "urn:tkt:wiki:templates/*",
+            "urn:tkt:src:git::plugins/*",
+            "urn:tkt:src:fs::*.py"
+          ]
+        },
+        "group": {
+          "title": "Group",
+          "description": "A submenu dropdown to put the action in, as Tools.",
+          "type": "string"
+        },
+        "shy": {
+          "title": "Shy",
+          "description": "Its button stays hidden until the period key shows shy elements.",
+          "type": "boolean"
+        },
+        "listed": {
+          "title": "Listed",
+          "description": "False leaves it out of the submenu; it still runs from a page tool that fronts it, as planner's guess_empties fronts guess-empties.",
+          "type": "boolean",
+          "default": true
+        },
+        "hint": {
+          "title": "Hint",
+          "description": "Its submenu entry's tooltip, in place of the job, label and page.",
+          "type": "string"
+        },
+        "tags": {
+          "title": "Tags",
+          "description": "Words its submenu entry carries in data-tags, for css to style it by.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[\\w\\-]+$"
+          }
         },
         "comment": {
           "title": "Comment",
@@ -564,16 +613,16 @@
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9_-]*\\.[A-Za-z_][\\w.]*$"
         },
+        "params": {
+          "title": "Params",
+          "description": "An rpc action's own params, which its ticket's id, as ticket, and then its context go over.",
+          "type": "object"
+        },
         "timeout": {
           "title": "Timeout",
           "description": "Seconds a job may run before it is ended, with everything it started.",
           "type": "integer",
           "minimum": 1
-        },
-        "shy": {
-          "title": "Shy",
-          "description": "Its button stays hidden until the period key shows shy elements.",
-          "type": "boolean"
         },
         "each": {
           "title": "Each",
@@ -733,6 +782,15 @@
             "site"
           ]
         },
+        "before": {
+          "title": "Before",
+          "description": "Instead of a section of the plugin's own: just before one of tkt's or fossil's own entries, named by the start of its label.",
+          "type": "string",
+          "examples": [
+            "Fossil Site Map",
+            "Login"
+          ]
+        },
         "shy": {
           "title": "Shy",
           "description": "Hidden until the period key shows shy elements, for lab and debugging entries; a dropdown of shy entries alone is shy too.",
@@ -803,13 +861,38 @@
       }
     },
     "statuses": {
-      "title": "Statuses",
-      "description": "Ticket statuses to add to the ticket form's choices; tkt init puts any missing ones at the top. Removing one here leaves it on the form. The keys subsystems, types, priorities, severities and resolutions do the same for their fields.",
+      "title": "Choices",
+      "description": "Choices to add to a ticket field's form: statuses for status, subsystems for subsystem, and likewise types, priorities, severities and resolutions. tkt init puts any missing ones at the top of the field's list in ticket-common. A nearer config layer's list replaces a farther one's; removing a name here leaves it on the form.",
       "type": "array",
       "uniqueItems": true,
       "items": {
         "type": "string",
         "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+      }
+    },
+    "fields": {
+      "title": "Fields",
+      "description": "Columns this plugin adds to the ticket table, by name; tkt init writes them into fossil's ticket schema. A name tkt's own table has is ignored.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "TEXT",
+              "INTEGER",
+              "REAL"
+            ],
+            "default": "TEXT"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
       }
     },
     "requires": {
@@ -823,6 +906,15 @@
           "description": "Fail when a requirement is unmet, rather than warn.",
           "type": "boolean",
           "default": false
+        },
+        "plugins": {
+          "title": "Plugins",
+          "description": "Other plugins that must be active.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "tools": {
           "title": "Tools",
@@ -861,10 +953,29 @@
           "type": "string",
           "format": "textarea"
         },
+        "init": {
+          "title": "Init",
+          "description": "What tkt init runs of the plugin's command: init on every init, demo as init --demo on init --demo, build as init --build. A plugin that lists none is not run.",
+          "type": "array",
+          "items": {
+            "enum": [
+              "init",
+              "demo",
+              "build"
+            ]
+          },
+          "uniqueItems": true
+        },
         "main": {
           "title": "Main view",
           "description": "The url of the plugin's main view, which its docs link to; defaults to its own page when a menu entry has no url, else its first menu url.",
           "type": "string"
+        },
+        "route": {
+          "title": "Route",
+          "description": "The short path the plugin's pages are served at from the site's root, as /w for wiki; defaults to /<name>. It must not be one of fossil's own pages or one of the hub's paths.",
+          "type": "string",
+          "pattern": "^/[a-z][a-z0-9-]*$"
         },
         "enabled": {
           "title": "Enabled",
@@ -914,6 +1025,61 @@
             "$ref": "#/$defs/shortcut"
           }
         },
+        "sections": {
+          "title": "Section buttons",
+          "description": "Buttons on each section of a ticket or wiki page: each runs its bot on that section and places the reply there, through session.bot_note.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "bot"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "label": {
+                "type": "string"
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "bot": {
+                "type": "string"
+              },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "ticket",
+                    "wiki"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "routes": {
+          "title": "Routes",
+          "description": "Views this plugin's pages give urns of any kind, by kind then view name: a page address with {id} for the urn's id, encoded whole, or {path} for it as a path. A kind's own routes win. src: {symbolist: /ext/tkt/plugin/planner/symbolist?at={id}} routes urn:tkt:src:git::a.py#L3;view=symbolist.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9-]*$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^/"
+            }
+          }
+        },
         "menu_groups": {
           "title": "Menu groups",
           "description": "Dropdowns of the main menu, by the key menu entries name as their group; the first plugin to declare a key wins.",
@@ -959,6 +1125,9 @@
         "classifiers": {
           "$ref": "#/$defs/classifiers"
         },
+        "tools": {
+          "$ref": "#/$defs/tools"
+        },
         "classifier": {
           "$ref": "#/$defs/classifierChoice",
           "title": "Classifier",
@@ -971,6 +1140,9 @@
           "items": {
             "$ref": "#/$defs/skinEntry"
           }
+        },
+        "fields": {
+          "$ref": "#/$defs/fields"
         },
         "statuses": {
           "$ref": "#/$defs/statuses"
@@ -1080,8 +1252,15 @@
           "title": "Port",
           "description": "A port, or {port}+N for an offset from tkt's own port.",
           "oneOf": [
-            {"type": "integer", "minimum": 1, "maximum": 65535},
-            {"type": "string", "pattern": "^\\{port\\}\\+[0-9]+$"}
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            {
+              "type": "string",
+              "pattern": "^\\{port\\}\\+[0-9]+$"
+            }
           ]
         },
         "cmd": {
@@ -1106,9 +1285,6 @@
     },
     "plugin-kanban": {
       "$ref": "../kanban/tkt.schema.json"
-    },
-    "plugin-irc": {
-      "$ref": "../irc/tkt.schema.json"
     },
     "plugin-ircd": {
       "$ref": "../ircd/tkt.schema.json"

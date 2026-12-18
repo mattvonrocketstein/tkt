@@ -1,0 +1,41 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Draws any graph json with [force-graph](https://github.com/vasturiano/force-graph): its nodes by type in a list beside it, and a reader for the one selected. The json is [OpenWiki](openwiki.md)'s graph contract, and the page knows nothing of who made it.
+
+See also [planner](planner.md), whose symbolist makes a call graph in this form.
+{%- endblock %}
+{% block web -%}
+`/graph/<address>` draws the graph json at `/<address>`, and passes its query on to it. `layout` in the query picks the layout: `force`, `lr`, `td`, `radialout` or `rings`.
+
+```text
+/graph/symbolist/callgraph.json?layout=lr
+```
+
+A graph json posted to `/graph` is drawn as it is. One that is not a graph gets a 400 that says what is wrong.
+
+```bash
+curl -X POST --data @graph.json http://localhost:3333/graph
+```
+
+`tkt.ui.graph` draws the same graph in any page's element.
+{%- endblock %}
+{% block config -%}
+The plugin's defaults, from [tkt.json](tkt.json). `landing` is the address of the graph `/graph` draws when given none.
+
+{{ self.defaults() }}
+{%- endblock %}
+{% block body -%}
+<a id="graph-json"></a>
+## Graph json
+
+A graph is nodes, each with its own id, and edges between them. The plugin's library builds one, and fills in each node's links and backlinks from the edges.
+
+```python
+from libtkt.graph import Edge, Graph, Node
+
+nodes = [Node("a", "Alpha", "page", body="# Alpha"), Node("b", "Beta", "page")]
+Graph("demo", nodes, [Edge("a", "b", relation="cites")]).json()
+```
+
+A node's `type` colors it, its `body` is the markdown the reader shows, and its `size` scales its radius.
+{%- endblock %}

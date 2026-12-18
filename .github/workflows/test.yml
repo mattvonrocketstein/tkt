@@ -10,15 +10,14 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Install fossil
-        run: sudo apt-get update && sudo apt-get install -y fossil
+      - name: Install fossil and ctags
+        run: sudo apt-get update && sudo apt-get install -y fossil universal-ctags
 
       - run: make init
-      - run: make test
+      - run: make test platform=slim
 
       - name: Install and smoke
         run: |

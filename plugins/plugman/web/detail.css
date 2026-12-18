@@ -5,11 +5,11 @@
 @media (max-width: 800px) { .tkt-plugin-detail { grid-template-columns: 1fr; } }
 .tkt-plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17em, 1fr)); gap: .5em .75em; padding: 6px 0 8px; }
 .tkt-plugin-grid > .tkt-plugin { display: flex; min-width: 0; }
-.tkt-plugin-grid > .tkt-plugin[hidden] { display: none; }
+.tkt-plugin-grid > .tkt-plugin[hidden], .tkt-plugin-grid > .tkt-plugin-group[hidden] { display: none; }
+.tkt-plugin-grid > .tkt-plugin-group { grid-column: 1 / -1; margin: .5em 0 0; font-size: .8em; text-transform: uppercase; letter-spacing: .06em; opacity: .7; border-bottom: 1px solid currentColor; }
 .tkt-switch { display: inline-flex; align-items: center; gap: .5em; cursor: pointer; user-select: none; font-size: .9em; font-weight: normal; margin: 0 .8em 0 auto; }
-.tkt-card-label:has(.tkt-switch):not(:has(> .tkt-tabs)) { display: flex; align-items: center; gap: .3em; }
-.tkt-card-label:has(.tkt-switch) .tkt-card-ctl { margin-left: 0; }
-.tkt-card-label:has(.tkt-switch[hidden]) .tkt-card-ctl { margin-left: auto; }
+.tkt-card-label > .tkt-bar-handle:has(> .tkt-switch) { display: flex; flex: 1 1 auto; align-items: center; gap: var(--tkt-bar-gap); }
+.tkt-card-label > .tkt-bar-handle:has(> .tkt-switch) ~ .tkt-bar-lhs { flex: none; }
 .tkt-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .tkt-switch-track { position: relative; width: 2.2em; height: 1.2em; border-radius: 1em; background: rgba(127, 127, 127, .4); transition: background .15s; }
 .tkt-switch-track::after { content: ""; position: absolute; top: .15em; left: .15em; width: .9em; height: .9em; border-radius: 50%; background: #fff; transition: transform .15s; }

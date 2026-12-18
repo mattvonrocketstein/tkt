@@ -6,7 +6,7 @@ import pytest
 
 from test_tkt import Tracker, install_plugins, run
 
-PLUGINS = ("wiki", "kanban", "plugman", "actions", "harness", "forum", "services", "mcp", "bots", "ircd", "tet")
+PLUGINS = ("wiki", "kanban", "plugman", "jobs", "harness", "forum", "services", "mcp", "bots", "ircd")
 
 LISTINGS = [
     ("list",),
@@ -15,11 +15,10 @@ LISTINGS = [
     ("wiki", "list"),
     ("kanban", "list"),
     ("plugins", "list"),
-    ("actions", "list"),
+    ("jobs", "list"),
     ("forum", "list"),
     ("services", "list", "--no-probe"),
-    ("mcp", "servers"),
-    ("tet", "list"),
+    ("mcp", "manifest"),
 ]
 
 
@@ -30,7 +29,6 @@ def template(tmp_path_factory):
     db = root / "tracker.fossil"
     r = run("init", db=db)
     assert r.returncode == 0, r.stderr
-    run("tet", "init", db=db)
     return db
 
 
@@ -75,17 +73,27 @@ class TestListingFormats:
 
 @pytest.mark.unit
 class TestRender:
-    def test_rows_join_fields_with_bars_in_field_order(self):
+    def test_a_markdown_table_with_the_fields_as_header_in_field_order(self):
         from libtkt import render
 
         recs = [{"b": 2, "a": "x", "c": ["p", "q"]}]
-        assert render(recs, ["a", "b", "c"]) == "x | 2 | p, q\n"
+        assert render(recs, ["a", "b", "c"]) == "| a | b | c |\n| --- | --- | --- |\n| x | 2 | p, q |\n"
 
     def test_a_flag_shows_its_name_and_empty_shows_a_dash(self):
         from libtkt import render
 
         recs = [{"n": "one", "on": True, "v": None}, {"n": "two", "on": False, "v": ""}]
-        assert render(recs, ["n", "on", "v"]) == "one | on | -\ntwo | - | -\n"
+        assert render(recs, ["n", "on", "v"]).splitlines()[2:] == ["| one | on | - |", "| two | - | - |"]
+
+    def test_a_bar_in_a_cell_is_escaped_and_a_newline_is_a_space(self):
+        from libtkt import render
+
+        assert render([{"t": "a|b\nc"}], ["t"]).splitlines()[2] == "| a\\|b c |"
+
+    def test_no_records_print_nothing(self):
+        from libtkt import render
+
+        assert render([], ["a"]) == ""
 
     def test_json_is_the_records_as_an_array(self):
         from libtkt import render

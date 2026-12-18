@@ -18,33 +18,53 @@ extra:
 nav:
   - Overview:
     - Introduction: index.md
+    - Features: features.md
   - Distros:
     - Distribution: distro.md
+    - Runtime: runtime.md
   - Gallery:
     - Gallery: gallery.md
+  - Plugin Overview:
+    - Plugin Overview: plugin-overview.md
   - Plugins:
     - Plugins: plugins/index.md
-    - actions: plugins/actions.md
+    - jobs: plugins/jobs.md
+    - anthropic: plugins/anthropic.md
     - bots: plugins/bots.md
     - chat: plugins/chat.md
+    - dboard: plugins/dboard.md
+    - easymde: plugins/easymde.md
     - forum: plugins/forum.md
+    - git: plugins/git.md
+    - graph: plugins/graph.md
     - harness: plugins/harness.md
     - hub: plugins/hub.md
     - inference: plugins/inference.md
     - ircd: plugins/ircd.md
     - jsonrpc: plugins/jsonrpc.md
     - kanban: plugins/kanban.md
+    - markdown: plugins/markdown.md
     - mcp: plugins/mcp.md
+    - openspec: plugins/openspec.md
+    - openwiki: plugins/openwiki.md
     - planner: plugins/planner.md
     - plugman: plugins/plugman.md
+    - project: plugins/project.md
+    - report: plugins/report.md
     - services: plugins/services.md
     - session: plugins/session.md
+    - src: plugins/src.md
     - static: plugins/static.md
-    - tet: plugins/tet.md
+    - ticket: plugins/ticket.md
     - ui: plugins/ui.md
     - wiki: plugins/wiki.md
   - Config:
     - Config: config.md
+    - Keymap: config/keymap.md
+  - Data API:
+    - Data API: api.md
+    - Addressing: addressing.md
+    - Actions: actions.md
   - Development:
     - Development: dev.md
   - Why:

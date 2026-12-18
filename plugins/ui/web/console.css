@@ -25,7 +25,7 @@ html[data-tkt-composer=top] #composer { grid-area: 2 / 2; border-top: 0; border-
 html[data-tkt-composer=top] #buffer { grid-area: 3 / 2; }
 html[data-tkt-composer=top] #buffer > .logline-list { margin-top: 0; }
 html[data-tkt-composer=top][data-tkt-min] body { grid-template-rows: 0 max-content 1fr; }
-html[data-tkt-composer=none] #composer { display: none; }
+html[data-tkt-composer=none] body:not(:has(#buffer-list li.type-nick.active)) #composer { display: none; }
 
 /* a minimal console:no header, small lines packed close, the tree only with the page's .shy entries */
 html[data-tkt-min] #buffer-header { display: none; }
@@ -44,6 +44,17 @@ html[data-tkt-quake][data-tkt-topic] body { grid-template-rows: auto max-content
 
 /* a console that asked for no timestamps */
 html[data-tkt-timestamps=off] #buffer .logline .timestamp { display: none !important; }
+/* a console that asked for no new-message dividers */
+html[data-tkt-dividers=off] #buffer .unread-separator { display: none !important; }
+/* a console that asked for no part-and-rejoin toggle */
+html[data-tkt-rejoin=off] .tkt-console-toggle-rejoin { display: none !important; }
+/* a console that asked for no buffer title, as one whose description already names it */
+html[data-tkt-heading=off] #buffer-header .title { display: none !important; }
+/* a console that asked for no leave or close button on its buffer */
+html[data-tkt-close=off] #buffer-header .actions { display: none !important; }
+/* a console that opens with its channel list closed to a thin edge, which drags open */
+html[data-tkt-side=closed] body { grid-template-columns: min(var(--tkt-lhs, 4px), 40%) 1fr; }
+html[data-tkt-side=closed] :is(#tkt-side, #buffer-list) { min-width: 0; overflow: hidden; box-sizing: border-box; border-right: 4px solid var(--tkt-accent); }
 html[data-tkt-min] #buffer .logline-list > .logline { margin-top: 0 !important; }
 html[data-tkt-min] #buffer .logline-list > .logline > .timestamp { display: none !important; }
 html[data-tkt-min] #buffer { background: color-mix(in srgb, var(--main-background) calc(var(--tkt-min-opacity, .92) * 100%), transparent); }
@@ -54,7 +65,31 @@ html[data-tkt-min] :is(#tkt-side, #buffer-list) { min-width: 0; overflow: hidden
 /* a log console's lines go without nicks, each flush at the left as the log has it */
 html[data-tkt-logview] #buffer .logline .nick,
 html[data-tkt-logview] #buffer .logline .nick-caret { display: none; }
+/* a log reads as one run of lines, so no rule opens a turn */
+html[data-tkt-logview] #buffer .logline.tkt-turn { padding-top: 0; border-top: 0; }
+/* a drawn turn sits on its line's own row, so no blank row leads it */
+html[data-tkt-logview] #buffer .logline.tkt-turn[data-tkt-md="rendered"] { display: flex; align-items: baseline; gap: 1ch; text-indent: 0; }
+html[data-tkt-logview] #buffer .logline.tkt-turn[data-tkt-md="rendered"] > .tkt-turn-md { flex: 1; min-width: 0; margin: 0; }
+/* a turn's markdown and fences start where a log fence's lines do, its pre's padding in from the box */
+html[data-tkt-logview] #buffer .logline .tkt-turn-md:not(.tkt-turn-log) { padding-left: 0; }
+html[data-tkt-logview] #buffer .logline .tkt-turn-md:not(.tkt-turn-log) > :is(p, h1, h2, h3, h4, blockquote, table) { padding-left: .6em; }
+/* an answer, markdown beyond a lone fence, gets room to read */
+html[data-tkt-logview] #buffer .logline .tkt-turn-md:not(.tkt-turn-log, .tkt-turn-event):has(p, li, table) { margin: .8em 0; line-height: 1.5; }
+html[data-tkt-logview] #buffer .logline .tkt-turn-md :is(p, ul, ol, table) { margin: .6em 0; }
+html[data-tkt-logview] #buffer .logline .tkt-turn-md :is(h1, h2, h3, h4, p:has(> strong:first-child:last-child)) { margin: 1.1em 0 .4em; }
+html[data-tkt-logview] #buffer .logline .tkt-turn-md .markdown > :first-child { margin-top: 0; }
+html[data-tkt-logview] #buffer .logline .tkt-turn-md :is(th, td) { padding: .35em .7em; vertical-align: top; }
+html[data-tkt-logview] #buffer .logline .tkt-turn-md li + li { margin-top: .25em; }
+html[data-tkt-logview] #buffer .logline .tkt-turn-md table { margin-left: .6em; padding-left: 0; }
 html[data-tkt-logview] #buffer .logline.continuation { margin-left: 0; padding-left: 0; text-indent: 0; border-left: 0; }
+/* base-transcript: a lone line leads with a high-contrast >>> */
+html[data-tkt-logview] #buffer .logline[data-tkt-lone=on] { padding-left: .6em; }
+#buffer .logline .tkt-lone-mark { margin-right: .5ch; }
+#buffer .logline .tkt-lone-mark::before { content: '>>>'; font-weight: bold; color: var(--main-color, currentColor); }
+/* agent-transcript: a lone line is the model's thinking, a dim mark in place of its label */
+html[data-tkt-transcript=agent] #buffer .logline .tkt-lone-mark { opacity: .45; }
+html[data-tkt-transcript=agent] #buffer .logline .tkt-lone-mark::before { content: '💭'; font-weight: normal; color: inherit; }
+html[data-tkt-transcript=agent] #buffer .logline[data-tkt-lone=on] { font-style: italic; color: color-mix(in srgb, currentColor 65%, transparent); }
 
 /* a log console's edge in its run's state: a dim grey pulsing slowly while it runs, green once it succeeds, a red tint once it fails */
 html[data-tkt-min][data-tkt-log=running] :is(#tkt-side, #buffer-list) { border-right-color: var(--gray); animation: tkt-log-edge 3s ease-in-out infinite; }
@@ -63,11 +98,48 @@ html[data-tkt-min][data-tkt-log=failed] :is(#tkt-side, #buffer-list) { border-ri
 @keyframes tkt-log-edge { 50% { border-right-color: color-mix(in srgb, var(--gray) 30%, transparent); } }
 @media (prefers-reduced-motion: reduce) { html[data-tkt-log=running] :is(#tkt-side, #buffer-list) { animation: none; } }
 
+/* a console that is a toast: no side column or unread divider, its background the toast's */
+html[data-tkt-toast] :is(#tkt-side:not(:has(> .tkt-side-trace)), #buffer .unread-separator) { display: none; }
+html[data-tkt-toast]:not([data-tkt-tabs]) #buffer-list { display: none; }
+/* a toast with several channels keeps gamja's channel list as its tabs, less the server's own buffer */
+html[data-tkt-toast][data-tkt-tabs] :is(#buffer-list li.type-server, #buffer-list .expander) { display: none; }
+html[data-tkt-toast][data-tkt-tabs] body { grid-template-rows: max-content 1fr max-content; grid-template-columns: 0 1fr; box-sizing: border-box; border-left: 4px solid var(--tkt-accent); }
+html[data-tkt-toast][data-tkt-tabs][data-tkt-log=running] body { border-left-color: var(--gray); }
+html[data-tkt-toast][data-tkt-tabs][data-tkt-log=ok] body { border-left-color: var(--green); }
+html[data-tkt-toast][data-tkt-tabs][data-tkt-log=failed] body { border-left-color: color-mix(in srgb, var(--red) 75%, transparent); }
+html[data-tkt-toast][data-tkt-tabs] #buffer-list { grid-area: 1 / 2; border-right: 0; overflow: visible; background: transparent; }
+html[data-tkt-toast][data-tkt-tabs] #buffer-list ul { display: flex; flex-wrap: wrap; gap: .3em; padding: .2em .4em; }
+html[data-tkt-toast][data-tkt-tabs] #buffer-list li a { width: auto; }
+html[data-tkt-toast], html[data-tkt-toast] body, html[data-tkt-toast] #buffer { background: transparent; }
+
 /* a page's own channel list, given by the console's side option, stands in gamja's place with gamja's base look */
 html[data-tkt-side] #buffer-list { display: none !important; }
+/* a tabbed toast with a trace keeps its tabs over the log and the trace in its side column */
+html[data-tkt-side][data-tkt-toast][data-tkt-tabs]:has(#tkt-side > .tkt-side-trace) #buffer-list { display: block !important; }
+html[data-tkt-toast][data-tkt-tabs]:has(#tkt-side > .tkt-side-trace) body { grid-template-columns: min(var(--tkt-lhs, 30%), 40%) 1fr; }
 #tkt-side {
 	grid-area: 1 / 1 / 4; display: flex; flex-direction: column; width: 100%; height: 100%; outline: none;
 	color: var(--main-color); background-color: var(--sidebar-background);
+}
+#tkt-side > iframe.tkt-side-trace { flex: 1; width: 100%; min-height: 0; border: 0; }
+/* a trace still loading is unseen, its side naming it where the card's title will be */
+#tkt-side > iframe.tkt-side-trace.is-loading { visibility: hidden; }
+#tkt-side:has(> iframe.tkt-side-trace.is-loading:not([hidden])) { position: relative; }
+#tkt-side:has(> iframe.tkt-side-trace.is-loading:not([hidden]))::before {
+	content: attr(data-wait); position: absolute; top: 0; left: 0; right: 0; padding: 8px 12px; font-weight: 600; opacity: .6;
+}
+/* where the log names the step the side's trace reads: a faint tint ringed in the lamp's glow, its text left as it was, flaring as it is scrolled to */
+#buffer .tkt-trace-found {
+  --tkt-hl: #ffe14d;
+  border-radius: 3px; padding: 0 2px; margin: 0 -2px;
+  background: color-mix(in srgb, var(--tkt-hl) 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tkt-hl) 75%, transparent), 0 0 6px color-mix(in srgb, var(--tkt-hl) 35%, transparent);
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
+  animation: tkt-trace-found 1.8s ease-out;
+}
+@keyframes tkt-trace-found {
+  0% { box-shadow: 0 0 0 2px var(--tkt-hl), 0 0 16px var(--tkt-hl); }
+  100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--tkt-hl) 75%, transparent), 0 0 6px color-mix(in srgb, var(--tkt-hl) 35%, transparent); }
 }
 #tkt-side ul { margin: 0; list-style-type: none; }
 #tkt-side li a { box-sizing: border-box; width: 100%; display: inline-block; text-decoration: none; color: inherit; cursor: pointer; }

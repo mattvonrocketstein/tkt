@@ -1,76 +1,85 @@
-"""harness's page, a placeholder: the agents and classifiers the config names, with a link to edit them in plugman."""
+"""harness's page: a tab per concern. The agents are drawn with the page; each other concern's tab takes its own
+page's view when first shown."""
 
 import os
 from html import escape as esc
-from wsgiref.handlers import CGIHandler
 
-from microdot.wsgi import Microdot, Response
+from microdot.wsgi import Microdot
 
-from libtkt import config
+from libtkt.harness.agents.page import names
+from libtkt.harness.data import AT, data
+from libtkt.harness.data import TABS as _TABS
+from libtkt.harness.prompts import page as prompts
 from libtkt.ui import card
+from libtkt.util import person
+from libtkt import config
+from libtkt.views import BaseView, answers_json, as_json, serve
 
 app = Microdot()
 BASE = os.environ.get("SCRIPT_NAME") or ""
 HOME = BASE.removesuffix("/ext/tkt/plugin/" + (os.environ.get("TKT_PLUGIN_NAME") or "harness"))
 
-
-def names(kind):
-    """The names under plugins.harness.<kind>, each with the command or backend it runs."""
-    try:
-        found = config("plugins.harness." + kind) or {}
-    except RuntimeError:
-        found = {}
-    found = found if isinstance(found, dict) else {}
-    rows = "".join(
-        "<tr><td><code>%s</code></td><td><code>%s</code></td></tr>"
-        % (esc(n), esc(v if isinstance(v, str) else ", ".join("%s=%s" % kv for kv in v.items())))
-        for n, v in found.items()
-    )
-    return (
-        '<table class="report tkt-wgt-table tkt-nofacets">%s</table>' % rows
-        if rows
-        else '<p class="tkt-card-meta">None configured.</p>'
-    )
+_CARD = [("dashboard", "Dashboard")] + _TABS
 
 
-@app.get("/")
-def index(request):
-    edit = '<a href="%s/ext/tkt/plugin/plugman/harness">edit in Plugins</a>' % esc(HOME)
-    body = card("Agents", names("agents"), meta=edit) + card("Classifiers", names("classifiers"), meta=edit)
-    note = '<p class="tkt-card-meta">A placeholder page: the harness\'s own views are still to come.</p>\n'
-    html = "<div class='fossil-doc' data-title='Harness'>\n%s%s</div>\n" % (note, body)
-    return Response(html, 200, {"Content-Type": "text/html; charset=utf-8"})
+def _board():
+    """Where the dboard plugin's script draws the board the config gives."""
+    return '<div data-tkt-dboard data-api="%s/board?format=json"></div>\n' % esc(BASE)
 
 
-@app.get("/roles")
-def roles(request):
-    """The role prompts in tkt.mcp.selector as the page's whole view; picking one opens its prompt channel in irc's page."""
-    mcp = HOME + "/ext/tkt/plugin/mcp"
-    body = card(
-        "Roles",
-        "",
-        kind="tkt-harness-roles",
-        attrs={"data-irc": HOME + "/ext/tkt/plugin/session"},
-        spa={"auto": True, "footer": False},
-    )
-    html = (
-        "<div class='fossil-doc' data-title='Roles'>\n%s"
-        '<script src="%s/ui.js"></script>\n<script src="%s/mcp-browser.js"></script>\n'
-        '<script src="%s/roles.js"></script>\n</div>\n' % (body, esc(mcp), esc(mcp), esc(BASE))
-    )
-    return Response(html, 200, {"Content-Type": "text/html; charset=utf-8"})
+# the tabs drawn with the page; every other tab's panel names its concern's page, for ui's tabs to fetch
+_DRAWN = {
+    "dashboard": _board,
+    "agents": lambda: names("agents"),
+    "roles": lambda: prompts.slot("Roles"),
+    "prompts": lambda: prompts.slot("Prompts"),
+}
 
 
-def serve(app):
-    """Run the app for the one request fossil handed tkt, mounted at this plugin's address."""
-    env = os.environ
-    root = Microdot()
-    root.mount(app, url_prefix=env.get("SCRIPT_NAME") or "")
-    if not env.get("PATH_INFO"):
-        env["PATH_INFO"] = "/"
-    env.setdefault("REMOTE_ADDR", "127.0.0.1")
-    env.setdefault("SERVER_PROTOCOL", "HTTP/1.1")
-    CGIHandler().run(root)
+def _panel(key, first):
+    """A tab's panel: its view when it is drawn with the page, else empty with its concern's address."""
+    shown = "" if first else " hidden"
+    if key in _DRAWN:
+        return '<div class="tkt-tab-panel" data-tab="%s"%s>%s</div>' % (key, shown, _DRAWN[key]())
+    return '<div class="tkt-tab-panel" data-tab="%s" data-src="%s/%s"%s></div>' % (key, esc(BASE), key, shown)
 
 
+class Harness(BaseView):
+    """The tabbed page; its card carries its marks, since the card becomes the whole page."""
+
+    at, title, tabs, scripts, marked = AT, "Harness", _CARD, ("agents.js", "mchat/mchat.js", "board.js"), False
+
+    def page_html(self, request):
+        panels = "".join(_panel(key, i == 0) for i, (key, _) in enumerate(_CARD))
+        tail = '<span class="tkt-tabs"><a href="%s/ext/tkt/plugin/hub" class="tkt-tab">Hub</a></span>' % esc(HOME)
+        attrs = {"data-nick": person(), "data-tkt-subtitle-urn": self.at}
+        board = "%s/ext/tkt/plugin/dboard" % esc(HOME)
+        head = '<link rel="stylesheet" href="%s/dboard.css">\n<script defer src="%s/ui.js"></script>\n' % (board, board)
+        return (
+            head
+            + card(
+                "",
+                panels,
+                tabs=_CARD,
+                tail=tail,
+                kind="tkt-card-harness",
+                controls=True,
+                spa={"auto": True},
+                attrs=attrs,
+            )
+            + prompts.scripts()
+        )
+
+    def page_json(self, request):
+        return data(request.args.get("filter") or "")
+
+
+@app.get("/board")
+@answers_json
+def board(request):
+    """The board from the plugin's config, which the dboard plugin's script draws."""
+    return as_json(config("plugins.harness.board") or {})
+
+
+Harness.route(app)
 serve(app)

@@ -1,0 +1,72 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+[OpenSpec](https://github.com/Fission-AI/OpenSpec) in docker over the tracker's `.tkt/openspec`: a ticket's proposal, design and tasks, each written by a model and put on the ticket as a comment.
+
+Each ticket has one OpenSpec change, and each step writes one of its documents. The model gets OpenSpec's instructions and template for that document, with the ticket's text as the request. Needs docker[^docker].
+
+[^docker]: [Docker](https://docs.docker.com/get-docker/), with the compose plugin
+{%- endblock %}
+{% block cli_notes %}
+
+A ticket is named by its id or its urn. A urn with a section uses that section's text as the request.
+
+```bash
+tkt spec propose 20435bb456
+tkt spec design 'urn:tkt:ticket:20435bb456#scope'
+tkt spec tasks -n 20435bb456
+```
+
+Anything after `--` goes to OpenSpec's own command line:
+
+```bash
+tkt spec -- list
+tkt spec -- validate 20435bb456
+```
+{%- endblock %}
+{% block web -%}
+**OpenSpec** in a ticket's submenu opens **Propose**, **Design** and **Tasks**. Each runs as a [job](jobs.md), and its document lands on the ticket as a comment by `plugin:openspec`, set in two columns.
+{%- endblock %}
+{% block body -%}
+<a id="changes"></a>
+## Changes
+
+A ticket's change is a folder named by `change`, the ticket's id by default. Each step writes one file in it, and a later step reads the earlier ones.
+
+```text
+.tkt/openspec/changes/<id>/proposal.md
+.tkt/openspec/changes/<id>/design.md
+.tkt/openspec/changes/<id>/tasks.md
+```
+
+<a id="customizing"></a>
+## Customizing
+
+`.tkt/openspec`'s own config is made again from `plugins.openspec` on every call, so the project's `.tkt/tkt.json` is the place to change it.
+
+```json
+{
+  "plugins": {
+    "openspec": {
+      "context": "Python 3.12 and pytest. Plugins live under plugins/.",
+      "rules": {"tasks": ["Every task names the test that proves it."]}
+    }
+  }
+}
+```
+
+| Key | Sets |
+| --- | --- |
+| `version` | the OpenSpec release the image is built with |
+| `model` | the [classifier](harness.md) that writes each document |
+| `schema` | the OpenSpec schema the documents follow |
+| `context` | project background given with every document |
+| `rules` | extra rules, by document |
+| `templates` | each document's template, by file name |
+| `openspec_schema` | changes laid over the schema itself, such as a document's instructions |
+| `change` | the change's name, from the ticket's `{id}`, `{title}` or `{section}` |
+{%- endblock %}
+{% block base_container -%}
+| Image | Base | Adds | Size |
+| --- | --- | --- | --- |
+| `tkt-openspec/cli:2.3.0` | [node:22-alpine](https://hub.docker.com/_/node) | [OpenSpec](https://github.com/Fission-AI/OpenSpec) 2.3.0 | 256 MB |
+{%- endblock %}

@@ -1,6 +1,25 @@
 {% extends "includes/plugin.md.j2" %}
 {% block intro -%}
 An IRC server[^ergo] for the tracker, run in docker as the `ircd` service. The [bots](bots.md) plugin's bots talk on it, and the [session](session.md) plugin's web client joins it. tkt's events are posted to it too.
+
+Not to be confused with [chat](chat.md), which is fossil's own chat.
+
+<a id="diagrams"></a>
+## Diagrams
+
+```mermaid
+---
+title: IRC clients, bots and the ircd
+---
+flowchart LR
+  page["session's gamja"] -- "ws :3333/_hub/irc" --> ingress["ingress (hub)"]
+  subgraph net["docker network tkt-&lt;id&gt;"]
+    ingress --> ergo["ircd.irc.tkt (Ergo)"]
+    bots["bots: one sopel nick per agent"] --> ergo
+  end
+  bots -- "jsonrpc: config, session.bot_note" --> tkt["tkt (host)"]
+  tkt -- "events" --> ergo
+```
 {%- endblock %}
 {% block cli_notes %}
 
@@ -35,3 +54,8 @@ Published through [jsonrpc]({{ site }}/plugins/jsonrpc/) while the plugin is act
 
 [^ergo]: Ergo: [ergo.chat](https://ergo.chat), and its [manual](https://github.com/ergochat/ergo/blob/master/docs/MANUAL.md)
 {% endblock %}
+{% block base_container -%}
+| Image | Base | Adds | Size |
+| --- | --- | --- | --- |
+| `tkt-irc/ergo:spike` | [alpine:3.21](https://hub.docker.com/_/alpine) | [Ergo](https://github.com/ergochat/ergo) | 30 MB |
+{%- endblock %}

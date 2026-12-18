@@ -1,0 +1,51 @@
+# OpenWiki for the tracker: its command line in a throwaway container, over the openwiki workspace's working copy of the project and OpenWiki's state, at the paths claude sees them; and the openwiki service, a sidecar serving the visualizer's export as web.openwiki.tkt, which the hub fronts at /openwiki/viz/
+name: tkt-openwiki
+
+services:
+  cli:
+    profiles: [cli]
+    image: tkt-openwiki/cli:${OPENWIKI_VERSION:?the openwiki version}
+    build:
+      context: .
+      args:
+        OPENWIKI_VERSION: ${OPENWIKI_VERSION}
+      dockerfile_inline: |
+        FROM node:22-bookworm-slim
+        ARG OPENWIKI_VERSION
+        RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 make g++ \
+         && npm install -g openwiki@$${OPENWIKI_VERSION} --omit=dev \
+         && apt-get purge -y python3 make g++ && apt-get autoremove -y \
+         && npm cache clean --force \
+         && rm -rf /var/lib/apt/lists/* /tmp/* /root/.npm
+        ENV HOME=/home/openwiki OPENWIKI_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 NODE_ENV=production
+        RUN mkdir -p /home/openwiki && chmod 777 /home/openwiki
+        ENTRYPOINT ["openwiki"]
+        CMD ["--help"]
+    user: ${OPENWIKI_UID:?the host user}:${OPENWIKI_GID:?the host group}
+    working_dir: ${OPENWIKI_WORKING_COPY:?the working copy of the project}
+    # docker desktop's mounts show files under another owner, which git refuses without safe.directory
+    environment:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: "*"
+    volumes:
+      - ${OPENWIKI_WORKING_COPY}:${OPENWIKI_WORKING_COPY}
+      - ${OPENWIKI_WORKSPACE:?the openwiki workspace}/state:/home/openwiki/.openwiki
+      - ${OPENWIKI_WORKSPACE}/visualizer:${OPENWIKI_WORKSPACE}/visualizer
+    network_mode: none
+    init: true
+
+  web:
+    image: nginx:1.27-alpine
+    volumes:
+      - ${OPENWIKI_WORKSPACE}/visualizer:/usr/share/nginx/html:ro
+    networks:
+      tkt:
+        aliases: [web.openwiki.tkt]
+    restart: unless-stopped
+
+# the tracker's one network, shared with its other services' stacks
+networks:
+  tkt:
+    name: ${TKT_NETWORK:-tkt-network}
+    external: true

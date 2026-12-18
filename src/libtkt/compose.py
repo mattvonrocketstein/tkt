@@ -6,12 +6,37 @@ to compose on stdin, and the overlays its library adds, merged into one, on a pi
 import functools
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
 import zlib
 
 import libtkt
+
+# the compose commands that start containers, and so need the tracker's network to be there
+STARTS = ("up", "run", "create", "start", "restart", "watch")
+# the host, as a container reaches it
+HOST_AT = "host.docker.internal"
+
+
+def host_service(name: str) -> str:
+    """A service of the config's host and port, as a container reaches it."""
+    return "%s:%s" % (HOST_AT, libtkt.config("services.%s.port" % name) or "")
+
+
+def tracker_url() -> str:
+    """The tracker's web address as a container on its network reaches it: the hub's ingress when fossil sits behind
+    it, where fossil's own port speaks scgi, else the host's fossil."""
+    fossil = os.environ.get("TKT_FOSSIL_PORT")
+    port = os.environ.get("TKT_PORT") or libtkt.config("services.tkt.port")
+    return "http://ingress.hub.tkt" if fossil and str(fossil) != str(port) else "http://%s:%s" % (HOST_AT, fossil or port)
+
+
+def listen_hosts() -> list:
+    """The host's addresses a service listens on for containers to reach it by host_service: its loopback, and the
+    address tkt start gives where containers reach the host at another one, as on linux."""
+    return ["127.0.0.1", *filter(None, [os.environ.get("TKT_HOST_IP")])]
 
 
 def merge(base, extra):
@@ -57,9 +82,24 @@ class Compose:
             return f.read()
 
     @property
+    def services(self) -> list:
+        """The service names of the compose file, its keys under services."""
+        return re.findall(
+            r"^  ([A-Za-z0-9_.-]+):",
+            (re.search(r"^services:\n((?:[ #].*\n|\n)*)", self.yml, re.M) or [None, ""])[1],
+            re.M,
+        )
+
+    @property
+    def labels(self) -> dict:
+        """Every service labelled with its tracker and plugin, so tkt status finds a tracker's containers."""
+        db = os.environ.get("TKT_DB") or ""
+        return {"services": {s: {"labels": {"tkt.db": db, "tkt.plugin": self.plugin.name}} for s in self.services}}
+
+    @property
     def overlay(self) -> dict:
-        """Every overlay merged into one."""
-        out = {}
+        """Every overlay merged into one, over the labels."""
+        out = self.labels
         for overlay in self.overlays:
             out = merge(out, overlay(self) if callable(overlay) else overlay)
         return out
@@ -71,7 +111,9 @@ class Compose:
         if not shutil.which("docker"):
             libtkt.die("the %s service needs docker, which is not on PATH" % self.plugin.name)
         extra = self.env(self) if callable(self.env) else self.env
-        env = libtkt.compose_env(self.plugin.name, binary="TKT_BIN" in self.yml, **extra)
+        starts = bool(args) and args[0] in STARTS
+        extra = dict({"TKT_URL": tracker_url()}, **extra)
+        env = libtkt.compose_env(self.plugin.name, binary="TKT_BIN" in self.yml, starts=starts, **extra)
         r, w = os.pipe()
         with os.fdopen(w, "w") as f:
             json.dump(self.overlay, f)
@@ -111,6 +153,22 @@ class Compose:
         found = [json.loads(line) for line in done.stdout.splitlines() if line.strip()] if done.returncode == 0 else []
         found = [c for row in found for c in (row if isinstance(row, list) else [row])]
         return bool(found) and all(c.get("Health") == "healthy" for c in found)
+
+    def init(self, args) -> int:
+        """The plugin's init with these arguments: bare, nothing; with --build, its images, when its service is enabled
+        and docker is on PATH."""
+        if args not in ([], ["--build"]):
+            libtkt.misuse("usage: tkt %s init [--build]" % self.plugin.name)
+        if not args or libtkt.config("services.%s.enabled" % self.plugin.name) is not True:
+            return 0
+        if not shutil.which("docker"):
+            libtkt.note("docker is not on PATH, so the images are not built")
+            return 0
+        if "TKT_BIN" in self.yml and not libtkt.bin():
+            libtkt.note("the %s service needs the omnibus tkt, so the images are not built" % self.plugin.name)
+            return 0
+        libtkt.note("building the images for compose project %s" % self.project)
+        return self.build("--quiet")
 
     def __getattr__(self, verb):
         if verb.startswith("_"):

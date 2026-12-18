@@ -1,6 +1,6 @@
 // spike: the server's html board, read into a state and redrawn as a dragology svg; without the bundle the html stays
 (function () {
-var ui = window.tktUi, unmount = null;
+var ui = window.tktUi, unmount = null, SRC = document.currentScript ? new URL(document.currentScript.src, location.href).pathname : location.pathname;
 function boot(host) {
   if (!host) return;
   if (!ui || !ui.react) { host.classList.remove('tkt-kanban-pending'); return; }
@@ -8,8 +8,8 @@ function boot(host) {
   var D, R, html, translate, useEvent;
 
   var MIN_LANE_W = 160, GAP = 12, HEAD = 34, CARD_H = 58, CARD_GAP = 10, PAD = 8, GRIP = 20;
-  // the app's own address, and the tracker's, from this page's
-  var APP = location.pathname.replace(/(\/ext\/tkt\/plugin\/[^/]+).*$/, '$1'), HOME = APP.replace(/\/ext\/tkt\/plugin\/[^/]+$/, '');
+  // the app's own address, and the tracker's, from this script's, which a short route does not change
+  var APP = SRC.replace(/(\/ext\/tkt\/plugin\/[^/]+).*$/, '$1'), HOME = APP.replace(/\/ext\/tkt\/plugin\/[^/]+$/, '');
 
   // a press on a card's body is kept from the board, so only the handle starts a drag
   function hold(e) { e.stopPropagation(); }
@@ -153,7 +153,7 @@ function boot(host) {
         <text class="tkt-kanban-svg-title" x=${PAD + 2} y="22">${lane.title}</text>
         <text class="tkt-kanban-svg-count" x=${LANE_W - PAD - 2} y="22" text-anchor="end">${lane.cards.length}</text>
         ${lane.cards.map(function (card, ci) {
-          return html`<g id=${card.id} class=${ui.focused(card.code) ? 'tkt-ticket tkt-agent-focus' : 'tkt-ticket'} data-tkt-id=${card.code}
+          return html`<g id=${card.id} class=${ui.focused(card.code) ? 'tkt-ticket tkt-agent-focus' : 'tkt-ticket'} data-tkt-id=${card.code} data-urn=${String(new window.tkt.urn.Urn('ticket', card.code))}
               transform=${translate(PAD, HEAD + ci * (CARD_H + CARD_GAP))}
               dragologyZIndex=${p.draggedId === card.id ? '/1' : false}
               dragologyOnDrag=${function () { return d.closest(placements(state, li, ci)).withFloating(); }}>
@@ -242,11 +242,10 @@ function boot(host) {
     });
   }
 
-  var ACTIONS = HOME + '/ext/tkt/plugin/actions';
+  var ACTIONS = HOME + '/ext/tkt/plugin/jobs';
 
   // a batch action's run: the logo thinks, a bar counts the children, and each verdict the action maps to a lane moves its card there
-  function watch(form, status) {
-    var button = form.querySelector('button'), moves = JSON.parse(form.getAttribute('data-moves') || '{}');
+  function watch(button, moves, status) {
     var job = (String(status).match(/\/job\/([^/]+)\.json/) || [])[1];
     function emit(kind, message, focus, display) {
       return window.tkt.events.emit(kind, message, { plugin: 'kanban', action: button.title, job: job, focus: focus, quiet: !display && kind === 'note' }, display);
@@ -256,9 +255,9 @@ function boot(host) {
     box.className = 'tkt-kanban-batch';
     counts.className = 'tkt-kanban-batch-counts';
     box.append(bar.el, counts);
-    (form.nextSibling ? form.parentNode.insertBefore(box, form.nextSibling) : form.parentNode.appendChild(box));
+    button.after(box);
     button.disabled = true;
-    ui.thinking(true);
+    ui.thinking(true, button);
     function show(j) {
       if (j.progress) bar.set(j.progress); else bar.set(j.done || 0, j.total || 0);
       counts.textContent = Object.keys(j.verdicts || {}).map(function (w) { return w + ' ' + j.verdicts[w]; }).join(' · ');
@@ -276,7 +275,7 @@ function boot(host) {
       var n = 0, missed = 0;
       return todo.reduce(function (p, c) {
         return p.then(function () {
-          emit('note', 'moving ' + String(c.ticket).slice(0, 10), [String(c.ticket).slice(0, 10)]);
+          emit('note', 'moving ' + String(c.ticket).slice(0, 10), []);
           return moveTo(String(c.ticket).slice(0, 10), moves[c.verdict.word]).then(function () { n++; }, function () { missed++; });
         });
       }, Promise.resolve()).then(function () {
@@ -288,32 +287,38 @@ function boot(host) {
     }, function (e) {
       emit('fail', button.title + ': ' + e.message, [], { duration: 8000 });
     }).then(function () {
-      ui.thinking(false);
+      ui.thinking(false, button);
       button.disabled = false;
     });
   }
 
-  Array.prototype.forEach.call(document.querySelectorAll('form.tkt-action-batch'), function (form) {
-    var name = form.getAttribute('data-action'), board = (form.querySelector('[name=ctx_board]') || {}).value || '';
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var body = new URLSearchParams(new FormData(form));
-      body.set('format', 'json');
-      fetch(form.action, { method: 'POST', credentials: 'same-origin', body: body })
+  // the batch action-manager, kanban.batch, set again by each board drawn: its job param run over the tickets of its lane param's lane, offered only on a board with that lane, its verdicts' cards moved as its moves param says
+  function laneOf(name) { return lanes.filter(function (l) { return l.name === name; })[0] || null; }
+  ui.actionman('kanban.batch', {
+    when: function () { return laneOf(this.lane); },
+    render: function (urn, a) {
+      var button = ui.iconButton(a.icon, a.label), board = window.tkt.urn.parse(urn).id, moves = this.moves || {};
+      // a batch already running for this board, from an earlier visit, is picked up again
+      fetch(ACTIONS + '?format=json&running=1&limit=1&action=' + encodeURIComponent(this.job) + '&ctx_board=' + encodeURIComponent(board), { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : { jobs: [] }; })
+        .then(function (j) { if (j.jobs && j.jobs[0]) watch(button, moves, ACTIONS + '/job/' + j.jobs[0].id + '.json'); }, function () {});
+      return button;
+    },
+    callback: function (urn, a, button) {
+      var lane = laneOf(this.lane), label = a.label, moves = this.moves || {};
+      if (!lane) return;
+      var body = new URLSearchParams({ ctx_board: window.tkt.urn.parse(urn).id, ctx_tickets: lane.cards.map(function (c) { return c.code; }).join(' '), format: 'json' });
+      fetch(ACTIONS + '/run/' + encodeURIComponent(this.job), { method: 'POST', credentials: 'same-origin', body: body })
         .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.statusText); return j; }); })
         .then(function (j) {
           var msg = document.createElement('span'), link = document.createElement('a');
           link.href = j.url;
           link.textContent = 'job ' + j.job;
-          msg.append(form.querySelector('button').title + ' started: ', link);
+          msg.append(label + ' started: ', link);
           ui.toast(msg, 'info', 8000);
-          watch(form, j.status);
-        }, function (err) { ui.toast(form.querySelector('button').title + ': ' + err.message, 'danger', 8000); });
-    });
-    // a batch already running for this board, from an earlier visit, is picked up again
-    fetch(ACTIONS + '/jobs.json?running=1&limit=1&action=' + encodeURIComponent(name) + '&ctx_board=' + encodeURIComponent(board), { credentials: 'same-origin', cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : { jobs: [] }; })
-      .then(function (j) { if (j.jobs && j.jobs[0]) watch(form, ACTIONS + '/job/' + j.jobs[0].id + '.json'); }, function () {});
+          watch(button, moves, j.status);
+        }, function (err) { ui.toast(label + ': ' + err.message, 'danger', 8000); });
+    },
   });
 
   function laneWidth(w) { return Math.max(MIN_LANE_W, Math.floor((w - GAP * (lanes.length - 1)) / lanes.length)); }
@@ -379,7 +384,7 @@ boot(document.querySelector('.tkt-kanban'));
 function swap(href, push) {
   var card = document.querySelector('.tkt-card:has(.tkt-tabs)');
   if (!card) { location.href = href; return; }
-  if (ui && ui.thinking) ui.thinking(true);
+  if (ui && ui.thinking) ui.thinking(true, card);
   return fetch(href, { credentials: 'same-origin' })
     .then(function (r) { if (!r.ok) throw new Error(r.statusText); return r.text(); })
     .then(function (text) {
@@ -391,8 +396,8 @@ function swap(href, push) {
       if (want) want.remove();
       // a spa's submenu holds the tabs and the right side too, so only the board's own entries change
       if (spa && menu) {
-        menu.querySelectorAll('.tkt-submenu-own').forEach(function (n) { n.remove(); });
-        if (want) menu.prepend.apply(menu, Array.from(want.children));
+        menu.querySelectorAll('.tkt-submenu-kept').forEach(function (n) { n.remove(); });
+        if (want) ui.submenu.bar().put('lhs', Array.from(want.children));
       }
       else if (menu) { menu.replaceChildren.apply(menu, want ? Array.from(want.childNodes) : []); menu.hidden = !want; }
       else if (want) card.before(want);
@@ -402,10 +407,11 @@ function swap(href, push) {
       if (push) history.pushState({ kanban: href }, '', href);
       if (window.tktUi && window.tktUi.ticketChips) window.tktUi.ticketChips();
       boot(next.querySelector('.tkt-kanban'));
-      if (window.tkt && window.tkt.session && window.tkt.session.boardLink) window.tkt.session.boardLink();
+      if (window.tkt && window.tkt.kanban && window.tkt.kanban.handle) window.tkt.kanban.handle();
+      if (ui && ui.submenuActions) ui.submenuActions();
     })
     .catch(function () { location.href = href; })
-    .then(function () { if (ui && ui.thinking) ui.thinking(false); });
+    .then(function () { if (ui && ui.thinking) ui.thinking(false, card); });
 }
 document.addEventListener('click', function (e) {
   var a = e.target.closest('.tkt-tabs a.tkt-tab');

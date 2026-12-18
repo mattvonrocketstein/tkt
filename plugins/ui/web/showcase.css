@@ -1,0 +1,24 @@
+/* the poly icon zoo: each icon sits in a cell, since a glow on the masked icon itself would be masked away */
+#tkt-ui-poly-zoo .tkt-ui-zoo-break { flex-basis: 100%; height: 0; }
+#tkt-ui-poly-zoo .tkt-ui-poly-cell { display: inline-flex; cursor: pointer; transition: filter .3s, color .3s; }
+#tkt-ui-poly-zoo #tkt-ui-poly-big .tkt-ui-poly-cell .tkt-ui-icon { width: 32px; height: 32px; }
+
+/* the palette: a swatch per theme color, ringed when it colors the whole zoo */
+#tkt-ui-poly-fx .tkt-ui-palette { display: inline-flex; gap: 4px; align-items: center; margin-left: .4em; }
+#tkt-ui-poly-fx .tkt-ui-palette-pops { display: flex; margin: .4em 0 0; }
+#tkt-ui-poly-fx .tkt-ui-swatch { width: 18px; height: 18px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+#tkt-ui-poly-fx .tkt-ui-swatch[aria-pressed=true] { border-color: var(--tkt-fg, currentColor); box-shadow: 0 0 0 1px var(--tkt-bg, Canvas); }
+#tkt-ui-poly-fx button[aria-pressed=true]:not(.tkt-ui-swatch) { color: var(--tkt-logo-lamp); border-color: color-mix(in srgb, var(--tkt-logo-lamp) 60%, transparent); }
+
+/* color: one theme color for all, or a cycle through the tones */
+#tkt-ui-poly-zoo[data-color=tones] .tkt-ui-poly-cell { color: var(--tkt-accent); }
+#tkt-ui-poly-zoo[data-color=lamp] .tkt-ui-poly-cell:nth-child(6n+1) { color: var(--tkt-lamp-1); }
+#tkt-ui-poly-zoo[data-color=lamp] .tkt-ui-poly-cell:nth-child(6n+2) { color: var(--tkt-lamp-2); }
+#tkt-ui-poly-zoo[data-color=lamp] .tkt-ui-poly-cell:nth-child(6n+3) { color: var(--tkt-lamp-3); }
+#tkt-ui-poly-zoo[data-color=lamp] .tkt-ui-poly-cell:nth-child(6n+4) { color: var(--tkt-lamp-4); }
+#tkt-ui-poly-zoo[data-color=lamp] .tkt-ui-poly-cell:nth-child(6n+5) { color: var(--tkt-lamp-5); }
+#tkt-ui-poly-zoo[data-color=lamp] .tkt-ui-poly-cell:nth-child(6n) { color: var(--tkt-lamp-6); }
+#tkt-ui-poly-zoo[data-color=status] .tkt-ui-poly-cell:nth-child(3n+1) { color: var(--tkt-status-ok); }
+#tkt-ui-poly-zoo[data-color=status] .tkt-ui-poly-cell:nth-child(3n+2) { color: var(--tkt-status-bad); }
+#tkt-ui-poly-zoo[data-color=status] .tkt-ui-poly-cell:nth-child(3n) { color: var(--tkt-status-idle); }
+

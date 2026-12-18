@@ -1,0 +1,32 @@
+.tkt-dboard { flex: 1; min-height: 0; overflow: auto; padding: .5em; --tkt-newspaper-w: 22em; --tkt-newspaper-gap: 1.5em; --tkt-newspaper-row-gap: 1em; }
+.tkt-dboard-grid { display: grid; gap: 1em 1.5em; align-content: start; }
+.tkt-dboard-grid.tkt-newspaper { display: block; }
+/* as a newspaper each pane is a paragraph: its head, then its rows running on after it and wrapping, a row's own rows after it and dimmed */
+.tkt-dboard-grid.tkt-newspaper table.tkt-treegrid { display: block; }
+.tkt-dboard-grid.tkt-newspaper table.tkt-treegrid thead, .tkt-dboard-grid.tkt-newspaper .tkt-treegrid-twisty { display: none; }
+.tkt-dboard-grid.tkt-newspaper table.tkt-treegrid tbody { display: flex; flex-wrap: wrap; align-items: center; gap: .25em .7em; }
+.tkt-dboard-grid.tkt-newspaper table.tkt-treegrid tbody tr:not([hidden]) { display: inline-flex; min-width: 0; max-width: 100%; }
+.tkt-dboard-grid.tkt-newspaper table.tkt-treegrid td { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; overflow: hidden; padding: 0 !important; border: 0; }
+.tkt-dboard-grid.tkt-newspaper table.tkt-treegrid tr:not([aria-level="1"], [aria-level="2"]) { font-size: .9em; opacity: .75; }
+.tkt-dboard-cell { min-width: 0; overflow: hidden; }
+.tkt-dboard { position: relative; }
+.tkt-dboard-grip { position: absolute; z-index: 2; touch-action: none; border-radius: 3px; }
+.tkt-dboard-grip:hover, .tkt-dboard-grip.is-dragging { background: rgba(127, 127, 127, .35); }
+.tkt-dboard-grip.is-e { width: 8px; cursor: col-resize; }
+.tkt-dboard-grip.is-s { height: 8px; cursor: row-resize; }
+.tkt-dboard-cell.tkt-dboard-sized { overflow: hidden auto; }
+.tkt-dboard-grid.tkt-newspaper .tkt-dboard-cell { height: auto !important; }
+.tkt-dboard table.tkt-treegrid tr[aria-level="1"] td { font-weight: bold; }
+.tkt-dboard .tkt-treegrid-count { display: none; }
+.tkt-dboard-pending { min-height: 6em; padding: .3em .5em; font-weight: bold; border-radius: 4px; animation: tkt-dboard-wait 1.2s ease-in-out infinite; }
+@keyframes tkt-dboard-wait { 0%, 100% { background-color: rgba(127, 127, 127, .10); } 50% { background-color: rgba(127, 127, 127, .03); } }
+@media (prefers-reduced-motion: reduce) { .tkt-dboard-pending { animation: none; background-color: rgba(127, 127, 127, .07); } }
+.tkt-dboard-session .tkt-frame { height: 24em !important; }
+/* a session pane given a height hands it down to its frame */
+.tkt-dboard-session.tkt-dboard-sized { display: flex; flex-direction: column; overflow: hidden; }
+.tkt-dboard-session.tkt-dboard-sized > .tkt-card, .tkt-dboard-session.tkt-dboard-sized .tkt-card-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.tkt-dboard-session.tkt-dboard-sized .tkt-frame { flex: 1; min-height: 0; height: auto !important; }
+.tkt-dboard-pager { display: flex; align-items: center; gap: .6em; padding: .2em .4em; font-size: .85em; opacity: .8; }
+.tkt-dboard-page { background: none; border: 1px solid currentColor; border-radius: 3px; color: inherit; padding: 0 .5em; cursor: pointer; }
+.tkt-dboard-page:disabled { opacity: .3; cursor: default; }
+@media (max-width: 800px) { .tkt-dboard-grid { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: none !important; } .tkt-dboard-cell { grid-area: auto !important; } }

@@ -7,15 +7,15 @@ import signal
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from html import escape as esc
-from wsgiref.handlers import CGIHandler
 
 # Microdot comes with the python the tkt binary carries; a host's own python3 has it only if someone installed it there
 from microdot.wsgi import Microdot, Response
 from urllib.parse import urlsplit
 
-from libtkt import config
+from libtkt import config, said
 from libtkt.ircd import util as ircd
 from libtkt.ui import card
+from libtkt.views import BaseView, serve
 
 NAME = os.environ.get("TKT_PLUGIN_NAME") or "jsonrpc"
 app = Microdot()
@@ -43,7 +43,7 @@ def tkt(*args, stdin=None):
         [os.environ.get("TKT_SELF") or "tkt", *args], env=plugin_env(), input=stdin, capture_output=True, text=True
     )
     if done.returncode:
-        raise RpcError(FAILED, "tkt %s failed" % args[0], done.stderr.strip())
+        raise RpcError(FAILED, "tkt %s failed" % args[0], said(done.stderr, failed=True))
     return done.stdout
 
 
@@ -70,6 +70,17 @@ def m_set(p):
     for k, v in fields.items():
         tkt("set", ticket, k, str(v))
     return {"id": ticket, "set": {k: str(v) for k, v in fields.items()}}
+
+
+def m_close(p):
+    """The ticket named by id closed as tkt close does, its open subtasks too when cascade is true; its resolution
+    defaults to Fixed, and comment is the closing comment."""
+    ticket, resolution, comment = need(p, "id", TICKET), p.get("resolution", "Fixed"), p.get("comment", "")
+    if not isinstance(resolution, str) or not re.fullmatch("[A-Za-z_]+", resolution) or not isinstance(comment, str):
+        raise RpcError(BAD_PARAMS, "bad resolution or comment")
+    cascade = ["--cascade"] if p.get("cascade") is True else []
+    tkt("close", ticket, *cascade, "resolution=%s" % resolution, stdin=comment)
+    return {"id": ticket, "cascade": bool(cascade)}
 
 
 def tag_list(p, key):
@@ -128,6 +139,7 @@ def m_config(p):
 
 METHODS = {
     "tkt.set": (WRITE, m_set),
+    "tkt.close": (WRITE, m_close),
     "tkt.tag": (WRITE, m_tag),
     "tkt.edit": (WRITE, m_edit),
     "tkt.show": (READ, m_show),
@@ -154,6 +166,13 @@ ID = ("string", "the ticket's id or a unique prefix of it")
 TAGS = {"type": "array", "items": {"type": "string"}}
 PARAMS = {
     "tkt.set": schema(["id"], {"type": ["string", "number"]}, id=ID),
+    "tkt.close": schema(
+        ["id"],
+        id=ID,
+        cascade=("boolean", "close its open subtasks too"),
+        resolution=("string", "the resolution, Fixed when left out"),
+        comment=("string", "the closing comment, in markdown"),
+    ),
     "tkt.tag": schema(
         ["id"],
         id=ID,
@@ -218,7 +237,7 @@ def described(entry):
     return {
         d["method"]: d
         for d in listed
-        if isinstance(d, dict) and isinstance(d.get("method"), str) and re.fullmatch("[a-z0-9_]+", d["method"])
+        if isinstance(d, dict) and isinstance(d.get("method"), str) and re.fullmatch(VERB, d["method"])
     }
 
 
@@ -275,6 +294,8 @@ def plugin_env():
 
 RUNNERS = {"sh": "bash", "micropy": "micropython", "py": "python3"}
 PLUGIN = "[a-z0-9][a-z0-9_-]*"
+# a plugin's method, dotted when a concern of it owns the method, as symbolist.xref
+VERB = r"[a-z0-9_]+(\.[a-z0-9_]+)*"
 
 
 def rpc_entries():
@@ -360,22 +381,20 @@ def listed_by(entry):
         listed = json.loads(done.stdout) if done.returncode == 0 else []
     except ValueError:
         return []
-    return (
-        [m for m in listed if isinstance(m, str) and re.fullmatch("[a-z0-9_]+", m)] if isinstance(listed, list) else []
-    )
+    return [m for m in listed if isinstance(m, str) and re.fullmatch(VERB, m)] if isinstance(listed, list) else []
 
 
 def plugin_call(method, params):
     """A method another plugin's rpc entry answers: plugin.method runs that plugin's entry with the method's name."""
     name, _, verb = method.partition(".")
-    entry = rpc_entry(name) if re.fullmatch("[a-z0-9_]+", verb) else None
+    entry = rpc_entry(name) if re.fullmatch(VERB, verb) else None
     if not entry:
         raise RpcError(NO_METHOD, "no method %s" % method)
     done = run_entry(entry, verb, stdin=json.dumps(params))
     if done.returncode == 2:
         raise RpcError(NO_METHOD, "no method %s" % method)
     if done.returncode:
-        raise RpcError(FAILED, "%s failed" % method, done.stderr.strip())
+        raise RpcError(FAILED, "%s failed" % method, said(done.stderr, failed=True))
     try:
         return json.loads(done.stdout) if done.stdout.strip() else None
     except ValueError:
@@ -388,22 +407,25 @@ def reply(body):
     return Response(json.dumps(body), 200, {"Content-Type": "application/json"})
 
 
-@app.get("/")
-def page(request):
-    """The rpc console: gamja on the page's own console, its #rpc channel calling this endpoint."""
-    files = os.environ.get("SCRIPT_NAME") or ""
-    nick = ircd.nick(suffix=False)
-    body = card(
-        "RPC console",
-        "",
-        kind="tkt-card-frame tkt-rpc-console",
-        attrs={"data-nick": nick},
-        spa={"footer": False},
-        meta="Each line a method and its params, called on this endpoint. Try <code>help</code> or "
-        "<code>tkt.config path=plugins.bots.channels</code>.",
-    ) + '<script defer src="%s/rpc-console.js"></script>\n' % esc(files)
-    html = "<div class='fossil-doc' data-title='RPC console'>\n%s</div>\n" % body
-    return Response(html, 200, {"Content-Type": "text/html; charset=utf-8"})
+class Console(BaseView):
+    """The rpc console: gamja on the page's own console, its #rpc channel calling this endpoint. Its json is every
+    published method, as rpc.describe gives it."""
+
+    at, title = "urn:tkt:plugin:" + NAME, "RPC console"
+
+    def page_json(self, request):
+        return describe(enabled())
+
+    def page_html(self, request):
+        meta = "Each line a method and its params, called on this endpoint. Try <code>help</code> or <code>tkt.config path=plugins.bots.channels</code>."
+        attrs = {"data-nick": ircd.nick(suffix=False)}
+        body = card(
+            "RPC console", "", kind="tkt-card-frame tkt-rpc-console", attrs=attrs, spa={"footer": False}, meta=meta
+        )
+        return body + '<script defer src="%s/rpc-console.js"></script>\n' % esc(os.environ.get("SCRIPT_NAME") or "")
+
+
+Console.route(app)
 
 
 @app.post("/")
@@ -418,6 +440,11 @@ def route_rpc(request):
                 "error": {"code": FORBIDDEN, "message": "refused a request from another site"},
             }
         )
+    # a call made for a bot's job, as the mcp server says in the query, since fossil hands a page no headers of its own
+    for key, var in (("bot", "TKT_BOT"), ("job", "TKT_JOB")):
+        given = request.args.get(key) or ""
+        if re.fullmatch(r"[A-Za-z0-9_.-]+", given):
+            os.environ[var] = given
     try:
         body = json.loads(request.body.decode("utf-8") if request.body else "")
     except ValueError:
@@ -437,19 +464,6 @@ def route_rpc(request):
             return reply({"jsonrpc": "2.0", "id": None, "error": {"code": INVALID, "message": "empty batch"}})
         return reply([r for r in (call(req, published) for req in body) if r is not None])
     return reply(call(body, published))
-
-
-def serve(app):
-    """Run a Microdot app for the one request fossil handed tkt: mounted at this plugin's address, since Microdot matches whole paths."""
-    env = os.environ
-    root = Microdot()
-    root.mount(app, url_prefix=env.get("SCRIPT_NAME") or "")
-    # the page's bare address carries no path of its own, and fossil leaves out two things the adapter reads
-    if not env.get("PATH_INFO"):
-        env["PATH_INFO"] = "/"
-    env.setdefault("REMOTE_ADDR", "127.0.0.1")
-    env.setdefault("SERVER_PROTOCOL", "HTTP/1.1")
-    CGIHandler().run(root)
 
 
 serve(app)

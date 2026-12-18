@@ -1,0 +1,25 @@
+{
+  "label": "urn",
+  "urn": {
+    "websocket": {
+      "description": "Runs a urn on the host: each line a urn, or json with its urn and an id; each reply its job and status json, or why it was refused.",
+      "args": [
+        ""
+      ]
+    }
+  },
+  "services": {
+    "urn": {
+      "label": "Urn runner",
+      "description": "Runs a urn's helper on the host and writes the field it names back, each run a job; the hub's urn socket posts to it.",
+      "enabled": true,
+      "type": "managed",
+      "port": "{port}+9018",
+      "cmd": [
+        "tkt",
+        "hub",
+        "urn"
+      ]
+    }
+  }
+}

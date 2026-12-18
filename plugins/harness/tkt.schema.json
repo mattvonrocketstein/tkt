@@ -37,10 +37,38 @@
               "cmd": {
                 "$ref": "../plugman/tkt.schema.json#/$defs/agentCommand"
               },
+              "template": {
+                "title": "Template",
+                "description": "For the cli backend, in place of cmd: the name of a command template, led by the plugin that defines it, such as anthropic/claude, whose cmd and filter this agent runs with its extra filled in.",
+                "type": "string"
+              },
+              "grants": {
+                "title": "Grants",
+                "description": "The grants a run of this agent may be given, each by its name, such as project/read.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "extra": {
+                "title": "Extra",
+                "description": "More words for a template's {extra}, such as flags of this agent's own.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "model": {
                 "title": "Model",
                 "description": "For an inference backend: the model it serves.",
                 "type": "string"
+              },
+              "prompt": {
+                "title": "Prompt",
+                "description": "A prompt of the agent's own, as an action's prompt is given: its text, an @ reference to a file, its {plugin_dir} and {project} filled in and a relative path taken from the plugin's folder, or a urn, which is dereferenced.",
+                "type": "string",
+                "minLength": 1,
+                "x-format": "textarea"
               },
               "tags": {
                 "title": "Tags",
@@ -48,6 +76,12 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "timeout": {
+                "title": "Timeout",
+                "description": "Seconds a run of this agent may take when the caller sets none; 300 when unset.",
+                "type": "integer",
+                "minimum": 1
               }
             }
           }
@@ -56,6 +90,31 @@
     },
     "classifiers": {
       "$ref": "../plugman/tkt.schema.json#/$defs/classifiers"
+    },
+    "templates": {
+      "title": "Command templates",
+      "description": "Command templates by name, each name led by the plugin that defines it, for a cli agent or classifier to name: a cmd with {grants} and {extra} beside the other placeholders, {system} where it takes an agent's prompt, and the filter its output needs.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "cmd"
+        ],
+        "properties": {
+          "cmd": {
+            "type": "string"
+          },
+          "filter": {
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        }
+      }
+    },
+    "tools": {
+      "$ref": "../plugman/tkt.schema.json#/$defs/tools"
     }
   }
 }

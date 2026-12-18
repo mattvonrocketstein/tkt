@@ -26,9 +26,9 @@ button { border-radius: 6px; font: inherit; font-size: .8rem; }
 /* #tkt-side is a page's own channel list in gamja's place, as a console's; it takes the same look */
 :is(#buffer-list, #tkt-side), #member-list { border-right: 1px solid var(--tkt-rule); }
 :is(#buffer-list, #tkt-side) ul, #member-list ul { padding: 4px; }
-:is(#buffer-list, #tkt-side) li a, #member-list li a { border-radius: 5px; padding: 3px 10px; }
-:is(#buffer-list, #tkt-side) li:not(.type-server) a { padding-left: 18px; }
-:is(#buffer-list, #tkt-side) li a:hover, #member-list li a:hover { text-decoration: none; background: var(--tkt-active); }
+:is(#buffer-list, #tkt-side) li > a, #member-list li > a { border-radius: 5px; padding: 3px 10px; }
+:is(#buffer-list, #tkt-side) li:not(.type-server) > a { padding-left: 18px; }
+:is(#buffer-list, #tkt-side) li > a:hover, #member-list li > a:hover { text-decoration: none; background: var(--tkt-active); }
 :is(#buffer-list, #tkt-side) li.active a { color: var(--main-color); background: var(--tkt-active); font-weight: 600; }
 :is(#buffer-list, #tkt-side) li.unread-message a { color: var(--tkt-accent); }
 :is(#buffer-list, #tkt-side) li.type-server a { color: var(--gray); font-size: .85em; text-transform: uppercase; letter-spacing: .04em; }
@@ -40,7 +40,7 @@ button { border-radius: 6px; font: inherit; font-size: .8rem; }
 	font: .9em/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 :is(#buffer-list, #tkt-side) li a.tkt-irc-chan-chip:hover { text-decoration: underline dotted; border-color: rgba(127, 127, 127, .9); background: rgba(127, 127, 127, .08); }
-:is(#buffer-list, #tkt-side) li.active a.tkt-irc-chan-chip { color: var(--tkt-accent); background: rgba(127, 127, 127, .16); }
+:is(#buffer-list, #tkt-side) li.active a.tkt-irc-chan-chip { color: var(--tkt-accent); background: color-mix(in srgb, var(--tkt-accent) 18%, transparent); box-shadow: inset 3px 0 0 var(--tkt-accent), inset 0 0 0 1px color-mix(in srgb, var(--tkt-accent) 55%, transparent); font-weight: 600; }
 :is(#buffer-list, #tkt-side) li.unread-message a.tkt-irc-chan-chip { color: var(--tkt-accent); }
 
 /* leaving a channel is the chip's x, shown on hover and on the open channel; the header's own leave and close buttons go */
@@ -102,14 +102,23 @@ body:has(#member-list) #buffer-list {
 	height: calc(100% - var(--tkt-split, 33.333%));
 }
 
-/* gamja's folded run of joins and quits, the line with a time range, shows only its first time and a muted pill until hovered or focused */
-#buffer .logline:has(> a.timestamp + a.timestamp):not(:hover, :focus-within) { font-size: 0; opacity: .6; cursor: default; }
-#buffer .logline:has(> a.timestamp + a.timestamp):not(:hover, :focus-within) > :not(a.timestamp:first-child) { display: none; }
-#buffer .logline:has(> a.timestamp + a.timestamp):not(:hover, :focus-within) > a.timestamp:first-child { font-size: 12.5px; }
-#buffer .logline:has(> a.timestamp + a.timestamp):not(:hover, :focus-within)::after {
-	content: "\22EF  joins and quits"; margin-left: 1ch; padding: 0 .6em; font-size: 11px; line-height: 1.6;
+/* gamja's folded run of joins, quits and invites shows only its first time and a muted pill until hovered or focused */
+#buffer .logline:is(.fold, [data-tkt-offer="saved"]):not(:hover, :focus-within) { font-size: 0; opacity: .6; cursor: default; }
+#buffer .logline:is(.fold, [data-tkt-offer="saved"]):not(:hover, :focus-within) > :not(a.timestamp:first-child) { display: none; }
+#buffer .logline:is(.fold, [data-tkt-offer="saved"]):not(:hover, :focus-within) > a.timestamp:first-child { font-size: 12.5px; }
+#buffer .logline:is(.fold, [data-tkt-offer="saved"]):not(:hover, :focus-within)::after {
+	content: "\22EF  " attr(data-fold-label); margin-left: 1ch; padding: 0 .6em; font-size: 11px; line-height: 1.6;
 	border: 1px dotted rgba(127, 127, 127, .6); border-radius: 4px; color: var(--gray);
 }
+
+/* a reply being saved through its offer is dimmed and takes no clicks, its button a spinner; saved, it folds as above */
+#buffer .logline[data-tkt-offer="saving"] { opacity: .5; pointer-events: none; }
+#buffer .logline[data-tkt-offer="saving"] button.tkt-irc-offer:disabled { position: relative; opacity: 1; color: transparent; border-color: transparent; }
+#buffer .logline[data-tkt-offer="saving"] button.tkt-irc-offer:disabled::after {
+	content: ""; position: absolute; inset: 0; margin: auto; width: .9em; height: .9em; box-sizing: border-box;
+	border: 2px solid var(--main-color); border-right-color: transparent; border-radius: 50%; animation: tkt-offer-spin .8s linear infinite;
+}
+@keyframes tkt-offer-spin { to { transform: rotate(360deg); } }
 
 /* a run of lines from one sender: the first keeps its timestamp and nick, the rest hang off a rule under the timestamp */
 #buffer .logline.continuation > .timestamp,
@@ -127,18 +136,47 @@ button.tkt-console-toggle {
 button.tkt-console-toggle[aria-pressed="true"] { color: var(--main-color); }
 button.tkt-console-toggle-markdown { --tkt-icon: url("../ui/icons/markdown.svg"); }
 button.tkt-console-toggle-tags { --tkt-icon: url("../ui/icons/tags.svg"); }
+button.tkt-console-toggle-rejoin { --tkt-icon: url("../ui/icons/refresh.svg"); }
+button.tkt-console-toggle-actions { --tkt-icon: url("../ui/icons/navigation-up.svg"); }
+button.tkt-console-toggle-pop { --tkt-icon: url("../ui/icons/picture-in-picture.svg"); }
+html:not([data-tkt-pop]) .tkt-console-toggle-pop { display: none; }
+html[data-tkt-pop=out] button.tkt-console-toggle-pop { color: var(--main-color); }
+button.tkt-console-toggle-clear { --tkt-icon: url("../ui/icons/trash-x.svg"); color: #d9534f; -webkit-mask-size: 15px; mask-size: 15px; }
 body.tkt-md-off #buffer .tkt-turn-md { display: none; }
 body.tkt-md-off #buffer .logline.tkt-turn[data-tkt-md="rendered"] .tkt-turn-text { display: inline; }
-#buffer .tkt-irc-tags { display: none; }
-body.tkt-tags-all #buffer .tkt-irc-tags { display: inline; margin: 0 .4em; font-size: .8em; opacity: .6; }
+#buffer .tkt-message-tags { display: none; }
+body.tkt-tags-all:not(.tkt-toast-frame) #buffer .tkt-message-tags { display: inline; margin: 0 .4em; font-size: .8em; opacity: .6; }
+#buffer button.tkt-message-actions { margin: 0 .4em; padding: 0 .35em; font-size: .8em; color: var(--main-color); background: none; border: 1px solid currentColor; border-radius: 4px; cursor: pointer; opacity: .75; }
+body.tkt-actions-off #buffer .tkt-message-actions { display: none; }
+#buffer button.tkt-message-actions:hover { opacity: 1; }
+#buffer button.tkt-message-actions:disabled { opacity: .35; cursor: default; }
 #buffer .logline[data-tkt-meta="shown"] .nick::before { content: "\2020"; margin-right: .15em; opacity: .6; cursor: help; }
 #buffer .logline.tkt-turn { margin-top: .4em; padding-top: .3em; border-top: 1px solid rgba(127, 127, 127, .25); }
 #buffer .logline.tkt-turn .tkt-turn-text { white-space: pre-wrap; }
-#buffer .logline.tkt-turn[data-tkt-md="rendered"] .tkt-turn-text { display: none; }
-.logline .tkt-turn-md { white-space: normal; text-indent: 0; margin: .25em 0 .5em; padding-left: 1.5em; }
+#buffer .logline.tkt-turn[data-tkt-md="rendered"] .tkt-turn-text { display: none; }.logline .tkt-turn-md { white-space: normal; text-indent: 0; margin: .25em 0 .5em; padding-left: 1.5em; }
 .logline .tkt-turn-md :is(h1, h2, h3, h4) { font-size: 1em; margin: .6em 0 .3em; }
 .logline .tkt-turn-md :is(p, ul, ol, table) { margin: .3em 0; }
 .logline .tkt-turn-md pre { white-space: pre-wrap; margin: .3em 0; padding: .4em .6em; background: var(--tkt-notebook-in, rgba(128,128,128,.12)); border-radius: 4px; }
+.logline .tkt-turn-md.tkt-turn-log { display: block; width: 100%; box-sizing: border-box; padding-left: 0; margin-left: 0; margin-right: 0; }
+.logline .tkt-turn-log pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* a logged line is one row: no empty inline line above its log, no margins between lines */
+/* an event the one before it took in has no line of its own, nor has a blank line between the two */
+#buffer .logline[data-tkt-event="joined"] { display: none; }
+/* an event's turn that could not be drawn reads as a plain line of its text */
+#buffer .logline.tkt-turn[data-tkt-event="text"] { margin-top: 0; padding-top: 0; border-top: 0; }
+/* an event's turn sits on its line as a log turn does, with no rule above it */
+#buffer .logline.tkt-turn:has(> .tkt-turn-event) { display: flex; align-items: baseline; gap: 1ch; margin-top: 0; padding-top: 0; border-top: 0; text-indent: 0; }
+#buffer .logline.tkt-turn:has(> .tkt-turn-event) > .tkt-turn-event { flex: 1; min-width: 0; margin: 0; padding-left: 0; }
+#buffer .logline.tkt-turn:has(> .tkt-turn-log) { display: flex; align-items: baseline; gap: 1ch; margin-top: 0; padding-top: 0; border-top: 0; text-indent: 0; }
+#buffer .logline.tkt-turn:has(> .tkt-turn-log) > .tkt-turn-log { flex: 1; min-width: 0; margin: 0; }
+#buffer .logline .tkt-turn-log pre { margin: 0; padding-block: 0; border-radius: 0; }
+body:is(.tkt-toast-frame, .tkt-log-frame) #buffer .separator { display: none; }
+body.tkt-toast-frame #buffer .logline { border-top: 0; }
+body.tkt-toast-frame #buffer .logline.tkt-turn { margin-top: 0; padding-top: 0; }
+body.tkt-toast-frame #buffer .logline .tkt-turn-md { margin: 0; }
+body.tkt-toast-frame #buffer .logline .tkt-turn-md > :first-child { margin-top: 0; }
+body.tkt-toast-frame #buffer .logline .tkt-turn-md > :last-child { margin-bottom: 0; }body.tkt-log-notimes .tkt-turn-log .token:is(.date, .time) { display: none; }
+body.tkt-log-raw .tkt-turn-log .token { color: inherit !important; font-style: inherit !important; font-weight: inherit !important; }
 .logline .tkt-turn-md :not(pre) > code { padding: 0 .25em; background: var(--tkt-notebook-in, rgba(128,128,128,.12)); border-radius: 3px; }
 .logline .tkt-turn-md table { border-collapse: collapse; }
 .logline .tkt-turn-md :is(th, td) { border: 1px solid rgba(128,128,128,.35); padding: .15em .5em; }

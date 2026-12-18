@@ -8,21 +8,32 @@ services:
       context: .
       dockerfile_inline: |
         FROM mcpjungle/mcpjungle:latest AS jungle
+        FROM docker:27-cli AS docker
         FROM debian:bookworm-slim
         COPY --from=jungle /mcpjungle /usr/local/bin/mcpjungle
+        COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
         RUN mkdir -p /opt/tkt/bin \
          && for t in tkt python3 cpython micropython jq sqlite3 awk; do ln -s /opt/tkt/tkt /opt/tkt/bin/$$t; done
         ENV HOME=/tmp PATH=/opt/tkt/bin:/usr/local/bin:/usr/bin:/bin
         EXPOSE 8080
         CMD ["mcpjungle", "start", "--port", "8080", "--sqlite-db-path", "/tmp/mcpjungle.db"]
+    # the binary's folder is mounted, not the file, so a rebuild reaches each stdio server without a restart
+    environment:
+      TKT_BIN_NAME: ${TKT_BIN_NAME:?the host tkt binary's name}
+    command:
+      - sh
+      - -c
+      - ln -sfn "/opt/tkt/host/$$TKT_BIN_NAME" /opt/tkt/tkt && exec mcpjungle start --port 8080 --sqlite-db-path /tmp/mcpjungle.db
     volumes:
-      - ${TKT_BIN:?the host tkt binary}:/opt/tkt/tkt:ro
+      - ${TKT_BIN_DIR:?the host tkt binary's folder}:/opt/tkt/host:ro
       - ${MCPJ_STATE:?the plugin state folder}:/state:ro
+      # the host's docker, so a guest server can run as a container; its -v paths are the host's
+      - /var/run/docker.sock:/var/run/docker.sock
     # the tkt server's proxy tools post to the tracker's jsonrpc endpoint on the host
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - "host.docker.internal:${TKT_HOST_IP:-host-gateway}"
     networks:
-      default:
+      tkt:
         aliases: [gateway.mcp.tkt]
     healthcheck:
       test: ["CMD", "mcpjungle", "--registry", "http://127.0.0.1:8080", "list", "servers"]
@@ -32,6 +43,6 @@ services:
 
 # the tracker's one network, shared with its other services' stacks so they reach each other by service name
 networks:
-  default:
-    name: ${TKT_NETWORK:?the tracker's docker network}
+  tkt:
+    name: ${TKT_NETWORK:-tkt-network}
     external: true

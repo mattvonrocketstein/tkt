@@ -1,0 +1,6 @@
+{
+  "templates/Prompts": {
+    "folder": "Prompts",
+    "singleton": false
+  }
+}

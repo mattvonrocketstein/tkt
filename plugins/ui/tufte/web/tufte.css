@@ -1,0 +1,33 @@
+/* tkt's own rules for a tufte root, read inside its scope after upstream's: the root stands for upstream's body, sized as this page and coloured as it */
+:scope { --tufte-rem: 1rem; container: tufte / inline-size; display: flow-root; counter-reset: sidenote-counter; font-family: et-book, Palatino, "Palatino Linotype", "Palatino LT STD", "Book Antiqua", Georgia, serif; }
+:scope :is(h1, h2, h3, h4, h5, h6) { text-transform: none; letter-spacing: 0; border: 0; opacity: 1; font-family: inherit; font-weight: 400; }
+:scope .tkt-section-chip > .tkt-pill { font-family: inherit; font-weight: inherit; }
+:scope .tkt-section-chip .tkt-section-title { font: inherit; }
+/* a section bar is set as plain type: no frame, a faint chevron before the title, its handle and actions after it on hover */
+:scope .tkt-section-chip > .tkt-bar.tkt-pill { display: inline-flex; align-items: center; gap: .3em; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+:scope .tkt-section-chip > .tkt-pill .tkt-section-toggle { background: none; border: 0; }
+:scope .tkt-section-chip > .tkt-pill .tkt-bar-flhs { order: 5; }
+:scope .tkt-section-chip > .tkt-pill .tkt-section-pencil { opacity: 0; transition: opacity .15s; }
+:scope .tkt-section-chip:is(:hover, :focus-within) > .tkt-pill .tkt-section-pencil { opacity: .6; }
+:scope .tkt-section-chip > .tkt-pill > .tkt-bar-handle { order: 2; display: inline-flex; align-items: center; gap: 1px; font-size: var(--tufte-rem); font-style: normal; opacity: 0; transition: opacity .15s; }
+:scope .tkt-section-chip > .tkt-pill .tkt-section-toggle { font-size: var(--tufte-rem); opacity: .3; transition: opacity .15s; }
+:scope .tkt-section-chip > .tkt-pill > .tkt-bar-rhs { order: 3; font-size: var(--tufte-rem); font-style: normal; opacity: 0; transition: opacity .15s; }
+:scope .tkt-section-chip:is(:hover, :focus-within) > .tkt-pill > :is(.tkt-bar-handle, .tkt-bar-rhs), :scope .tkt-section-chip:is(:hover, :focus-within) > .tkt-pill .tkt-section-toggle { opacity: 1; }
+:scope :is(h4, h5, h6) { font-size: calc(1.4 * var(--tufte-rem)); font-weight: 400; line-height: 1.2; }
+:scope :is(h2, h3, h4, h5, h6) { font-style: oblique 6deg; font-variant-caps: small-caps; letter-spacing: .04em; }
+
+/* two: the root set as a paper is, its sections running on through up to two balanced columns, one when it is too narrow for two; a heading stays with what follows it */
+:scope.tkt-tufte-two { columns: 2 22em; column-gap: calc(3 * var(--tufte-rem)); column-rule: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+:scope.tkt-tufte-two section { padding: 0; }
+:scope.tkt-tufte-two :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; break-inside: avoid; }
+:scope.tkt-tufte-two > :first-child, :scope.tkt-tufte-two > .tkt-rail-ends:first-child + *, :scope.tkt-tufte-two > section:first-child > :first-child { margin-top: 0; }
+:scope.tkt-tufte-two :is(p, ul, ol, dl, hr, table, footer, figure, blockquote p, blockquote footer, pre > code) { width: auto; max-width: 100%; margin-left: 0; margin-right: 0; }
+:scope.tkt-tufte-two :is(ul, ol) { padding-inline-start: 1.4em; }
+:scope.tkt-tufte-two p { text-align: justify; hyphens: auto; }
+:scope.tkt-tufte-two :is(pre, table, figure, blockquote, li, .tkt-section-chip) { break-inside: avoid; }
+:scope.tkt-tufte-two pre { overflow-x: auto; }
+:scope.tkt-tufte-two :is(pre.tkt-src-text, pre.tkt-src-text > code) {break-inside: auto; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* rails are placed against the columned root, since a block's own box is split across columns */
+:scope.tkt-tufte-two { position: relative; }
+:scope.tkt-tufte-two :is(.tkt-md-list-wrap, .tkt-md-table-wrap, .tkt-md-code-wrap, .tkt-figure) { position: static; }
+:scope.tkt-tufte-two :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 0; }

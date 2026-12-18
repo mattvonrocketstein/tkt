@@ -1,0 +1,26 @@
+# Runtime
+
+{% set uvx = config.repo_url ~ "/blob/main/plugins/harness/uvx/" -%}
+tkt spans three runtimes, and keeps them apart on purpose.
+
+| # | Runtime | Runs | Holds |
+| --- | --- | --- | --- |
+| R1 | Host | the user's machine | `uv`, docker, agent clis such as `claude`: found on `PATH`, never installed or managed by tkt |
+| R2 | Omnibus | the one portable [binary]({{ site }}/distro/#omnibus) | its own python, libtkt and the [harness]({{ site }}/plugins/harness/) classes: acl, ail, aql, tools, agents |
+| R3 | uvx | `uv` on the host's python | [uvx/aql.py]({{ uvx }}aql.py) and [uvx/ail.py]({{ uvx }}ail.py), with the packages their headers pin |
+
+The omnibus brings its own python, but that python can't load pydantic or pydantic-ai. So the omnibus never imports them, and the uvx scripts never import libtkt. Each run crosses over as one json request on stdin and one json reply on stdout:
+
+```python
+PLUGIN.uvx(request, "aql")
+```
+
+That makes [aql]({{ site }}/plugins/harness/#aql) a sandbox. Its dependencies are pinned in the script's own header, uv caches them, and none of them reach tkt:
+
+```python
+# /// script
+# dependencies = ["pydantic==2.14.4", "pydantic-ai-slim[anthropic,openai,duckduckgo,web-fetch]==2.71.0", ...]
+# ///
+```
+
+The scripts refuse to run inside the binary, and without `uv` on the host's `PATH`, aql and MCP-backed agents fail with a line saying so.

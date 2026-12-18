@@ -21,9 +21,9 @@
       body: JSON.stringify(body)
     }).then(function (r) {
       if (r.status === 204) return null;
-      if (!r.ok) throw RpcError({ code: r.status, message: 'http ' + r.status });
+      if (!r.ok) throw Object.assign(RpcError({ code: r.status, message: 'http ' + r.status }), { transport: true });
       return r.json();
-    });
+    }, function (e) { e.transport = true; throw e; });
   }
 
   function request(method, params, notify) {
@@ -43,14 +43,30 @@
     if (ui && ui.toast && msg) ui.toast(msg, variant, variant === 'danger' ? 8000 : undefined);
   }
 
+  // a failed request's message with a Retry button that sends it again and closes this toast
+  function retryable(msg, again) {
+    var box = document.createElement('span'), btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tkt-toast-retry';
+    btn.textContent = 'Retry';
+    btn.addEventListener('click', function () {
+      var t = btn.closest('.tkt-toast'), shut = t && t.querySelector('.tkt-toast-close');
+      if (shut) shut.click();
+      again().catch(function () {});
+    });
+    box.append(msg + ' ', btn);
+    return box;
+  }
+
   // opts.success is a message, or a function of the result giving one; opts.error prefixes the error's toast, and false silences it
-  function report(method, opts, p) {
+  function report(method, opts, send) {
     opts = opts || {};
-    return p.then(function (result) {
+    return send().then(function (result) {
       toast(typeof opts.success === 'function' ? opts.success(result) : opts.success, 'success');
       return result;
     }, function (e) {
-      if (opts.error !== false) toast((opts.error || method + ' failed') + ': ' + (e.data || e.message), 'danger');
+      var msg = (opts.error || method + ' failed') + ': ' + (e.data || e.message);
+      if (opts.error !== false) toast(e.transport ? retryable(msg, function () { return report(method, opts, send); }) : msg, 'danger');
       throw e;
     });
   }
@@ -58,7 +74,46 @@
   var rpc = {
     endpoint: endpoint,
     toast: toast,
-    call: function (method, params, opts) { return report(method, opts, post(request(method, params)).then(settle)); },
+    call: function (method, params, opts) { return report(method, opts, function () { return post(request(method, params)).then(settle); }); },
+    // a plugin method called over the hub's rpc socket, each line of its log handed to onLog as it runs; resolves to its result as call does
+    stream: function (method, params, onLog, opts) {
+      var ui = window.tktUi;
+      if (!ui || !ui.hub) return rpc.call(method, params, opts);
+      return report(method, opts, function () {
+        return ui.hub().then(function (mux) {
+          return new Promise(function (ok, fail) {
+            var sock = mux.open('hub/rpc'), id = ++seq, held = [], timer = null;
+            // a record's data comes on the lines after its head, so lines are handed on as whole records, once the next begins or the stream rests
+            function flush() { clearTimeout(timer); if (held.length && onLog) onLog(held.join('\n')); held = []; }
+            function heard(line) {
+              if (/^\d{4}-\d\d-\d\dT/.test(line)) flush();
+              held.push(line);
+              clearTimeout(timer);
+              timer = setTimeout(flush, 150);
+            }
+            sock.onopen = function () { sock.send(JSON.stringify({ id: id, method: method, params: params || {} })); };
+            var done = false;
+            sock.onerror = function (e) { sock.close(); fail(Object.assign(RpcError({ message: e.message || 'the hub refused the rpc socket' }), { transport: true })); };
+            // a socket that closes before the result came fails the call and leaves the mux, so a dropped hub neither leaves it waiting nor sends it again on reconnect
+            sock.onclose = function () {
+              if (done) return;
+              done = true;
+              sock.close();
+              fail(Object.assign(RpcError({ message: 'the rpc socket closed before ' + method + ' answered' }), { transport: true }));
+            };
+            sock.onmessage = function (e) {
+              var r; try { r = JSON.parse(e.data); } catch (err) { return; }
+              if (r.id !== id) return;
+              if ('log' in r) { heard(r.log); return; }
+              flush();
+              done = true;
+              sock.close();
+              if (r.error) fail(RpcError(r.error)); else ok(r.result);
+            };
+          });
+        }, function () { return post(request(method, params)).then(settle); });
+      });
+    },
     notify: function (method, params) { return post(request(method, params, true)).then(function () {}); },
     // each call a pair of method and params; resolves to one result-or-error object per call, in the same order
     batch: function (calls) {

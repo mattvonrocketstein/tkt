@@ -30,7 +30,7 @@ MEANING = {
     "subsystem": {"description": "the part of the project the ticket is about"},
     "priority": {"description": "how soon the work should be done", "default": "Medium"},
     "severity": {"description": "how bad the problem is for those it affects", "default": "Important"},
-    "foundin": {"description": "the commit the problem was found in"},
+    "foundin": {"description": "the commit, or the file as a src urn, the problem was found in"},
     "private_contact": {"description": "how to reach the reporter; never shown"},
     "resolution": {"description": "how a closed ticket ended; Open while it is not closed"},
     "title": {"description": "the ticket in one line"},

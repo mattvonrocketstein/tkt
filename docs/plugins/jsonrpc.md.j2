@@ -1,9 +1,11 @@
 {% extends "includes/plugin.md.j2" %}
 {% block intro -%}
 A JSON-RPC 2.0 endpoint that runs tkt commands, plus a small client that the skin loads on every page.
+
+Not to be confused with [mcp](mcp.md), which serves prompts and tools to agents, or [hub](hub.md), which carries websockets. [plugman](plugman.md) lists each plugin's own methods.
 {%- endblock %}
 {% block web -%}
-No page or menu entry. The endpoint answers POSTs at `/ext/tkt/plugin/jsonrpc`, and the skin loads its [client](#client) on every page.
+No page or menu entry. The endpoint answers POSTs at `/jsonrpc`, and the skin loads its [client](#client) on every page.
 {%- endblock %}
 {% block body -%}
 
@@ -14,6 +16,7 @@ Params are named. A method is callable only if `plugins.jsonrpc.methods` in the 
 | Method | Needs | Params | Result |
 |---|---|---|---|
 | `tkt.set` | w/s/a | `id`, then `field: value`… | `{id, set}` |
+| `tkt.close` | w/s/a | `id`, then `cascade`, `resolution`, `comment` | `{id, cascade}` |
 | `tkt.tag` | w/s/a | `id`, then `tags` (replaces all) or `add`/`remove` | `{id, tags}` |
 | `tkt.edit` | w/s/a | `id`, `description` (replaces it) | `{id}` |
 | `tkt.show` | r/s/a | `id` | the text of `tkt show` |
@@ -22,12 +25,14 @@ Params are named. A method is callable only if `plugins.jsonrpc.methods` in the 
 | `rpc.discover` | — | — | the published method names |
 | `rpc.describe` | — | — | `[{method, read, bare, doc}]`: whether each only reads, needs no params, and its doc |
 
+<a id="plugin-methods"></a>
 ## Plugin methods
 
-A plugin publishes methods of its own with an `rpc` entry (`rpc.py`, `rpc.sh` or `rpc.micropy`) beside its `main` and `web`. Run with no arguments, the entry prints its method names as a json array; run with a method name, it reads the params as json on stdin, prints the result as json, and exits 2 for a method it does not have. Run with `--describe`, it prints `[{method, read, bare, doc}]` for `rpc.describe`; without that, its methods describe as neither read nor bare. Its methods are published as `<plugin>.<method>` while the plugin is active. The `tkt` and `rpc` prefixes are reserved.
+A plugin publishes methods of its own, as part of the [plugin contract]({{ site }}/plugin-overview/#contract-api), with an `rpc` entry (`rpc.py`, `rpc.sh` or `rpc.micropy`) beside its `main` and `web`. Run with no arguments, the entry prints its method names as a json array; run with a method name, it reads the params as json on stdin, prints the result as json, and exits 2 for a method it does not have. Run with `--describe`, it prints `[{method, read, bare, doc}]` for `rpc.describe`; without that, its methods describe as neither read nor bare. Its methods are published as `<plugin>.<method>` while the plugin is active. The `tkt` and `rpc` prefixes are reserved.
 
 The server refuses a request whose Referer is not a page on this server. When the `tkt` command fails, the error code is -32000 and the command's stderr is in `error.data`.
 
+<a id="client"></a>
 ## Client
 
 `window.tktRpc` (also `window.tkt.rpc`):

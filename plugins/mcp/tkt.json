@@ -1,14 +1,30 @@
 {
+  "description": "An MCP gateway in docker as a tkt service, serving each plugin's skill components as prompts.",
+  "init": [
+    "init",
+    "build"
+  ],
+  "proxy": {
+    "/_/mcp/groups": {
+      "up": "gateway.mcp.tkt:8080",
+      "path": "/v0/groups/",
+      "wait": false
+    }
+  },
+  "ingress": {
+    "njs": "ingress.js",
+    "locations": [
+      "location = /_/mcp { client_body_buffer_size 4m; client_max_body_size 4m; js_content mcp.route; }",
+      "location = /_/mcp-gateway { internal; subrequest_output_buffer_size 8m; set $up gateway.mcp.tkt:8080; rewrite ^ /mcp break; proxy_pass http://$up; }",
+      "location = /_/mcp-gateway-stream { internal; set $up gateway.mcp.tkt:8080; rewrite ^ /mcp break; proxy_pass http://$up; }"
+    ]
+  },
   "shortcut": [
     {
       "key": "m",
-      "url": "/ext/tkt/plugin/mcp",
-      "label": "mcp"
-    },
-    {
-      "key": "r",
-      "url": "/ext/tkt/plugin/harness/roles",
-      "label": "roles"
+      "url": "/mcp",
+      "label": "mcp",
+      "hint": "the MCP gateway: its servers, tools and prompts"
     }
   ],
   "requires": {
@@ -18,6 +34,41 @@
     "assert": [
       "docker compose version"
     ]
+  },
+  "grants": {
+    "mcp/gateway": {
+      "description": "call the project's MCP servers through the gateway",
+      "capabilities": [
+        {
+          "mcp": "*"
+        }
+      ]
+    },
+    "mcp/git/read-only": {
+      "description": "read the project's git history and working tree, read-only",
+      "capabilities": [
+        {
+          "mcp": "git",
+          "tools": [
+            "git_status",
+            "git_diff",
+            "git_diff_staged",
+            "git_diff_unstaged",
+            "git_log",
+            "git_show",
+            "git_branch"
+          ]
+        }
+      ]
+    },
+    "mcp/skills": {
+      "description": "use the project's skills, tkt's among them",
+      "capabilities": [
+        {
+          "skills": "project"
+        }
+      ]
+    }
   },
   "servers": {
     "tkt": {
@@ -41,6 +92,20 @@
         "roles",
         "{roles}"
       ]
+    },
+    "prompts": {
+      "transport": "stdio",
+      "session_mode": "stateful",
+      "command": "{python3}",
+      "args": [
+        "{plugin}/skills.py",
+        "--name",
+        "prompts",
+        "--rpc",
+        "{rpc}",
+        "--wiki",
+        "Prompts"
+      ]
     }
   },
   "mounts": [],
@@ -48,13 +113,50 @@
     {
       "label": "MCP",
       "group": "agents",
-      "icon": "sitemap",
+      "icon": "hexagon-letter-m",
       "tooltip": "MCP"
+    }
+  ],
+  "skin": [
+    {
+      "pages": [
+        "*"
+      ],
+      "js": [
+        "lamp.js",
+        "ui.js",
+        "roles.js"
+      ]
+    }
+  ],
+  "urn_actions": [
+    {
+      "name": "roles",
+      "label": "Roles",
+      "hint": "Annotate this with a role's reading",
+      "icon": "masks-theater",
+      "ui": {
+        "extends": "mcp.roles",
+        "sinks": [
+          "draft",
+          "note",
+          "in-situ"
+        ]
+      },
+      "urn": [
+        "urn:tkt:(ticket|wiki):*",
+        "urn:tkt:(ticket|wiki):*:*:/*",
+        "urn:tkt:src:**"
+      ],
+      "tags": [
+        "roles",
+        "submenu"
+      ]
     }
   ],
   "websocket": {
     "description": "JSON-RPC to the MCP gateway: each line a request or notification, each reply a line.",
-    "gateway": "ingress.hub.tkt:80",
+    "gateway": "ingress.hub.tkt:80/_/mcp",
     "args": [
       ""
     ]

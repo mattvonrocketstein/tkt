@@ -1,64 +1,34 @@
 # Plugins
 
-Plugins for `tkt` can do lots of things, from [contributing ui widgets](#) to organizing [MCP](#).  Any plugin, including **project-specific plugins** can inhabit the [.tkt/ folder](#) in-repo.  But usually if you want the built-in plugins, you'll want to [run the omnibus](#).  
+{% if target != "github" %}<p class="mini-toc" markdown="1">{% endif %}[Shipped plugins](#shipped) · [Capabilities](#capabilities) · [Plugin Overview]({{ site }}/plugin-overview/){% if target != "github" %}</p>{% endif %}
 
-A plugin is a folder, with a configuration schema and a conventional layout where you can basically just slot in different items to use them.  For example, plugins can publish interfaces for **commands, web views, JSON-RPC, or MCP.** They can also contribute sql for `tkt init`, contribute static assets for skin files, contribute defaults to the top-level config.  Plugins are flexible too, since anything that's allowed might also be missing.
-
-Here's the plugins that ship by default -- see also `tkt plugins list --json`.  See also [Plugin folders]({{ site }}/config/#plugin-folders) for how they're found and laid out.
+<a id="shipped"></a>
+Here's the plugins that ship by default -- see also `tkt plugins list --json`.  See also [Plugin folders]({{ site }}/config/#plugin-folders) for how they're found and laid out, and the [Plugin Overview]({{ site }}/plugin-overview/) for what a plugin is.
 
 | Plugin | What it does |
 | --- | --- |
-| [actions](actions.md) | Buttons and `tkt actions` commands that run project commands or an agent, on the server, as logged jobs |
-| [bots](bots.md) | Bots on the IRC server: one for tkt, and one per agent |
-| [chat](chat.md) | Restyles fossil's `/chat` with the skin and adds it to the menu |
-| [forum](forum.md) | `tkt forum` for listing, reading, posting and replying, plus a skin and menu entry for the forum pages |
-| [harness](harness.md) | The agents and classifiers other plugins run by name, and one run of an agent |
-| [hub](hub.md) | websocketd in a container, carrying each plugin's `websocket.js` as a named socket over one websocket per page |
-| [inference](inference.md) | A page that lists each inference server and the models it serves |
-| [ircd](ircd.md) | An IRC server in docker as a tkt service, where tkt's events are posted |
-| [jsonrpc](jsonrpc.md) | A JSON-RPC 2.0 endpoint for tkt commands, with a small client loaded on every page |
-| [kanban](kanban.md) | Kanban boards for tickets, with drag and drop between columns |
-| [mcp](mcp.md) | An MCP gateway in docker as a tkt service, serving each plugin's skill components as prompts |
-| [planner](planner.md) | Planning statuses for tickets: Backlog, Elaboration and Grooming |
-| [plugman](plugman.md) | `tkt plugins` for inspecting installed plugins, plus a config editor page |
-| [services](services.md) | A page that shows every service tkt runs and whether each is up |
-| [session](session.md) | A channel per ticket, wiki page, board or prompt, with every agent's bot invited, and the web client |
-| [static](static.md) | Static sites in a card, served through the hub's websocket instead of fossil's CGI |
-| [tet](tet.md) | Proposals: any tkt write can be proposed, then accepted or rejected by a human on a review page |
-| [ui](ui.md) | Shared page pieces for every tkt page: modals, toasts, tabs, icons and the shared React |
-| [wiki](wiki.md) | `tkt wiki` for reading and writing the project pages agents keep current |
+{% for n in plugin_names() %}{% set d = plugin_capabilities(n).description or "" %}| [{{ n }}]({{ n }}.md) | {{ d.split(". ")[0].rstrip(".").replace("\n", " ").replace("|", "\\|") }} |
+{% endfor %}
 
+<a id="capabilities"></a>
 Capabilities by plugin:
 
-| Plugin | CLI | Web UI | RPC | Skill | Init | Service | Actions | Demo |
-| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| [actions](actions.md) | ✓ | ✓ | | ✓ | ✓ | | ✓ | |
-| [bots](bots.md) | ✓ | | ✓ | | ✓ | ✓ | | |
-| [chat](chat.md) | | ✓ | | | | | | ✓ |
-| [forum](forum.md) | ✓ | ✓ | | ✓ | | | | ✓ |
-| [harness](harness.md) | | | | | | | | |
-| [hub](hub.md) | ✓ | ✓ | | | | ✓ | | |
-| [inference](inference.md) | | ✓ | | | | ✓ | | |
-| [ircd](ircd.md) | ✓ | | ✓ | | ✓ | ✓ | | |
-| [jsonrpc](jsonrpc.md) | | | ✓ | | | | | |
-| [kanban](kanban.md) | | ✓ | ✓ | | | | ✓ | ✓ |
-| [mcp](mcp.md) | ✓ | | | | | ✓ | | |
-| [planner](planner.md) | | | | | | | | |
-| [plugman](plugman.md) | ✓ | ✓ | | ✓ | ✓ | | | |
-| [services](services.md) | ✓ | ✓ | | | | | | |
-| [session](session.md) | | ✓ | ✓ | | | | ✓ | |
-| [static](static.md) | | ✓ | | | | | | |
-| [tet](tet.md) | ✓ | ✓ | | | ✓ | | ✓ | |
-| [ui](ui.md) | | ✓ | | | | | | ✓ |
-| [wiki](wiki.md) | ✓ | ✓ | | ✓ | ✓ | | | |
+{% if target != "github" %}<div class="tkt-matrix" markdown="1">
+{% endif %}
+{% set cols = [("cli", "CLI"), ("web", "Web UI"), ("rpc", "RPC"), ("websocket", "Socket"), ("skill", "Skill"), ("service", "Service"), ("actions", "Actions"), ("roles", "Roles"), ("prompts", "Prompts"), ("tools", "Tools"), ("sql", "SQL"), ("init", "Init"), ("demo", "Demo"), ("build", "Build")] -%}
+| Plugin |{% for k, label in cols %} {{ label }} |{% endfor %}
+| --- |{% for c in cols %} :-: |{% endfor %}
+{% for n in plugin_names() %}{% set caps = plugin_capabilities(n).capabilities %}| [{{ n }}]({{ n }}.md) |{% for k, label in cols %} {{ "✓" if k in caps }} |{% endfor %}
+{% endfor %}
+{% if target != "github" %}
+</div>
+{% endif %}
+Each column is a word in the plugin's `capabilities`, from `tkt config --plugins`:
 
-A rough guide to the interface components available:
-
-- **CLI:** a `tkt <plugin>` command; tet's is its own `tet` command.
-- **Web UI:** a page or a menu entry.
-- **RPC:** the JSON-RPC endpoint, or methods added to it.
-- **Skill:** a `skill.md` for agents.
-- **Init:** work done on a plain `tkt init`, such as creating tables or wiki pages.
-- **Service:** an entry under `services`, run by `tkt serve`.
-- **Actions:** buttons from the [actions](actions.md) plugin.
-- **Demo:** content from `tkt init --demo`.
+- **CLI, Web UI, RPC:** a `main`, `web` or `rpc` entry; a `menu` entry counts as Web UI.
+- **Socket:** a `websocket.js` on the [hub](hub.md).
+- **Skill:** a `skill.md`, or a `skill/` folder.
+- **Service, Actions:** a `services` or `actions` entry in its `tkt.json`; actions are buttons from the [jobs](jobs.md) plugin.
+- **Roles, Prompts, Tools:** `roles/*.md`, `prompts/*.prompt` and `tools.py`, listed on each plugin's page.
+- **SQL:** a `sql/` folder.
+- **Init, Demo, Build:** the phases its `tkt.json` lists under `init`, run by `tkt init`, `tkt init --demo` and the image build.

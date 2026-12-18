@@ -1,0 +1,70 @@
+# Sync a wiki page with its template
+
+- Page: `{wiki_page}`
+- Job: `{job}`
+
+The page was started from a template. Fill the sections the template asks for that the page still lacks. Change nothing else.
+
+Nobody is watching this run. Never ask a question and never offer choices.
+
+## Steps
+
+1. Get the page's status.
+
+   ```
+   tkt wiki template-status --json {wiki_page}
+   ```
+
+   The answer has `template`, `drifted`, and `sections`, the sections left to fill. If it says the page names no template, skip to step 7 and end with `VERDICT unchanged`.
+
+2. Read the house rules, the page, the template and its guide. Put the `template` value from step 1 where TEMPLATE stands.
+
+   ```
+   tkt wiki show agents/Home
+   tkt wiki show {wiki_page}
+   tkt wiki template TEMPLATE
+   tkt wiki template TEMPLATE --guide
+   ```
+
+   The second command also prints a line like `is at version 9da8b2667e`. Keep that version for step 6. If the last command says the template has no guide, go by each section's heading.
+
+3. List the sections to write:
+
+   - every section named in `sections` from step 1;
+   - when `drifted` is true, every heading the template has and the page does not.
+
+   If the list is empty, skip to step 7 and end with `VERDICT unchanged`.
+
+4. Find the content for each listed section in the code and the tracker. Use only what you have read there yourself.
+
+5. Write the whole new page to this file, and to no other file:
+
+   ```
+   .tkt/jobs/{job}/page.md
+   ```
+
+   Start from the page's text as it is now. Fill each listed section. Put a section that is new from the template where the template has it.
+
+6. Save the page. Put the version from step 2 where VERSION stands.
+
+   ```
+   tkt wiki put {wiki_page} --base VERSION --file .tkt/jobs/{job}/page.md
+   ```
+
+7. Report in a few lines: the sections you filled or added, and what is still missing and why. Then end with the verdict line.
+
+## Rules
+
+- Keep every section the page already has, with its heading and its text, even one the template does not have.
+- Do not rewrite or shorten a section that is already filled.
+- Do not guess. When you cannot confirm what a section needs, leave it as it is; if the page has an `Open questions` section, add the question there.
+- Follow the page's own `Conventions` section, if it has one.
+- Run step 6 once. If it fails, do not retry with `--force`.
+
+## Last line
+
+The last line of your reply is exactly one of these:
+
+- `VERDICT saved` when step 6 went through.
+- `VERDICT unchanged` when you changed nothing.
+- `VERDICT failed` and then why in a few words, when step 6 did not go through.

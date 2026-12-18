@@ -7,7 +7,7 @@ import socket
 import urllib.parse
 import urllib.request
 
-URL = os.environ.get("TKT_URL") or "http://127.0.0.1:9080"
+URL = os.environ.get("TKT_URL") or "http://127.0.0.1:3333"
 
 
 def call(method: str, params: dict, timeout: int = 10, url: str = URL):

@@ -1,9 +1,9 @@
 """ui's page: a showcase of the components the skin loads on every page, each one live, plus the in-page RPC console."""
 
+import json
 import os
 import re
 from html import escape as esc
-from wsgiref.handlers import CGIHandler
 
 # Microdot comes with the python the tkt binary carries; a host's own python3 has it only if someone installed it there
 from microdot.wsgi import Microdot, Response
@@ -11,6 +11,7 @@ from microdot.wsgi import Microdot, Response
 from libtkt import tkt
 from libtkt.ircd import util as ircd
 from libtkt.ui import card
+from libtkt.views import BaseView, answers_json, serve
 
 NAME = os.environ.get("TKT_PLUGIN_NAME") or "ui"
 app = Microdot()
@@ -19,10 +20,29 @@ FILES = os.environ.get("SCRIPT_NAME") or ""
 HOME = FILES.removesuffix("/ext/tkt/plugin/" + NAME)
 
 
-def skinned(title, body):
-    """A page fossil wraps in the site's skin, which it does for html that opens with this div."""
-    html = "<div class='fossil-doc' data-title='%s'>\n%s</div>\n" % (esc(title), body)
-    return Response(html, 200, {"Content-Type": "text/html; charset=utf-8"})
+class Showcase(BaseView):
+    """A demo page, at the plugin's urn and its path; one of the subviews leads with their links and showcase.js. The
+    urn browser marks the urn it shows itself."""
+
+    marked = False
+
+    def __init__(self, path, title, draw, sub):
+        self.at, self.title, self.draw, self.sub = "urn:tkt:plugin:%s%s" % (NAME, path.rstrip("/")), title, draw, sub
+
+    def page_html(self, request):
+        lead = (
+            submenu(self.sub)
+            + '<link rel="stylesheet" href="%s/showcase.css">\n<script defer src="%s/showcase.js"></script>\n'
+            % (esc(FILES), esc(FILES))
+            if self.sub is not None
+            else ""
+        )
+        return lead + self.draw()
+
+
+def page(path, title, sub=None):
+    """Serve the html a function draws as a demo page at path."""
+    return lambda draw: app.get(path)(Showcase(path, title, draw, sub).respond)
 
 
 def buttons(*pairs):
@@ -84,14 +104,14 @@ def base_notebook():
 
 
 def base_urn():
-    """The card urn-browser.js puts a #urn notebook in: the urn kinds and their ids as a tree."""
+    """The card urn-browser.js puts its reader in: the urn kinds, a kind's ids, and the picked one read in place."""
     return card(
         "URN browser",
         "",
         kind="tkt-card-frame tkt-ui-urn",
         attrs={"data-nick": ircd.nick(suffix=False)},
         spa={"footer": False},
-        meta="<code>tkt.urn.browser</code>: the cursor's urn so far fills the message box; send it to resolve.",
+        meta="<code>tkt.urn.reader</code>: pick a urn to read it here; enter opens its page.",
     )
 
 
@@ -109,19 +129,39 @@ def chips():
     """Rows showcase.js fills with mock chips; the page fetches no real status. Chat buttons need the irc address and a nick."""
     irc = "%s/ext/tkt/plugin/session" % HOME
     nick = ircd.nick(suffix=False)
-    attrs = 'data-irc="%s" data-nick="%s"' % (esc(irc), esc(nick))
-    return (
-        '<div class="tkt-ui-actions" id="tkt-ui-svcs" %s></div><div class="tkt-ui-actions" id="tkt-ui-models" %s></div>'
-        % (attrs, attrs)
-        + '<div class="tkt-ui-actions" id="tkt-ui-tickets"></div><div class="tkt-ui-actions" id="tkt-ui-jobs"></div><div class="tkt-ui-actions" id="tkt-ui-wikis"></div>'
+    attrs = ' data-irc="%s" data-nick="%s"' % (esc(irc), esc(nick))
+    row = '<div class="tkt-ui-actions" id="tkt-ui-%s"%s></div>'
+    return rows(
+        (row % ("svcs", attrs), "<code>tkt.ui.svc(obj)</code>, and a plugin from <code>tkt.ui.chip(kind, obj)</code>"),
+        (row % ("models", attrs), "<code>tkt.ui.model(obj)</code>"),
+        (row % ("tickets", ""), "<code>tkt.ui.ticket(obj)</code>"),
+        (row % ("jobs", ""), "<code>tkt.ui.job(obj)</code>"),
+        (row % ("wikis", ""), "<code>tkt.ui.wiki(obj)</code> and <code>tkt.ui.forum(obj)</code>"),
     )
 
 
-@app.get("/")
-def index(request):
-    body = "<div class='submenu'><a class='label' href='%s/console'>Console</a></div>\n" % esc(FILES)
-    body += '<script defer src="%s/showcase.js"></script>\n' % esc(FILES)
-    body += '<p class="tkt-card-meta">The pieces ui.js and ui.css give every page. Each button calls <code>tkt.ui</code> on this page.</p>\n'
+SUBVIEWS = (
+    ("views", "Views"),
+    ("chips", "Chips"),
+    ("rails", "Rails"),
+    ("console", "Console"),
+    ("pipeliner", "Pipeliner"),
+    ("tufte", "Tufte"),
+)
+
+
+def submenu(here=""):
+    """The links to this page's subviews, the one shown marked; the plugin's own chip in the bar leads back to the first page."""
+    return "<div class='submenu'>%s</div>\n" % " ".join(
+        "<a class='label%s' href='%s/%s'>%s</a>"
+        % (" tkt-submenu-active" if path == here else "", esc(FILES), path, label)
+        for path, label in SUBVIEWS
+    )
+
+
+@page("/", "UI Components", "")
+def index():
+    body = '<p class="tkt-card-meta">The pieces ui.js and ui.css give every page. Each button calls <code>tkt.ui</code> on this page.</p>\n'
     body += card(
         "Feedback",
         rows(
@@ -137,12 +177,41 @@ def index(request):
             ),
             (buttons(("progress", "Count to ten")), "<code>tkt.ui.progress(value, max)</code>, here inside a toast"),
             (
-                '<div id="tkt-ui-pulse">%s</div>' % buttons(("thinking", "Toggle thinking"), ("pulse", "Toggle pulse")),
-                "<code>tkt.ui.thinking()</code> swaps the site logo; <code>tkt.ui.pulse(id)</code> pulses these buttons",
+                buttons(("thinking", "Toggle thinking")),
+                "<code>tkt.ui.thinking()</code> loops the site logo and sweeps the loading bar",
+            ),
+            (
+                '<div id="tkt-ui-pulse">%s</div>' % buttons(("pulse", "Toggle pulse")),
+                "<code>tkt.ui.pulse(id)</code> breathes an element, here this button",
             ),
         ),
     )
     body += card(
+        "Icons",
+        rows(
+            (
+                '<div class="tkt-ui-actions" id="tkt-ui-icons"></div>',
+                "<code>tkt.ui.icon(name)</code>, <code>tkt.ui.iconButton()</code> and <code>tkt.ui.copyButton(text)</code>",
+            ),
+            (
+                '<div class="tkt-ui-actions" id="tkt-ui-poly-fx"></div>'
+                '<div id="tkt-ui-poly-zoo"><div class="tkt-ui-actions" id="tkt-ui-poly"></div><div class="tkt-ui-actions" id="tkt-ui-poly-big"></div></div>',
+                "<code>poly-*</code> icons, hidden edges faint; "
+                "click one to copy its call; the buttons above try theme colors and lamps",
+            ),
+            (
+                '<div class="tkt-ui-actions" id="tkt-ui-stars"></div>',
+                "<code>tkt.ui.sprite(steps, size, secsPerStep)</code> cross-fades a cycle of icons; <code>tkt.ui.stack()</code> shuffles a stack's height",
+            ),
+        ),
+    )
+    return body
+
+
+@page("/views", "UI Views", "views")
+def views():
+    """The view demos: modals, the spa, and the card of tabs and breadcrumbs the spa button moves."""
+    body = card(
         "Views",
         rows(
             (
@@ -158,73 +227,73 @@ def index(request):
             ),
         ),
     )
-    body += card(
-        "Icons",
-        rows(
-            (
-                '<div class="tkt-ui-actions" id="tkt-ui-icons"></div>',
-                "<code>tkt.ui.icon(name)</code>, <code>tkt.ui.iconButton()</code> and <code>tkt.ui.copyButton(text)</code>",
-            ),
-            (
-                '<div class="tkt-ui-actions" id="tkt-ui-stars"></div>',
-                "<code>tkt.ui.sprite(steps, size, secsPerStep)</code> cross-fades a cycle of icons; <code>tkt.ui.stack()</code> shuffles a stack's height",
-            ),
-        ),
-    )
-    body += card(
-        "Chips",
-        chips(),
-        note="Mock data: <code>tkt.ui.svc(obj)</code>, <code>tkt.ui.model(obj)</code>, <code>tkt.ui.ticket(obj)</code>, <code>tkt.ui.job(obj)</code> and <code>tkt.ui.chip(kind, obj)</code>",
-    )
-    body += tabs()
-    return skinned("UI Components", body)
+    return body + tabs()
 
 
-@app.get("/console")
-def console(request):
-    """The console demos: the base console, the notebook and the minimal console, each live on this page."""
-    body = '<script defer src="%s/showcase.js"></script>\n' % esc(FILES)
-    body += base_console()
-    body += base_notebook()
-    body += base_console_min()
-    return skinned("UI Console", body)
+@page("/chips", "UI Chips", "chips")
+def chips_page():
+    """The chip demos, a row for each kind, all from mock data."""
+    return card("Chips", chips(), note="Mock data; <code>tkt.ui.chip(kind, obj)</code> draws any kind by its name.")
 
 
-@app.get("/console/urn")
-def console_urn(request):
-    """The urn browser on its own page."""
-    return skinned("URN Browser", base_urn())
-
-
-@app.get("/spa")
-def spa(request):
-    """A demo of tkt.ui.spa: spa.js repaints the main display with a notebook, a console or a plain view."""
-    nick = ircd.nick(suffix=False)
-    body = '<script defer src="%s/spa.js"></script>\n<div data-nick="%s"></div>\n' % (esc(FILES), esc(nick))
-    return skinned("UI SPA", body)
-
-
-RELATED = re.compile(
-    r"(\n\n## (Parent|Subtasks|Blocked by|Blocks|Referenced by)\n\n(- [0-9a-f]{10} \| [^\n]*(\n|$))+)+$"
+# each heading names its section by the page's own urn, which makes it a section chip with a run
+RAILS_TEXT = (
+    "<h2 id='%(m)s-plan' data-urn='%(u)s#%(m)s-plan'>Plan</h2>\n<p>Each section hangs off its own run, and a click on a run's node folds it.</p>\n"
+    "<h3 id='%(m)s-steps' data-urn='%(u)s#%(m)s-steps'>Steps</h3>\n<ul><li>draw the states</li><li>place the labels</li></ul>\n"
+    "<pre><code>tkt.ui.rails.mode('%(m)s')</code></pre>\n"
+    "<h3 id='%(m)s-risks' data-urn='%(u)s#%(m)s-risks'>Risks</h3>\n<p>A deeper section's run is lighter and stands a step in.</p>\n"
+    "<h2 id='%(m)s-notes' data-urn='%(u)s#%(m)s-notes'>Notes</h2>\n<p>The last section.</p>\n"
 )
+
+
+@page("/rails", "UI Rails", "rails")
+def rails():
+    """The three rail modes side by side, each card's body set to its own mode by data-tkt-rails."""
+    notes = {
+        "brackets": "a curly bracket per section, with nodes at its ends and middle",
+        "minimal": "no run; a chevron before each heading folds its section",
+        "accent": "a plain left border that thins and fades with depth",
+    }
+    return "".join(
+        card(
+            m.capitalize(),
+            '<div class="markdown" data-tkt-rails="%s">%s</div>'
+            % (m, RAILS_TEXT % {"m": m, "u": "urn:tkt:plugin:%s/rails" % NAME}),
+            note='<code>data-tkt-rails="%s"</code>: %s' % (m, notes[m]),
+        )
+        for m in ("brackets", "minimal", "accent")
+    )
+
+
+@page("/console", "UI Console", "console")
+def console():
+    """The console demos: the base console, the notebook and the minimal console, each live on this page."""
+    return base_console() + base_notebook() + base_console_min()
+
+
+page("/console/urn", "URN Browser")(base_urn)
+
+
+@page("/spa", "UI SPA")
+def spa():
+    """A demo of tkt.ui.spa: spa.js repaints the main display with a notebook, a console or a plain view."""
+    return '<script defer src="%s/spa.js"></script>\n<div data-nick="%s"></div>\n' % (
+        esc(FILES),
+        esc(ircd.nick(suffix=False)),
+    )
 
 
 @app.get("/ticket/<ticket>")
 def ticket(request, ticket):
-    """One ticket for the ticket preview, as tkt show prints it: its title, its line of fields, then the rest."""
+    """One ticket for the ticket preview, from tkt show's json: its title, its status, severity and tags, and its body."""
     if not re.fullmatch("[0-9a-f]{4,40}", ticket):
         return {"error": "bad ticket id: %s" % ticket}, 400
     try:
-        lines = tkt("show", ticket).split("\n")
+        t = json.loads(tkt("show", ticket, "-f", "json"))
     except RuntimeError as e:
         return {"error": str(e)}, 404
-    title = lines.pop(0)[2:] if lines and lines[0].startswith("# ") else ""
-    while lines and not lines[0].strip():
-        lines.pop(0)
-    meta = lines.pop(0) if lines and " | " in lines[0] else ""
-    body = "\n".join(lines).strip()
-    # the related-ticket lists tkt show appends belong to the ticket's details, not its description
-    body = RELATED.sub("", body).strip()
+    title, body = t.get("title") or "", (t.get("body") or "").strip()
+    meta = [v for v in (t.get("status"), t.get("severity"), t.get("tags")) if v]
     # fossil draws the markdown, as it does on the ticket's own page, keeping only html that is safe to show
     try:
         html = tkt("run", "test-markdown-render", "--safe", "-", stdin=body) if body else ""
@@ -244,23 +313,53 @@ def md(request):
     return Response(html, 200, {"Content-Type": "text/html; charset=utf-8"})
 
 
+# each group the recent api gives, and the listing it is read from; files come a provider at a time
+RECENT = {
+    "ticket": "ticket/?",
+    "wiki": "wiki/?",
+    "git": "src/?provider=git&",
+    "fs": "src/?provider=fs&",
+    "jobs": "jobs/?",
+}
+
+
+@app.get("/recent")
+@answers_json
+def recent(request):
+    """What changed last, as json: each group's listing, newest first, at most limit of each, by group; kinds, a comma
+    list of ticket, wiki, git, fs and jobs, picks them."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from libtkt.views import fetched
+
+    kinds = [k for k in (request.args.get("kinds") or ",".join(RECENT)).split(",") if k in RECENT]
+    got = request.args.get("limit") or ""
+    limit = int(got) if got.isdigit() else 10
+
+    def listing(kind):
+        status, _, body = fetched("/ext/tkt/plugin/%sformat=json&sort=-mtime&limit=%d" % (RECENT[kind], limit))
+        got = json.loads(body) if status == 200 else []
+        return got.get("jobs", got.get("items", [])) if isinstance(got, dict) else got
+
+    with ThreadPoolExecutor(len(kinds) or 1) as pool:
+        found = dict(zip(kinds, pool.map(listing, kinds)))
+    return {"limit": limit, "kinds": found}
+
+
 @app.get("/rich")
+@answers_json
 def rich(request):
     """Answers only where this page runs, as on the omnibus; report.js leaves a report plain without it."""
     return {"rich": True}
 
 
-def serve(app):
-    """Run a Microdot app for the one request fossil handed tkt: mounted at this plugin's address, since Microdot matches whole paths."""
-    env = os.environ
-    root = Microdot()
-    root.mount(app, url_prefix=env.get("SCRIPT_NAME") or "")
-    # the page's bare address carries no path of its own, and fossil leaves out two things the adapter reads
-    if not env.get("PATH_INFO"):
-        env["PATH_INFO"] = "/"
-    env.setdefault("REMOTE_ADDR", "127.0.0.1")
-    env.setdefault("SERVER_PROTOCOL", "HTTP/1.1")
-    CGIHandler().run(root)
+@app.get("/search")
+@answers_json
+def search_json(request):
+    """The search page's results as json, for /search with format=json, which the hub's ingress sends here."""
+    import search
+
+    return search.results({k: request.args.get(k) for k in request.args})
 
 
 serve(app)

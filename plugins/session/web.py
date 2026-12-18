@@ -4,7 +4,6 @@ import json
 import os
 import re
 from html import escape as esc
-from wsgiref.handlers import CGIHandler
 
 from microdot.wsgi import Microdot, Response
 
@@ -12,8 +11,10 @@ from libtkt.ircd import util as ircd
 from libtkt import bots, session, ui
 from libtkt.bots import BOTS
 from libtkt.urn import Urn
+from libtkt.views import BaseView, answers_json, serve
 
 app = Microdot()
+SUBMENU = "<div class='submenu tkt-submenu-group'></div>\n"
 
 
 def channel_list(raw):
@@ -58,53 +59,74 @@ def tabs_label(tabs):
     return 'Session: <span class="tkt-tabs" role="tablist">%s</span>' % row
 
 
-@app.get("/")
-def index(request, name=None):
+class Session(BaseView):
     """gamja in a card. channels=a,b joins just those, else the configured autojoin; with init=1 the page sets up each
-    ticket or wiki channel among them once gamja has joined it; say=text then sends text as the user. store=local is the singleton client, which keeps its
-    nick and open channels in the browser, where every other client keeps nothing. kind=kanban with id=board joins that
-    source's own channel and sets it up, as session.channel names a source. A name is the one channel of a path link,
-    joined and set up in place of any of those."""
-    channels, kind = channel_list(name or request.args.get("channels")), None if name else request.args.get("kind")
-    if kind:
+    ticket or wiki channel among them once gamja has joined it; say=text then sends text as the user. store=local is the
+    singleton client, which keeps its nick and open channels in the browser, where every other client keeps nothing.
+    kind=kanban with id=board joins that source's own channel and sets it up, as session.channel names a source. A name
+    is the one channel of a path link, joined and set up in place of any of those. Its frame carries its urn."""
+
+    title, marked = "Session", False
+
+    def __init__(self, name=None):
+        self.name = name
+
+    def channels(self, request):
+        kind = None if self.name else request.args.get("kind")
+        return (
+            [source_channel(kind, request.args.get("id") or "")]
+            if kind
+            else channel_list(self.name or request.args.get("channels"))
+        )
+
+    def page_urn(self, request):
+        """Its one channel's urn, else the plugin's own."""
         try:
-            channels = [source_channel(kind, request.args.get("id") or "")]
+            one = self.channels(request)
+            return session.Channel.make(one[0]) if len(one) == 1 else Urn("plugin", "session")
+        except (ValueError, RuntimeError):
+            return Urn("plugin", "session")
+
+    def page_html(self, request):
+        try:
+            channels = self.channels(request)
         except (ValueError, RuntimeError) as e:
             return Response("no channel for that source: %s" % e, 404, {"Content-Type": "text/plain; charset=utf-8"})
-    init = (
-        ' data-init="%s"' % esc(",".join(channels))
-        if channels and (kind or name or request.args.get("init") == "1")
-        else ""
-    )
-    host, store = request.headers.get("Host") or "", request.args.get("store") == "local"
-    said = request.args.get("say") or ""
-    if said and channels:
-        # the first message, said as the user once gamja is in the channels, after any agent it names has joined
-        agents = [b.nick for b in BOTS.filter(invited=True) if re.search(r"(^|@)%s\b" % re.escape(b.nick), said)]
-        init += ' data-join="%s" data-say="%s" data-agents="%s"' % (
-            esc(",".join(channels)),
-            esc(said),
-            esc(",".join(agents)),
+        setup = channels and (self.name or request.args.get("kind") or request.args.get("init") == "1")
+        init = ' data-init="%s"' % esc(",".join(channels)) if setup else ""
+        host, store, said = (
+            request.headers.get("Host") or "",
+            request.args.get("store") == "local",
+            request.args.get("say") or "",
         )
-    src = session.client(host, channels, store)
-    tabs = (
-        []
-        if channels
-        else [("default", "Default", src)] + [(k, n, session.client(host, c, store)) for k, n, c in tab_channels() if c]
-    )
-    frame = (
-        '<iframe class="tkt-frame" data-ready="message" src="%s" title="IRC" allow="clipboard-write"%s></iframe>'
-        % (esc(src), init)
-    )
-    label = tabs_label(tabs) if tabs else esc(" ".join(channels))
-    base = esc(os.path.dirname(os.environ.get("SCRIPT_NAME", "")) + "/ui")
-    html = (
-        "<div class='fossil-doc' data-title='Session'>\n<div class='submenu tkt-submenu-group'></div>\n%s</div>\n"
-        % ui.card(label, frame, kind="tkt-card-frame", spa={"auto": True, "footer": False})
-        + '<script src="%s/typing.js"></script>\n' % base
-        + '<script src="%s/frame.js" data-css="%s/gamja.css"></script>\n' % (base, base)
-    )
-    return Response(html, 200, {"Content-Type": "text/html; charset=utf-8"})
+        if said and channels:
+            # the first message, said as the user once gamja is in the channels, after any agent it names has joined
+            agents = [b.nick for b in BOTS.filter(invited=True) if re.search(r"(^|@)%s\b" % re.escape(b.nick), said)]
+            init += ' data-join="%s" data-say="%s" data-agents="%s"' % (
+                esc(",".join(channels)),
+                esc(said),
+                esc(",".join(agents)),
+            )
+        src = session.client(host, channels, store)
+        tabs = (
+            []
+            if channels
+            else [("default", "Default", src)]
+            + [(k, n, session.client(host, c, store)) for k, n, c in tab_channels() if c]
+        )
+        frame = '<iframe class="tkt-frame" data-ready="message" src="%s" title="IRC" allow="clipboard-write" data-tkt-subtitle-urn="%s"%s></iframe>'
+        label = tabs_label(tabs) if tabs else esc(" ".join(channels))
+        base = esc(os.path.dirname(os.environ.get("SCRIPT_NAME", "")) + "/ui")
+        card = ui.card(
+            label,
+            frame % (esc(src), esc(str(self.page_urn(request))), init),
+            kind="tkt-card-frame",
+            spa={"auto": True, "footer": False},
+        )
+        return SUBMENU + card + '<script src="%s/frame.js" data-css="%s/gamja.css"></script>\n' % (base, base)
+
+
+Session.route(app)
 
 
 @app.post("/init")
@@ -125,6 +147,7 @@ def gamja_config(request):
 
 
 @app.get("/<path:name>")
+@answers_json
 def route_channel(request, name):
     """One channel, which the page joins and sets up: a source's, named in the path by its kind and id, as
     kanban/default, else the one the path names without its #."""
@@ -137,19 +160,7 @@ def route_channel(request, name):
         pass
     if len(channel_list(name)) != 1:
         return Response("no channel %s" % name, 404, {"Content-Type": "text/plain; charset=utf-8"})
-    return index(request, name)
-
-
-def serve(app):
-    """Run the app for the one request fossil handed tkt, mounted at this plugin's address."""
-    env = os.environ
-    root = Microdot()
-    root.mount(app, url_prefix=env.get("SCRIPT_NAME") or "")
-    if not env.get("PATH_INFO"):
-        env["PATH_INFO"] = "/"
-    env.setdefault("REMOTE_ADDR", "127.0.0.1")
-    env.setdefault("SERVER_PROTOCOL", "HTTP/1.1")
-    CGIHandler().run(root)
+    return Session(name).respond(request)
 
 
 serve(app)

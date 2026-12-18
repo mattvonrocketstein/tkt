@@ -1,4 +1,5 @@
 {
+  "description": "Static sites in a card, served through the hub's websocket instead of fossil's CGI.",
   "core": true,
   "menu": [
     {
@@ -16,13 +17,6 @@
       "demo": {
         "path": "{plugin}/demo",
         "description": "A small site that ships with the static plugin."
-      },
-      "docs": {
-        "path": "docs/site",
-        "description": "tkt's docs, as mkdocs builds them into docs/site.",
-        "inject": [
-          "live.js"
-        ]
       }
     }
   }

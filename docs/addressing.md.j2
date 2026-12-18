@@ -1,0 +1,156 @@
+# Addressing
+
+<a id="urns"></a>
+## Urns
+
+A urn names one thing in the tracker: a ticket, a wiki page, a plugin, a file.
+
+```text
+urn:tkt:<kind>:<id>[;view=<view>]
+```
+
+<a id="urn-kinds"></a>
+### Kinds
+
+The kind says what the id means. A plugin can add kinds of its own.
+
+| Kind | Example |
+| --- | --- |
+| `ticket` | `urn:tkt:ticket:1ad01f1324` |
+| `comment` | `urn:tkt:comment:5` |
+| `wiki` | `urn:tkt:wiki:Some/Page` |
+| `report` | `urn:tkt:report:open-tickets` |
+| `plugin` | `urn:tkt:plugin:kanban` |
+| `kanban` | `urn:tkt:kanban:default` |
+| `dboard` | `urn:tkt:dboard:default` |
+| `irc` | `urn:tkt:irc:Some/Channel` |
+| `src` | `urn:tkt:src:git::README.md` |
+| `mcp` | `urn:tkt:mcp:tools:tkt/planner/diagrammer` |
+| `model` | `urn:tkt:model:ollama:qwen3:latest` |
+| `tool` | `urn:tkt:tool:openspec:propose` |
+
+<a id="urn-short"></a>
+### Short forms
+
+The leading `urn:` and `tkt:` may be left off. These are the same urn:
+
+```text
+urn:tkt:wiki:Some/Page
+tkt:wiki:Some/Page
+wiki:Some/Page
+```
+
+Text is scanned for urns, so a short form in a comment or a page becomes a link.
+
+<a id="urn-views"></a>
+### Views
+
+A view picks how the thing is shown. It does not change which thing is named.
+
+```text
+urn:tkt:wiki:Some/Page;view=irc
+urn:tkt:src:git::docs/dev.md;view=easymde
+```
+
+<a id="urn-parts"></a>
+### Fields and sections
+
+A ticket or a wiki page has fields, and a markdown field has sections. A urn can name either.
+
+```text
+urn:tkt:ticket:abc:title
+urn:tkt:ticket:abc#Design
+urn:tkt:ticket:abc:description:/design
+```
+
+The last two are the same section; the second is how it is typed, the third is its full form.
+
+<a id="urn-src"></a>
+### Files
+
+A `src` urn names a file by its provider, an optional revision, and its path. A fragment names lines or a symbol.
+
+```text
+urn:tkt:src:git::src/libtkt/urn.py
+urn:tkt:src:git:@v1:a.py#L10-L20
+urn:tkt:src:fs::a.py#Ticket.retire
+urn:tkt:src:github:owner/repo@v1:p/a.md
+urn:tkt:src:plugin:harness:source.py
+```
+
+| Provider | Reads |
+| --- | --- |
+| `git` | A file git tracks, at a ref or in the working tree |
+| `fs` | A file on disk below the tracker's folder, tracked or not |
+| `github` | A public file on github; without a ref, from the default branch |
+| `plugin` | A file in an enabled plugin's folder |
+
+<a id="urn-params"></a>
+### Params
+
+Params after the id say who acts on the thing, or how its text is read and written.
+
+```text
+urn:tkt:ticket:abc;bot=diagrammer
+urn:tkt:ticket:abc#Design;tool=compact
+urn:tkt:ticket:abc;comment=317
+```
+
+| Param | Says |
+| --- | --- |
+| `bot` | The bot that writes it back |
+| `tool` | The tool that writes it back |
+| `prompt` | The prompt that writes it back |
+| `comment` | A ticket's comment, by its number; a negative one counts from the last |
+| `view` | How it is shown |
+
+<a id="urn-patterns"></a>
+### Wildcards
+
+A urn with a wildcard is a pattern: it names every urn that fits it. An [action]({{ site }}/actions/) uses one to say what it shows on.
+
+| Wildcard | Matches |
+| --- | --- |
+| `*` | Anything within one segment; it stops at a `:`, a `#` or a `;` |
+| `**` | Anything |
+| <code>(a&#124;b)</code> | Either kind, in the kind's place only |
+
+| Pattern | Names |
+| --- | --- |
+| `urn:tkt:ticket:*` | Every ticket, but not its comments or sections |
+| <code>urn:tkt:(ticket&#124;wiki):&#42;</code> | Every ticket and wiki page |
+| `urn:tkt:wiki:templates/*` | Every wiki page under `templates/` |
+| `urn:tkt:ticket:*:/*` | Every comment on a ticket |
+| <code>urn:tkt:(ticket&#124;wiki):&#42;:&#42;:/&#42;</code> | Every section of a ticket's or a wiki page's field |
+| `urn:tkt:src:fs::*.py` | Every python file in the tree |
+
+A list of patterns names what any of them does.
+
+```json
+{"urn": ["urn:tkt:ticket:*", "urn:tkt:wiki:*"]}
+```
+
+```python
+from libtkt.urn import Ticket, Urn, fits
+
+fits("urn:tkt:ticket:*", "urn:tkt:ticket:abc")
+Urn.parse("urn:tkt:ticket:abc") in Ticket["*"]
+```
+
+<a id="urn-resolving"></a>
+### Resolving
+
+A urn resolves to its page, or to its json.
+
+```bash
+tkt urn urn:tkt:plugin:kanban
+tkt urn plugin:jobs --json
+```
+
+The [hub]({{ site }}/plugins/hub/) takes a urn as an address, and sends the browser to its page.
+
+```bash
+curl -i http://localhost:3333/urn:tkt:plugin:kanban
+```
+
+A page that shows a urn answers with that urn's json; see the [Data API]({{ site }}/api/).

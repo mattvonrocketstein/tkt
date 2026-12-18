@@ -1,0 +1,125 @@
+.tkt-graph .tkt-graph-page:has(> .tkt-ticket-chip) { max-width: 32rem; }
+.tkt-graph .tkt-graph-title .tkt-ticket-chip { font-size: .7em; }
+.tkt-graph .tkt-topo-count { opacity: .55; font-weight: normal; }
+.tkt-graph .tkt-graph-group-head > .tkt-ui-icon { margin-right: .3em; }
+.tkt-graph .tkt-graph-group[data-type="related"] > .tkt-graph-group-head > .tkt-ui-icon { color: var(--tkt-graph-type-related); }
+
+/* the key's rows as heads alone, each a toggle for its list in the drawer below */
+.tkt-graph.tkt-topo-key .tkt-graph-bar .tkt-graph-group-items, .tkt-graph.tkt-topo-key.is-rows .tkt-graph-bar .tkt-graph-group .tkt-graph-more { display: none; }
+.tkt-graph.tkt-topo-key .tkt-graph-bar .tkt-graph-group-head { cursor: pointer; flex: 1 1 auto; }
+.tkt-graph.tkt-topo-key .tkt-graph-bar .tkt-graph-group-head::after { content: none; }
+.tkt-graph.tkt-topo-key .tkt-graph-bar .tkt-graph-group:has(.tkt-graph-group-items:empty) { display: none; }
+.tkt-graph.tkt-topo-key .tkt-graph-bar .tkt-graph-group.tkt-topo-inline .tkt-graph-group-items { display: flex; }
+.tkt-graph.tkt-topo-key .tkt-graph-bar .tkt-graph-group.tkt-topo-inline .tkt-graph-group-head { cursor: default; flex: 0 0 auto; padding-left: calc(1em + .3em); }
+/* the center as the card's title: one line beside the card's icon, its chip cut short where the head runs out */
+.tkt-card-label > .tkt-bar-handle:has(> .tkt-topo-title) { display: flex; align-items: center; gap: .4em; min-width: 0; }
+.tkt-topo-title, .tkt-topo-title :is(.tkt-graph-page, .tkt-wgt, .tkt-wgt-lhs) { display: flex; align-items: center; min-width: 0; }
+.tkt-topo-title .tkt-ticket-title { min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; }
+.tkt-topo-title .tkt-ticket-word { display: none; }
+.tkt-graph .tkt-topo-toggle { display: inline-flex; align-items: center; height: auto; margin: 0 .3em 0 0; padding: 0; border: 0; background: none; color: inherit; opacity: .55; cursor: pointer; vertical-align: -.1em; }
+.tkt-graph .tkt-topo-toggle .tkt-ui-icon { transform: rotate(-90deg); transition: transform .12s; }
+.tkt-graph .tkt-graph-group.is-drawn .tkt-topo-toggle { opacity: 1; }
+.tkt-graph .tkt-graph-group.is-drawn .tkt-topo-toggle .tkt-ui-icon { transform: none; }
+
+/* the key's relations on one row, spaced evenly along its width */
+.tkt-graph.tkt-topo-key.is-rows.is-stacked:not(.is-key-wrap) .tkt-graph-bar { display: flex; flex-direction: row; flex-wrap: nowrap; justify-content: space-evenly; align-items: center; gap: 0 16px; }
+.tkt-graph.tkt-topo-key.is-rows.is-stacked:not(.is-key-wrap) .tkt-graph-bar .tkt-graph-group { flex: 0 1 auto; min-width: 0; }
+.tkt-graph.tkt-topo-key.is-rows.is-stacked .tkt-graph-bar .tkt-graph-group-head { flex: 0 1 auto; }
+/* the key and its drawer's list laid out in newspaper columns, each relation's row and each page kept whole */
+.tkt-graph.is-stacked .tkt-graph-drawer-items.tkt-newspaper:not(#tkt-none) { display: block; --tkt-newspaper-w: 12em; }
+.tkt-graph.is-stacked .tkt-graph-drawer-items.tkt-newspaper > * { break-inside: avoid; }
+.tkt-graph.tkt-topo-key.is-rows.is-stacked .tkt-graph-bar.tkt-newspaper:not(#tkt-none) { display: block; --tkt-newspaper-w: 14em; }
+.tkt-graph.tkt-topo-key.is-stacked .tkt-graph-bar.tkt-newspaper > .tkt-graph-group:not(#tkt-none):not(:has(.tkt-graph-group-items:empty)) { display: flex; break-inside: avoid; }
+/* a relation's list in the drawer one chip a row, each chip the drawer's whole width */
+.tkt-graph.tkt-topo-key .tkt-graph-drawer-items { flex-direction: column; flex-wrap: nowrap; }
+.tkt-graph.tkt-topo-key .tkt-graph-drawer-items .tkt-graph-page { max-width: none; width: 100%; min-width: 0; }
+.tkt-graph.tkt-topo-key .tkt-graph-drawer-items .tkt-graph-page > * { flex: 1 1 auto; min-width: 0; max-width: none; }
+.tkt-graph.tkt-topo-key .tkt-graph-drawer-items .tkt-graph-page :is(.tkt-graph-out, .tkt-ticket-open) { flex: 0 0 auto; opacity: .6; }
+.tkt-graph.tkt-topo-key .tkt-graph-drawer-items .tkt-graph-page :is(.tkt-graph-out, .tkt-ticket-open):hover { opacity: 1; }
+/* hops and zoom in the card's title bar, the selects as the toolbar's frost pills */
+.tkt-topo-modes { display: inline-flex; align-items: center; gap: 0 10px; margin-right: 8px; }
+.tkt-topo-modes select:not(#tkt-none) {
+  appearance: none; -webkit-appearance: none; box-sizing: border-box; height: 22px; margin: 0;
+  font: inherit; font-weight: 600; line-height: 16px; color: var(--tkt-graph-accent); background: var(--tkt-graph-tag-bg);
+  border: 1px solid transparent; border-radius: 6px; box-shadow: none; padding: 2px 6px; cursor: pointer;
+}
+.tkt-topo-modes select:not(#tkt-none):hover, .tkt-topo-modes select:not(#tkt-none):focus-visible { border-color: var(--tkt-graph-accent); outline: none; }
+/* the open list is its items alone, its name and count already on the button that opened it */
+.tkt-graph.tkt-topo-key > .tkt-graph-pages .tkt-graph-drawer-head { display: none; }
+.tkt-graph.tkt-topo-window > .tkt-graph-pages > .tkt-graph-bar .tkt-graph-group:not(:has(.tkt-graph-group-items > *)) { display: none; }
+/* the window's contents: the groups of a few on one line, each item beside its heading, then the rest in the shared newspaper flow, each group whole */
+.tkt-graph.tkt-topo-window > .tkt-graph-pages > .tkt-graph-bar { display: block; }
+/* while a hops or zoom pick loads: a ring turning beside the pick, and the contents it replaces dimmed */
+.tkt-topo-modes label.is-loading::after { content: ""; display: inline-block; vertical-align: middle; flex: 0 0 auto; width: .8em; height: .8em; margin-left: .3em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: tkt-topo-spin .8s linear infinite; }
+@keyframes tkt-topo-spin { to { transform: rotate(360deg); } }
+.tkt-graph-title > :is(.tkt-symbol-chip, .tkt-src-chip) { font-size: 13px; font-weight: normal; }
+/* a file read in the reader: its page's body card, kept to the reader's width */
+.tkt-graph-body.tkt-topo-preview > .tkt-card { margin: 8px 0 0; max-width: 100%; }
+.tkt-graph-body.tkt-topo-preview pre { max-height: none; overflow-x: auto; }
+html[data-theme=dark] .tkt-graph-body.tkt-topo-preview pre > code { background: #242933; }
+/* the file's body label in the reader's head, its fold kept where the window hides its other cards' folds */
+/* the reader's head across the reader: its tags before its title, its actions at the right */
+/* the reader's head as one row: back and forward, then the tags and title taking the room left, then the view's controls */
+.tkt-graph:is(.tkt-topo-window, .tkt-topo-key) .tkt-graph-reader > .tkt-graph-head { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; padding-left: 0; }
+.tkt-graph:is(.tkt-topo-window, .tkt-topo-key) .tkt-graph-reader > .tkt-graph-head > .tkt-graph-headline { flex: 1 1 auto; min-width: 0; align-items: center; margin: 0; }
+.tkt-graph:is(.tkt-topo-window, .tkt-topo-key) .tkt-graph-reader > .tkt-graph-head > .tkt-graph-headline > .tkt-graph-tags { order: -1; }
+.tkt-topo-nav { display: inline-flex; flex: none; align-items: center; gap: 2px; padding-right: 8px; border-right: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.tkt-topo-nav > .tkt-ui-iconbtn[aria-disabled="true"] { opacity: .3; cursor: default; }
+.tkt-graph-head > .tkt-topo-preview-ctl { margin-left: auto; }
+dialog.tkt-graph-modal .tkt-topo-preview-ctl .tkt-fold { display: inline-flex; }
+/* only the body's actions: no icon or name of its own */
+.tkt-graph-head > .tkt-topo-preview-ctl { display: inline-flex; align-items: center; gap: 4px; }/* the window's bar keeps room to drag on both sides at any width; the title gives way first, its path cut by an ellipsis */
+dialog.tkt-graph-modal > .tkt-toolbox-bar.tkt-graph-headbar { padding-right: 18px; }
+.tkt-graph-headbar > .tkt-card-label > .tkt-bar-lhs { min-width: 28px; }
+.tkt-graph-headbar > .tkt-card-label > .tkt-bar-handle { flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+.tkt-graph-headbar .tkt-topo-title { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; overflow: hidden; }
+.tkt-graph-headbar .tkt-topo-title > a.tkt-graph-page { display: inline-flex; min-width: 0; overflow: hidden; }
+.tkt-graph-headbar .tkt-topo-title :is(.tkt-wgt, .tkt-wgt-lhs) { min-width: 0; overflow: hidden; }
+.tkt-graph-headbar .tkt-topo-title { gap: .35em; }
+.tkt-graph-headbar .tkt-topo-title-word { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tkt-graph-headbar .tkt-topo-title .tkt-wgt-label { display: inline-flex; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.tkt-graph-headbar .tkt-topo-title .tkt-src-folder { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the floated graph's bar too: room to drag beside its title and at its right, its tools clipped before that */
+.tkt-graph-minimap > .tkt-toolbox-bar { padding-right: 18px; }
+.tkt-graph-minimap > .tkt-toolbox-bar::after { min-width: 28px; }
+.tkt-graph-minimap > .tkt-toolbox-bar > .tkt-graph-layouts { min-width: 0; overflow: hidden; flex: 0 1 auto; }
+.tkt-graph-headbar > .tkt-card-label > .tkt-bar-rhs { flex: 0 0 auto; }
+/* the floated graph's title as a card's handle and menu */
+.tkt-toolbox-title > .tkt-card.tkt-topo-titlecard { display: inline-flex; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.tkt-topo-titlecard > .tkt-card-label { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; min-height: 0; }
+.tkt-topo-titlecard .tkt-bar-handle { display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; }
+.tkt-graph.tkt-topo-window.tkt-graph-loading > .tkt-graph-pages { opacity: .45; }
+.tkt-graph.tkt-topo-window > .tkt-graph-pages > .tkt-graph-bar > .tkt-topo-few { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 24px; margin: 0 0 6px; }
+.tkt-graph.tkt-topo-window > .tkt-graph-pages > .tkt-graph-bar > .tkt-topo-few:empty { display: none; }
+.tkt-graph.tkt-topo-window > .tkt-graph-pages > .tkt-graph-bar .tkt-graph-group { display: block; width: auto; min-width: 0; max-width: none; margin: 0 0 6px; }
+.tkt-graph.tkt-topo-window > .tkt-graph-pages > .tkt-graph-bar .tkt-graph-group > .tkt-graph-group-items { display: block; overflow: visible; max-height: none; padding-left: 1.1em; }
+.tkt-graph.tkt-topo-window > .tkt-graph-pages > .tkt-graph-bar .tkt-graph-group > .tkt-graph-group-items > * { display: flex; min-height: 0; line-height: 1.3; }
+.tkt-graph.tkt-topo-window > .tkt-graph-pages > .tkt-graph-bar .tkt-graph-group > .tkt-graph-more { display: none; }
+.tkt-graph.tkt-topo-window > .tkt-graph-pages > .tkt-graph-bar > .tkt-topo-few > .tkt-graph-group:not(#tkt-none) { display: flex; align-items: baseline; gap: .5em; margin: 0; }
+.tkt-graph.tkt-topo-window > .tkt-graph-pages > .tkt-graph-bar > .tkt-topo-few > .tkt-graph-group > .tkt-graph-group-items:not(#tkt-none) { display: flex; flex-wrap: wrap; column-gap: .8em; padding-left: 0; }
+/* past its first few, a group's items wait behind a row that shows them all */
+.tkt-graph.tkt-topo-window .tkt-graph-group:not(.is-all) .tkt-graph-group-items > .is-over { display: none; }
+/* in newspaper flow each larger group is a paragraph in its column: its head, then its items running on after it and wrapping */
+.tkt-graph.tkt-topo-window .tkt-topo-many.tkt-newspaper > .tkt-graph-group:not(#tkt-none):has(.tkt-graph-group-items > *) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .8em; }
+.tkt-graph.tkt-topo-window .tkt-topo-many.tkt-newspaper > .tkt-graph-group > .tkt-graph-group-items:not(#tkt-none) { display: contents; }
+.tkt-graph.tkt-topo-window .tkt-topo-many.tkt-newspaper > .tkt-graph-group > .tkt-graph-group-items > * { min-width: 0; max-width: 100%; }
+.tkt-topology-chip.is-pending { opacity: .45; pointer-events: none; }
+.tkt-topology-chip.is-disabled { opacity: .3; cursor: default; }
+header .mainmenu li.tkt-topologyli { display: inline-flex; align-items: center; padding: 0 6px; line-height: 20px; }
+header .mainmenu .tkt-topology-chip.is-disabled { opacity: 1; }
+header .mainmenu li.tkt-topologyli .tkt-topology-chip { padding: 0; border: 0; background: none; }
+header .mainmenu li.tkt-topologyli button.tkt-topology-open { padding: 0; border: 0; background: none; color: inherit; }
+.tkt-topo-rest { display: block; margin: 0 0 0 1.1em; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: .9em; opacity: .65; cursor: pointer; break-before: avoid; }
+.tkt-topo-rest:hover { opacity: 1; text-decoration: underline; }
+.tkt-topo-points { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; max-width: 100%; }
+.tkt-topo-points > .tkt-ticket-open { align-self: flex-start; opacity: 0.6; }
+/* the pane above the graph is the key's one line until a list is open under it */
+.tkt-graph.tkt-topo-key > .tkt-graph-pages { padding-top: 4px; padding-bottom: 4px; }
+.tkt-graph.tkt-topo-key > .tkt-graph-pages > .tkt-graph-drawer:not(:has(.tkt-graph-drawer-items > *)) { display: none; }
+
+/* the canvas edge to edge in its pane, with no frame of its own */
+.tkt-graph.tkt-topo-key .tkt-graph-canvas { margin: 0; border: 0; border-radius: 0; }
+
+/* the neighborhood chip in the menu bar, as tall as the bar's other chips */
+html .middle > .container > .submenu .tkt-topology-chip button { padding: 0; }
+.submenu .tkt-bar-rhs > .tkt-topology-chip { height: 22px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; line-height: 20px; align-items: center; margin-right: .4em; }

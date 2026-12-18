@@ -1,15 +1,18 @@
 """Every plugin tkt finds, as a package: libtkt.plugins.<name> is that plugin's folder, its __init__.py the module."""
 
-import json
 import os
 
 
 def _roots():
-    """The folders that hold the plugins tkt finds, in the order it finds them."""
-    from libtkt import tkt
+    """The folders that hold the plugins tkt finds, in the order it finds them: TKT_PLUGIN_ROOTS, as tkt sets it for a
+    plugin it runs, else the folders of tkt config --plugins."""
+    given = os.environ.get("TKT_PLUGIN_ROOTS")
+    if given is not None:
+        return [r for r in dict.fromkeys(given.split(":")) if r and os.path.isdir(r)]
+    from libtkt import found_plugins
 
     try:
-        found = json.loads(tkt("config", "--plugins") or "{}").get("plugins") or []
+        found = found_plugins()
     except (RuntimeError, ValueError):
         found = []
     roots = []

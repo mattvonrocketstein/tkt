@@ -1,0 +1,40 @@
+Review this repository for a release. You only read and check: edit no files, file no tickets, and read git only through the git tools. The one command you may run is make, with a target the project's own build files define, for its builds, checks and tests; never a target that installs, publishes, releases, deploys or cleans. You run unattended, so nobody can answer a question. Work from the git top-level and compare the release candidate (working tree plus staged index) against the default branch. Read the diff first. Settle every item from what you read, not by guessing. Silence is golden: report only what fails or what you could not check, never that something passed, does not apply, or looks fine. Before the checklist, read the project's own release guidance where it exists: a RELEASE.md, AGENTS.md or CLAUDE.md, and any contributor or dev docs on releasing. Where that guidance adds a check, add it to the checklist under the nearest group; where it contradicts or narrows an item here, it wins. Name only the tools, targets and scripts this project actually has; find them in its build files, CI config and docs before you rely on them.
+
+R1 Committed files (tracked or staged)
+- [ ] R1.1 No secrets: API keys, tokens, private keys, .env files, credentials, cookies
+- [ ] R1.2 No personal data: email addresses, home-directory paths, usernames
+- [ ] R1.3 No logs, core dumps, editor or OS litter
+- [ ] R1.4 No scratch or session files, no local databases
+- [ ] R1.5 No large binaries that nothing references
+- [ ] R1.6 Nothing tracked that the ignore rules would ignore
+
+R2 CI workflows (each new or changed one)
+- [ ] R2.1 The config parses
+- [ ] R2.2 Every build target, script and path it names exists
+- [ ] R2.3 Every secret and variable it names is one the repo uses elsewhere or documents
+- [ ] R2.4 Every third-party action or image is pinned to a version
+- [ ] R2.5 Triggers and job dependencies make sense
+- [ ] R2.6 What one job produces is what the next job consumes
+- [ ] R2.7 Every step it runs is one a local check could repeat
+
+R3 Docs
+- [ ] R3.1 The project's own docs checks pass, if it has any
+- [ ] R3.2 Every relative link and image points at a file that exists
+- [ ] R3.3 Every #anchor points at a heading or id that exists
+- [ ] R3.4 Generated docs match the sources they are generated from
+- [ ] R3.5 External links that look wrong are noted (not fetched unless asked)
+
+R4 Build and tests
+- [ ] R4.1 The project builds
+- [ ] R4.2 Its lint and format checks pass
+- [ ] R4.3 The test suite is found
+
+R5 Loose ends (in this diff)
+- [ ] R5.1 No added TODO, FIXME, debug prints or commented-out code
+- [ ] R5.2 Version strings agree with each other
+- [ ] R5.3 The changelog or release notes, if the project keeps them, cover what the diff changes
+
+Deliverable: one ticket and a list of warnings.
+- ticket: titled Release review; its description lists only the failures, each led by its item index (R1.1, R2.5, ...) and giving the file and line, what is wrong, and the fix. No passes, no skips, no notes on what looked fine, and no opening line on what was reviewed or where from: a fixed header is added for you. Its severity is that of its worst failure: Severe for a release blocker, Important for should-fix, Minor for a nit.
+- warnings: one line for each item you could not check, with its item index and what blocked it. These are logged and never filed: an item you could not check is not a failure, so it goes nowhere in the ticket.
+- If nothing fails, give no ticket; nothing is filed, even when some items could not be checked.

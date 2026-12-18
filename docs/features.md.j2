@@ -1,0 +1,88 @@
+# Features
+
+What `tkt` does, and where each feature comes from.  The [slim distribution]({{ site }}/distro#slim) is the `tkt` script over fossil; the [omnibus]({{ site }}/distro#omnibus) adds bundled tools and the [plugins](plugins/index.md).  A **Docker** mark means the feature runs a container.
+
+<a id="tickets"></a>
+## Tickets
+
+| # | Feature | Slim | Omnibus | Docker | Where |
+| --- | --- | :-: | :-: | :-: | --- |
+| T1 | File, show, list, search tickets as markdown | ✓ | ✓ | | `tkt new`, `show`, `list`, `search` |
+| T2 | Description replaced in place, comments append-only | ✓ | ✓ | | `tkt edit`, `tkt comment` |
+| T3 | Tags | ✓ | ✓ | | `tkt tag` |
+| T4 | Blockers, checked on write | ✓ | ✓ | | `tkt block` |
+| T5 | Subtickets, one level deep | ✓ | ✓ | | `tkt parent` |
+| T6 | Any field, from args or stdin | ✓ | ✓ | | `tkt set` |
+| T7 | Newest open, top severity | ✓ | ✓ | | `tkt todo`, `tkt triage` |
+| T8 | JSON output | ✓ | ✓ | | `-f json`, `--json` |
+| T9 | Read-only SQL | ✓ | ✓ | | `tkt sql` |
+| T10 | Planning statuses: Backlog, Elaboration, Grooming | | ✓ | | [planner](plugins/planner.md) |
+| T11 | Tickets and comments as kinds, page and json per ticket | | ✓ | | [ticket](plugins/ticket.md) |
+| T12 | OpenSpec proposal as a ticket comment | | ✓ | ✓ | [openspec](plugins/openspec.md) |
+
+<a id="web-ui"></a>
+## Web UI
+
+| # | Feature | Slim | Omnibus | Docker | Where |
+| --- | --- | :-: | :-: | :-: | --- |
+| W1 | Web server, foreground or background | ✓ | ✓ | | `tkt serve`, `tkt start`, `tkt stop` |
+| W2 | Skin, mermaid, code-fence highlighting | ✓ | ✓ | | |
+| W3 | Modals, toasts, tabs, icons, shared React | | ✓ | | [ui](plugins/ui.md) |
+| W4 | Kanban board, drag to change status | | ✓ | | [kanban](plugins/kanban.md) |
+| W5 | Dashboards of chips | | ✓ | | [dboard](plugins/dboard.md) |
+| W6 | Reports as pages and urns | | ✓ | | [report](plugins/report.md) |
+| W7 | Markdown editor for src, tickets, wiki | | ✓ | | [easymde](plugins/easymde.md) |
+| W8 | Repo files as pages | | ✓ | | [src](plugins/src.md) |
+| W9 | Git tree via cgit | | ✓ | ✓ | [git](plugins/git.md) |
+| W10 | Static sites in a card | | ✓ | | [static](plugins/static.md) |
+| W11 | Config editor | | ✓ | | [plugman](plugins/plugman.md) |
+| W12 | Service status page | | ✓ | | [services](plugins/services.md) |
+| W13 | Inference servers and models | | ✓ | | [inference](plugins/inference.md) |
+
+<a id="coordination"></a>
+## Coordination
+
+| # | Feature | Slim | Omnibus | Docker | Where |
+| --- | --- | :-: | :-: | :-: | --- |
+| C1 | Wiki from the CLI | | ✓ | | [wiki](plugins/wiki.md) |
+| C2 | Forum from the CLI, skinned pages | | ✓ | | [forum](plugins/forum.md) |
+| C3 | Skinned chat | | ✓ | | [chat](plugins/chat.md) |
+| C4 | IRC server with tkt events | | ✓ | ✓ | [ircd](plugins/ircd.md) |
+| C5 | IRC bots per agent and tool | | ✓ | ✓ | [bots](plugins/bots.md) |
+
+<a id="agents"></a>
+## Agents
+
+| # | Feature | Slim | Omnibus | Docker | Where |
+| --- | --- | :-: | :-: | :-: | --- |
+| A1 | Skill for Claude / pi | ✓ | ✓ | | `tkt skill install` |
+| A2 | Agent and classifier harness | | ✓ | | [harness](plugins/harness.md) |
+| A3 | Claude agents via the `claude` CLI | | ✓ | | [anthropic](plugins/anthropic.md) |
+| A4 | Conversation context per ticket, page, board | | ✓ | | [session](plugins/session.md) |
+| A5 | MCP gateway, skills as prompts | | ✓ | ✓ | [mcp](plugins/mcp.md) |
+| A6 | Markdown sections, deltas, replay | | ✓ | | [markdown](plugins/markdown.md) |
+| A7 | Generated project docs via OpenWiki | | ✓ | ✓ | [openwiki](plugins/openwiki.md) |
+
+<a id="automation"></a>
+## Automation
+
+| # | Feature | Slim | Omnibus | Docker | Where |
+| --- | --- | :-: | :-: | :-: | --- |
+| U1 | Actions as buttons, logged jobs | | ✓ | | [jobs](plugins/jobs.md) |
+| U2 | Project automation views | | ✓ | | project |
+| U3 | JSON-RPC endpoint and page client | | ✓ | | [jsonrpc](plugins/jsonrpc.md) |
+| U4 | Websockets per plugin, one per page | | ✓ | ✓ | [hub](plugins/hub.md) |
+
+<a id="platform"></a>
+## Platform
+
+| # | Feature | Slim | Omnibus | Docker | Where |
+| --- | --- | :-: | :-: | :-: | --- |
+| P1 | Single file, bash and fossil only | ✓ | | | [distro]({{ site }}/distro#slim) |
+| P2 | Bundled fossil, jq, bash, python | | ✓ | | [distro]({{ site }}/distro#omnibus) |
+| P3 | Container image | ✓ | ✓ | ✓ | [distro]({{ site }}/distro#containers) |
+| P4 | Plugins in-repo under `.tkt/` | ✓ | ✓ | | [config]({{ site }}/config/#plugin-folders) |
+| P5 | Layered config | ✓ | ✓ | | `tkt config` |
+| P6 | Plugin inspection | | ✓ | | `tkt plugins`, `tkt config --plugins` |
+| P7 | Plugin demo content | | ✓ | | `tkt init --demo` |
+| P8 | Raw fossil passthrough | ✓ | ✓ | | `tkt run` |

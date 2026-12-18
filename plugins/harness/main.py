@@ -24,7 +24,7 @@ Model = Annotated[
 plugin = Plugin(__file__, "agents, tools and aql: answers from agents, checked against a json schema")
 
 
-def answer(run):
+def _answer(run):
     """Print what run gives as json, a reply as its data and fields; on the query's Exception, its response, exiting 1."""
     try:
         out = run()
@@ -36,7 +36,7 @@ def answer(run):
     print(json.dumps(out))
 
 
-def read_schema(path):
+def _read_schema(path):
     try:
         with open(path) as f:
             return json.load(f)
@@ -44,11 +44,11 @@ def read_schema(path):
         die("cannot read the schema %s: %s" % (path, e))
 
 
-def split(fields):
+def _split(fields):
     return [f.strip() for f in fields.split(",") if f.strip()] if fields else None
 
 
-def read_json(text, what):
+def _read_json(text, what):
     try:
         return json.loads(text) if text and text.strip() else {}
     except ValueError as e:
@@ -67,13 +67,13 @@ def aql_query(
     input: Stdin = None,
 ):
     """Ask a model for some fields of a json schema, from the input on stdin; the response says which are still pending."""
-    answer(
+    _answer(
         AQL(
-            schema=read_schema(schema),
+            schema=_read_schema(schema),
             prompt=prompt,
             input=input or "",
-            fields=split(fields),
-            known=read_json(known, "--known"),
+            fields=_split(fields),
+            known=_read_json(known, "--known"),
             model=model or None,
             partial=not whole,
         ).run
@@ -89,15 +89,15 @@ def aql_validate(
     data: Stdin = None,
 ):
     """Check a json object on stdin against a schema: the fields it has, or with --whole, all of them."""
-    obj = read_json(data, "the data")
-    aql = AQL(schema=read_schema(schema), fields=None if whole else split(fields) or list(obj), partial=not whole)
-    answer(lambda: aql.run(data=obj))
+    obj = _read_json(data, "the data")
+    aql = AQL(schema=_read_schema(schema), fields=None if whole else _split(fields) or list(obj), partial=not whole)
+    _answer(lambda: aql.run(data=obj))
 
 
 @plugin.command
 def aql_show(schema, *, fields: Fields = "", whole: Annotated[bool, "as asked with --whole"] = False):
     """The schema a model is held to for these fields, as pydantic writes it."""
-    answer(AQL(schema=read_schema(schema), fields=split(fields), partial=not whole).pydantic_schema)
+    _answer(AQL(schema=_read_schema(schema), fields=_split(fields), partial=not whole).pydantic_schema)
 
 
 @plugin.command
@@ -108,6 +108,18 @@ def aql_where():
     except AQL.Exception as e:
         model = e.response
     return {"uvx": uvx_path(__file__, "aql"), "uv": shutil.which("uv"), "model": model}
+
+
+@plugin.command
+def mchat_up():
+    """The mchat service in the foreground, on its port from the config; the mchat service runs this."""
+    from libtkt import config
+    from libtkt.harness.mchat import service
+
+    port = config("services.mchat.port")
+    if not port:
+        die("the config gives no services.mchat.port")
+    service.run(int(port))
 
 
 if __name__ == "__main__":

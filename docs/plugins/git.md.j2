@@ -1,0 +1,57 @@
+{% extends "includes/plugin.md.j2" %}
+
+{% block intro -%}
+The project's git tree in tkt: cgit in docker as the git service, served by the [hub](hub.md) under `/git/`.
+
+Not to be confused with [src](src.md), which shows the same files as tkt pages, with no container.
+
+<a id="diagrams"></a>
+## Diagrams
+
+```mermaid
+---
+title: The Tree page and cgit
+---
+flowchart LR
+  page["Tree page, /g"] -- "frame of /git/" --> ingress["ingress (hub)"]
+  subgraph net["docker network tkt-&lt;id&gt;"]
+    ingress -- "/git/" --> cgit["git.git.tkt:8080 (cgit)"]
+  end
+  repo["project's repo (host)"] -. "read-only" .-> cgit
+```
+{%- endblock %}
+
+{% block web -%}
+**Project → Tree** in the menu, or the `g` shortcut, opens the tree at `/g`, at the root or at a path below it.
+{%- endblock %}
+
+{% block config -%}
+The plugin's defaults, from [tkt.json](tkt.json): the cgit image, the Tree menu entry and shortcuts, and the git service.
+
+{{ self.defaults() }}
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `image` | `tkt-git/cgit:spike` | The git service's image, passed to its compose file as `TKT_GIT_IMAGE`; `tkt init` builds it under this name |
+| `services.git.enabled`, at the top level | `true` | Whether `tkt init` builds the image and `tkt serve` runs the service |
+| `xref.enabled` | `true` | Whether project paths in pages link to the tree |
+| `xref.aliases` | `[]` | Other absolute paths that count as the project's root |
+| `xref.frames` | `false` | Whether paths inside same-origin frames, such as the irc and console ones, link too |
+| `xref.bare` | `false` | Whether a file name with no folder links too, when it has a known extension |
+
+A tracker changes them in `.tkt/tkt.json`, the others under `plugins.git`:
+
+```json
+{
+  "plugins": {
+    "git": {"image": "registry.example.com/cgit:1.2", "xref": {"bare": true}}
+  },
+  "services": {"git": {"enabled": false}}
+}
+```
+{%- endblock %}
+{% block base_container -%}
+| Image | Base | Adds | Size |
+| --- | --- | --- | --- |
+| `tkt-git/cgit:spike` | [alpine:3.21](https://hub.docker.com/_/alpine) | [cgit](https://git.zx2c4.com/cgit/), lighttpd, git, [mcp-server-git](https://github.com/modelcontextprotocol/servers/tree/main/src/git) | 282 MB |
+{%- endblock %}

@@ -1,22 +1,267 @@
 {% extends "includes/plugin.md.j2" %}
 {% block intro -%}
-The agents and classifiers other plugins run by name, and one run of an agent. An agent given MCP prompts, resources or tools takes its turn through pydantic-ai, in [uvx/ail.py](uvx/ail.py).
+
+Central abstractions and ontology for AI are held by the `harness` plugin.  Responsibilities include the ABCs and config schema for 
+
+> **models, agents, classifiers, capabilities, prompts, tools, roles, and [bots](bots.md)**
+
+Sounds complicated!, but lots of this is pure config over a schema.  Besides config there's convention: `harness` is an open registration layer, where other plugins may contribute, and since [plugins can be defined per project]({{ site }}/config/#plugin-folders), effectively projects can contribute.  That might mean defining the things above that they wish to use directly, or overidding other config piecewise, or just referencing parts of the registry by name or [by urn]({{ site }}/api/#urns).  
+
+Contribution is mostly *by layout,* e.g. a plugin with a prompts/ or roles/ folder or a tools.py or tools.js would like the layout parsed and *made available*, i.e. made to be organized, addressable, executable, and hungry for fresh context.  Some of that stuff might involve [plugins/mcp](mcp.md).  In short though, besides config and config-merge, `harness` provides for **autodiscovery and tiered init.**.
+
+See the default config for harness in [tkt.json](tkt.json), or consider the snippet:
 
 ```json
 {
   "agent": "opus",
   "classifier": "haiku",
-  "plugins": {"harness": {
-    "agents": {
-      "opus": "claude -p {prompt} --model opus",
-      "qwen3": {"backend": "ollama", "model": "qwen3:latest"}
-    },
-    "classifiers": {
-      "haiku": "claude -p {prompt} --model haiku --output-format json --json-schema {schema}"
+  "plugins": {
+    "harness": {
+      "agents": {
+        "opus": "claude -p {prompt} --model opus",
+        "qwen3": {"backend": "ollama", "model": "qwen3:latest"}
+      },
+      "classifiers": {
+        "haiku": "claude -p {prompt} --model haiku --output-format json --json-schema {schema}"
+      }
     }
-  }}
+  }
 }
 ```
 
-Used by [bots](bots.md), [session](session.md), [actions](actions.md), aql and [inference](inference.md).
+aql's model can also be a provider name instead of a classifier:
+
+```json
+{"classifier": "anthropic:claude-haiku-5-5"}
+```
+
+It goes to aql's pydantic-ai as a [model name](https://ai.pydantic.dev/models/overview/). Only the [anthropic](https://ai.pydantic.dev/models/anthropic/) provider is installed, and it reads `ANTHROPIC_API_KEY` from the caller's environment.
+
+Used by [bots](bots.md), [session](session.md), [jobs](jobs.md), aql and [inference](inference.md).
+
+<a id="domain-model"></a>
+## Domain model
+
+The detail behind the plugin contract's [tools, roles and prompts]({{ site }}/plugin-overview/#contract-tools).
+
+```mermaid
+---
+title: Domain model
+---
+flowchart TB
+  role["Role"] -- is a --> prompt["Prompt"]
+  tool["Tool"] -- framed by --> prompt
+  tool -- runs on --> agent["Agent"]
+  agent -- runs --> model["Model"]
+  agent -- runs by --> template["Template"]
+  tool -- needs --> grant["Grant"]
+  agent -- may be given --> grant
+  template -- writes --> grant
+  classifier["Classifier"] -- is a --> agent
+  acl["Command<br/>acl: agent command language"] -- binds to --> ail["Instruction<br/>ail: agent instruction language"]
+  ail -- runs on --> agent
+  ail -- may name --> tool
+  tool -- asks by --> aql["Query<br/>aql: agent query language"]
+  aql -- asks --> classifier
+```
+
+A run, by the same names: a tool's instruction goes over the gateway, then the tool queries an agent through aql; a task, and an instruction with no tool, run the agent directly.
+
+```mermaid
+---
+title: One instruction, three ways to run
+---
+flowchart LR
+  ail["AIL"] -->|no tool| resolve["Pieces"] --> agentrun["Agent.run"] --> reply["Reply: text"]
+  ail -->|tool| call["gateway tools/call"] --> which{"Tool or Task"}
+  which -->|Tool| aql["AQL.about"] --> uvx["uvx aql: model = agent or classifier"] --> data["Tool.Reply: data"]
+  which -->|Task| again["AIL.run, framed by its prompt"] --> agentrun
+```
+
+| # | Noun | Is | Notes |
+| --- | --- | --- | --- |
+| N1 | Agent | an `Agent` from `agents` | cli runs a process; any other backend names an engine |
+| N2 | Classifier | an `Agent` from `classifiers` | aql looks in classifiers, then agents |
+| N3 | Model | a `Model` urn | claude's aliases, or an engine's model; mchat's address |
+| N4 | Grant | a name in `needs`, defined under `grants` by the plugin it starts with | an agent's `grants` list the ones it may be given; its template's plugin writes them for its command |
+| N5 | Prompt | an MCP prompt | from a plugin's `prompts/` or `roles/` |
+| N6 | Role | a prompt by location | it has a bot only when a tool is framed by it |
+| N7 | Tool | `harness.Tool.declare` | reply held to its aql's schema |
+| N8 | Template | a command under `templates` | a cli agent's command; its plugin writes the grants |
+| N9 | Command | an acl `Command` | one line said to a bot |
+| N10 | Instruction | an `AIL` | refs by urn, resolved to `Pieces` |
+| N11 | Query | an `AQL` | answer held to a json schema |
+
+The agent a tool runs on is the first of: the instruction's `:<agent>`, `plugins.harness.tools.<name>.agent`, the tool's own `agent`, the agent of the tool bot's own name, the top-level `agent`.
+
+"Tool" names four things: a harness `Tool` (N7), the MCP tool it is published as, a `ToolUrn`, which may also lead to a plugin's own tool, a `self` action or page code, and a cli agent's `tools`, the words its template allows.
+
+<a id="languages"></a>
+## acl, ail and aql
+
+<a id="acl"></a>
+### acl: the agent command language
+
+A command is one line said to a bot. Parsing it needs no config: the words alone say who it's for, which urns it names and what it asks. See [acl.py](acl.py).
+
+| Field | Meaning |
+| --- | --- |
+| `bot` | the bot it's said to, from `@<bot>` |
+| `agent` | the agent a tool bot runs on, from `:<agent>` |
+| `refs` | the urns it names, each listed once |
+| `request` | the rest of the words, each ref written as its urn |
+
+```text
+line  :=[ "@" bot ] [ ":" agent ] word*
+word  := "!" urn [ "?" query ]    # a ref
+       | urn [ "?" query ]        # a bare urn: is a ref too
+       | text                     # the request
+```
+
+Parsed:
+
+```text
+@opus draw it                                  → bot=opus, request="draw it"
+@diagram :opus draw it                         → bot=diagram, agent=opus
+draw !ticket:abc123, please                    → refs=[urn:tkt:ticket:abc123], request="draw urn:tkt:ticket:abc123 please"
+go !urn:tkt:mcp:prompts:roles/planner?topic=cache now
+                                               → refs=[Ref(urn:tkt:mcp:prompts:roles/planner, {topic: cache})]
+@diagram draw urn:tkt:wiki:SystemDiagrams.     → a bare urn is a ref too
+do it !now !ticket://abc                       → no urns, so both stay words
+```
+
+`Command.bind` looks the bot and agent up in the config and gives an [instruction](#ail), or raises `Command.Exception` with a line fit to show the user. When the instruction resolves, a prompt's ref leaves the request, since the prompt instructs.
+
+<a id="ail"></a>
+### ail: the agent instruction language
+
+An instruction says what to do by reference: which agent, which urns, what request. It holds no text of its own beyond the request. Resolving it fetches everything by value, and running it hands that to the agent. See [ail.py](ail.py).
+
+| Field | Meaning |
+| --- | --- |
+| `agent` | the agent it runs on; `defaulted` when the config's default filled it |
+| `request` | the instruction's words, each ref written as its urn |
+| `library` | `Ref`s by urn; prompts instruct, the rest are read as resources |
+| `source` | the `PrimarySource` it is about, such as a ticket |
+| `history` | the conversation so far |
+| `frame` | a frame for the run, such as a bot's |
+| `tool` | an `urn:tkt:mcp:tools:` urn; when set, that tool runs it |
+| `needs` | grants the agent must be given, such as `harness/web` |
+
+Most come from a bound command. An agent's bot runs its agent; a tool's bot runs its tool on the agent named, else the default:
+
+```python
+Command(bot="opus", request="hi").bind(bots, history=("<a> yo",), frame="F")
+# == AIL(agent="opus", request="hi", history=["<a> yo"], frame="F")
+
+Command(bot="diagrammer", agent="qwen", refs=refs, request="draw").bind(bots, frame="F")
+# == AIL(agent="qwen", request="draw", library=refs, tool=DIAGRAMMER)
+```
+
+Code builds one directly, as [edit.py](edit.py) and the planner's microscope do:
+
+```python
+tool.run(AIL(request=self.request, agent=config("agent") or ""))
+
+AIL(agent=agent, request=_REQUEST % json.dumps(old, indent=2), source=PrimarySource(kind="ticket", id=full))
+```
+
+`AIL.resolve` gives `Pieces`: the prompt, the resources, the conversation and notes on anything the agent does not get. `AIL.run` resolves, hands the pieces to the agent and returns a `Reply`; an agent given MCP items runs through [uvx/ail.py](uvx/ail.py). The agent sees:
+
+```text
+<metadata key: value lines, notes>
+
+<prompt label>:
+<prompt text>
+
+The conversation so far, oldest first:
+<a> yo
+
+<resource label>:
+<resource text>
+
+Request: draw urn:tkt:ticket:abc123 please
+
+<source label>:
+<source text>
+```
+
+<a id="aql"></a>
+### aql: the agent query language
+
+A query asks for data, not text: the answer must fit a json schema. Where an instruction gets a reply, a query gets fields. See [aql.py](aql.py).
+
+| Field | Meaning |
+| --- | --- |
+| `schema` | the json schema the answer must fit |
+| `prompt` | what frames the question |
+| `input` | what the model reads, such as a ticket |
+| `fields` | the schema's fields to resolve now; the rest stay pending |
+| `known` | fields already resolved, given as fact |
+| `model` | a classifier, an agent, or a provider name |
+| `retries` | how many more tries an answer that doesn't fit gets |
+| `needs` | grants the model must be given |
+
+A tool makes one from an instruction, as [tool.py](tool.py) does:
+
+```python
+query.about(framed, timeout).run()
+```
+
+`AQL.run` sends the query to [uvx/aql.py](uvx/aql.py), which asks the model, checks the answer and retries until it fits, then returns an `AQL.Reply`: the resolved data, and the query as run. A query can resolve an object a few fields at a time, by different prompts or models.
+
+```mermaid
+---
+title: From a line to a reply
+---
+flowchart LR
+  line["a line said to a bot"] -->|parse| acl["acl: Command"]
+  acl -->|bind, under the config| ail["ail: AIL"]
+  ail -->|resolve| pieces["Pieces"]
+  pieces -->|run| reply["Reply"]
+  ail -->|about| aql["aql: AQL"]
+  schema["json schema"] --> aql
+  aql -->|run, uvx/aql.py| answer["AQL.Reply"]
+```
+
+<a id="runtime"></a>
+## Runtime
+
+The harness runs across the host, the omnibus and uvx, which keeps pydantic-ai out of libtkt; see [Runtime]({{ site }}/runtime/).
+
+<a id="mchat"></a>
+## mchat: a conversation with a model
+
+An mchat keeps its context between turns, where an instruction starts fresh each time. It's named by the urn of the model or agent it talks to, and stays open until it's closed. See [mchat/service.py](mchat/service.py).
+
+```text
+urn:tkt:model:ollama:qwen3:latest
+urn:tkt:model:claude:opus
+urn:tkt:agent:qwen3
+```
+
+The `mchat` service holds one list of mchats, shared by every client, and loses them all when it stops. How it talks depends on what the urn names:
+
+| # | Urn names | Talks through |
+| --- | --- | --- |
+| M1 | a `claude` model, or a cli agent | one `claude` process, kept running for the whole mchat |
+| M2 | any other backend's model, or a non-cli agent | that backend's http api, a turn at a time |
+
+Clients speak json lines over tcp:
+
+| Direction | Messages |
+| --- | --- |
+| in | `list`, `open`, `say`, `close`, `clear` |
+| out | `hello` with each mchat and its transcript, then `open`, `said`, `typing`, `thinking`, `error` and `close` as they happen |
+
+A `say` may carry `about`, the urn its text concerns.
+
+The widget opens on an mchat, and an agent chip's mchat button opens the same one:
+
+```text
+/harness/mchat          # the widget
+/harness/mchat/qwen3    # the widget, open on agent qwen3's model
+```
+
+In the widget's `#mchat` channel: `list`, `open <model>`, `close <model>`.
 {%- endblock %}

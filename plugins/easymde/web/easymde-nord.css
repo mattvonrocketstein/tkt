@@ -1,0 +1,41 @@
+/* easymde's dark theme in nord's colours, under the page's dark theme; each rule outranks easymde's own light one */
+html[data-theme=dark] .tkt-easymde .EasyMDEContainer .editor-toolbar { background-color: #3b4252; color: #d8dee9; }
+html[data-theme=dark] .tkt-easymde .EasyMDEContainer .CodeMirror { background-color: #2e3440; color: #d8dee9; }
+html[data-theme=dark] .tkt-easymde .EasyMDEContainer .editor-preview { background-color: #323846; color: #d8dee9; --tkt-rail: #4c566a; }
+
+/* the editor's markdown */
+html[data-theme=dark] .tkt-easymde .CodeMirror-cursor { border-left-color: #eceff4; }
+html[data-theme=dark] .tkt-easymde .EasyMDEContainer .CodeMirror-selected, html[data-theme=dark] .tkt-easymde .EasyMDEContainer .CodeMirror-focused .CodeMirror-selected { background: #434c5e; }
+html[data-theme=dark] .tkt-easymde .cm-s-easymde .cm-header { color: #88c0d0; }
+html[data-theme=dark] .tkt-easymde .cm-s-easymde :is(.cm-formatting, .cm-hr) { color: #616e88; }
+html[data-theme=dark] .tkt-easymde .cm-s-easymde .cm-strong { color: #eceff4; }
+html[data-theme=dark] .tkt-easymde .cm-s-easymde .cm-em { color: #e5e9f0; }
+html[data-theme=dark] .tkt-easymde .cm-s-easymde .cm-comment { color: #a3be8c; background-color: rgba(76, 86, 106, 0.35); }
+html[data-theme=dark] .tkt-easymde .cm-s-easymde .cm-link { color: #81a1c1; }
+html[data-theme=dark] .tkt-easymde .cm-s-easymde :is(.cm-url, .cm-string) { color: #5e81ac; }
+html[data-theme=dark] .tkt-easymde .cm-s-easymde .cm-quote { color: #8fbcbb; }
+html[data-theme=dark] .tkt-easymde .cm-s-easymde :is(.cm-tag, .cm-keyword) { color: #81a1c1; }
+html[data-theme=dark] .tkt-easymde .cm-s-easymde .cm-attribute { color: #b48ead; }
+
+/* the preview */
+html[data-theme=dark] .tkt-easymde .editor-preview :is(h1, h2, h3, h4, h5, h6) { color: #eceff4; }
+html[data-theme=dark] .tkt-easymde .editor-preview a { color: #88c0d0; }
+html[data-theme=dark] .tkt-easymde .editor-preview :is(code, pre) { background-color: #3b4252; color: #e5e9f0; }
+html[data-theme=dark] .tkt-easymde .editor-preview blockquote { color: #8fbcbb; border-left-color: #4c566a; }
+html[data-theme=dark] .tkt-easymde .editor-preview hr { border-color: #4c566a; }
+html[data-theme=dark] .tkt-easymde .editor-preview table :is(th, td) { border-color: #4c566a; }
+
+/* the code editor */
+html[data-theme=dark] .tkt-easymde-code .cm-s-tkt-code { background-color: #2e3440; color: #d8dee9; }
+html[data-theme=dark] .tkt-easymde-code .cm-s-tkt-code .CodeMirror-gutters { background-color: #3b4252; border-right-color: #4c566a; }
+html[data-theme=dark] .tkt-easymde-code .cm-s-tkt-code .CodeMirror-linenumber { color: #616e88; }
+html[data-theme=dark] .tkt-easymde-code .cm-s-tkt-code .CodeMirror-selected { background: #434c5e; }
+html[data-theme=dark] .tkt-easymde-code .cm-s-tkt-code :is(.cm-keyword, .cm-builtin, .cm-tag) { color: #81a1c1; }
+html[data-theme=dark] .tkt-easymde-code .cm-s-tkt-code :is(.cm-def, .cm-property, .cm-attribute) { color: #88c0d0; }
+html[data-theme=dark] .tkt-easymde-code .cm-s-tkt-code :is(.cm-string, .cm-string-2) { color: #a3be8c; }
+html[data-theme=dark] .tkt-easymde-code .cm-s-tkt-code :is(.cm-number, .cm-atom) { color: #b48ead; }
+html[data-theme=dark] .tkt-easymde-code .cm-s-tkt-code .cm-comment { color: #616e88; }
+html[data-theme=dark] .tkt-easymde-code .cm-s-tkt-code :is(.cm-variable, .cm-variable-2, .cm-operator) { color: #d8dee9; }
+/* buttons and separators */
+html[data-theme=dark] .tkt-easymde .editor-toolbar button:is(.active, :hover) { background: rgba(136, 192, 208, 0.12); border-color: transparent; color: #eceff4; }
+html[data-theme=dark] .tkt-easymde .editor-toolbar i.separator { border-left-color: #4c566a; border-right-color: transparent; }

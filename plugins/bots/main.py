@@ -1,19 +1,18 @@
 """bots' command, tkt bots: the bot container from docker-compose.yml, run in the foreground as the bots service; Ergo
 is the ircd plugin's.
 
-init builds the image when the config enables the bots service; up runs the compose stack, down and ps manage it.
+init --build builds the image when the config enables the bots service; up runs the compose stack, down and ps manage it.
 bots runs tkt's own bot and one bot per configured agent, each through bot <name> under sopel; the bot container runs them, not the host.
 """
 
 import json
 import os
-import shutil
 import signal
 import subprocess
 import sys
 import time
 
-from libtkt import bots as botlib, config, die, jsonrpc, note
+from libtkt import bots as botlib, die, note
 from libtkt.ircd import plugin as ircd_plugin, util as ircd
 
 stack = botlib.plugin.compose
@@ -32,7 +31,11 @@ HELP = {
         },
         {"name": "down", "summary": "stop and remove the stack's containers"},
         {"name": "ps", "summary": "the stack's containers"},
-        {"name": "init", "summary": "build the image, when the bots service is enabled; tkt init runs it"},
+        {
+            "name": "init",
+            "args": "[--build]",
+            "summary": "build the image, when the bots service is enabled; tkt init runs it",
+        },
     ],
 }
 
@@ -50,6 +53,8 @@ def bots():
     if not every:
         die("could not read the bots from the tracker")
     default = next((b.nick for b in every if b.default), "")
+    from libtkt import jsonrpc
+
     events = (
         jsonrpc.config("plugins.ircd.events.channel") or "#events",
         jsonrpc.config("plugins.ircd.events.all") or "#events-all",
@@ -99,8 +104,8 @@ def bot(name=botlib.SELF):
         "nick": name,
         "user": name,
         "name": "tkt %s" % name,
-        "host": os.environ.get("IRC_HOST") or "127.0.0.1",
-        "port": os.environ.get("IRC_PORT") or "16667",
+        "host": os.environ.get("IRC_HOST") or "ircd.irc.tkt",
+        "port": os.environ.get("IRC_PORT") or "6667",
         "use_ssl": "false",
         "owner": os.environ.get("USER") or "tkt",
         "channels": ",".join(me.joins),
@@ -133,7 +138,7 @@ def up(seconds=60):
             die("the ircd service is not healthy after %ds; tkt ircd ps shows it" % seconds)
         time.sleep(1)
     # compose fills the bot's tracker url from TKT_PORT, which tkt serve gives each service
-    return stack.up("--no-color", "--force-recreate", "--remove-orphans")
+    return stack.up("--no-color", "--remove-orphans")
 
 
 def main(args):
@@ -144,13 +149,7 @@ def main(args):
     if not os.environ.get("TKT_DB"):
         die("no tracker: run this as tkt bots")
     if verb == "init":
-        if config("services.bots.enabled") is not True:
-            return 0
-        if not shutil.which("docker"):
-            note("docker is not on PATH, so the images are not built")
-            return 0
-        note("building the images for compose project %s" % stack.project)
-        return stack.build("--quiet")
+        return stack.init(args[1:])
     if verb == "up":
         return up()
     if verb == "bot":

@@ -5,6 +5,8 @@ import os
 import re
 import secrets
 import socket
+import subprocess
+import threading
 import time
 
 NICK = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
@@ -23,16 +25,33 @@ def nick(suffix=True):
 
 
 def address():
-    """Where Ergo takes plain connections: inside compose its alias, on the host the port compose publishes."""
-    return os.environ.get("IRC_HOST") or "127.0.0.1", int(os.environ.get("IRC_PORT") or "16667")
+    """Where Ergo takes plain connections, as a container on the tracker's network reaches it."""
+    return os.environ.get("IRC_HOST") or "ircd.irc.tkt", int(os.environ.get("IRC_PORT") or "6667")
+
+
+def connect(seconds=5):
+    """A plain connection to Ergo, which listens only on the tracker's network: from a container there, a socket to
+    its address; from the host, one end of a socket pair whose other end is nc run in the ircd container."""
+    if os.environ.get("IRC_HOST"):
+        return socket.create_connection(address(), timeout=seconds)
+    from libtkt.ircd import plugin
+
+    ours, theirs = socket.socketpair()
+    argv = ["docker", "exec", "-i", "%s-ircd-1" % plugin.compose.project, "nc", "127.0.0.1", "6667"]
+    try:
+        child = subprocess.Popen(argv, stdin=theirs, stdout=theirs, stderr=subprocess.DEVNULL)
+    finally:
+        theirs.close()
+    threading.Thread(target=child.wait, daemon=True).start()
+    ours.settimeout(seconds)
+    return ours
 
 
 def websocket(host: str) -> str:
-    """Where a browser reaches Ergo's websocket: the hub's /irc ingress, on the host its page came from."""
-    from libtkt import config
+    """Where a browser reaches Ergo's websocket: the hub's /_/irc ingress, on the host its page came from."""
+    from libtkt import Plugin
 
-    port = int(config("services.hub.port") or 18096)
-    return "ws://%s:%d/irc" % (host.rsplit(":", 1)[0] or "127.0.0.1", port)
+    return "ws://%s:%d/_/irc" % (host.rsplit(":", 1)[0] or "127.0.0.1", Plugin["hub"].port)
 
 
 def login():
@@ -53,7 +72,7 @@ def session(lines, seconds=5):
     """One short connection as tkt: login, then lines, then a quit, which detaches from the always-on client rather than
     leaving. Ergo handles a connection's lines in order, so its answer to a closing ping means every line before it is done."""
     token = "tkt-%s" % secrets.token_hex(4)
-    with socket.create_connection(address(), timeout=seconds) as s:
+    with connect(seconds) as s:
         s.sendall("".join(line + "\r\n" for line in login() + list(lines) + ["PING :%s" % token]).encode())
         end, buf = time.time() + seconds, b""
         while token.encode() not in buf and time.time() < end:
@@ -70,7 +89,7 @@ def session(lines, seconds=5):
 def server_version(seconds=5):
     """The ircd's server name and version, from the 004 it sends a fresh connection, which then quits unregistered."""
     nick = "tkt-%s" % secrets.token_hex(3)
-    with socket.create_connection(address(), timeout=seconds) as s:
+    with connect(seconds) as s:
         s.sendall(("NICK %s\r\nUSER tkt 0 * :tkt\r\n" % nick).encode())
         end, buf = time.time() + seconds, b""
         while time.time() < end:
@@ -175,7 +194,7 @@ def clear(channel):
     if not re.fullmatch(r"#[^\s,:\x00-\x1f]{1,63}", channel or ""):
         raise ValueError("param channel is missing or malformed")
     nick = "tkt-%s" % secrets.token_hex(3)
-    with socket.create_connection(address(), timeout=5) as s:
+    with connect() as s:
         cs = ChanServ(s)
         cs.send(
             "NICK %s" % nick,

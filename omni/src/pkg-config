@@ -1,0 +1,7 @@
+#!/bin/sh
+# For ctags' configure under cosmocc: it knows no packages, so jansson's flags come from the configure line.
+case "$1" in
+  --version) echo 0.29.2 ;;
+  --atleast-pkgconfig-version) exit 0 ;;
+  *) exit 1 ;;
+esac

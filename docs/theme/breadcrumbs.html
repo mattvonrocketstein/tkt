@@ -1,5 +1,11 @@
 <div role="navigation" aria-label="breadcrumbs navigation">
   <ul class="wy-breadcrumbs">
+    {#- the sidebar's toggle on a narrow page, where this bar stays in view and the top bar does not #}
+    <li class="wy-breadcrumbs-menu">
+      <a data-toggle="wy-nav-top" role="button" tabindex="0" title="Menu" aria-label="Menu">
+        <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M4 6l16 0" /><path d="M4 12l16 0" /><path d="M4 18l16 0" /></svg>
+      </a>
+    </li>
     <li><a href="{{ nav.homepage.url|url }}" class="icon icon-home" aria-label="{% trans %}Docs{% endtrans %}"></a></li>
     {%- if page %}
       {%- for doc in page.ancestors[::-1] %}

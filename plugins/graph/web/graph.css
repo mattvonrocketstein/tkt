@@ -1,0 +1,237 @@
+/* the graph's own colors, from nord: in the dark theme polar night under it, snow storm for its text, frost for its accents */
+.tkt-graph-frame, .tkt-graph, .tkt-graph-tune, dialog.tkt-graph-modal, .tkt-graph-minimap, .tkt-graph-reader {
+  --tkt-graph-bg: #242933;
+  --tkt-graph-panel: #2e3440;
+  --tkt-graph-edge: #434c5e;
+  --tkt-graph-text: #d8dee9;
+  --tkt-graph-heading: #e5e9f0;
+  --tkt-graph-bright: #eceff4;
+  --tkt-graph-muted: #a3adbf;
+  --tkt-graph-tag-bg: rgba(136, 192, 208, 0.12);
+  --tkt-graph-tag-text: #88c0d0;
+  --tkt-graph-accent: #88c0d0;
+  --tkt-graph-chip-bg: rgba(76, 86, 106, 0.25);
+  --tkt-graph-sep: #4c566a;
+  --tkt-graph-center: #bf616a;
+  --tkt-graph-select: #d8dee9;
+  --tkt-graph-label: #7b88a1;
+  --tkt-graph-blip: #81a1c1;
+}
+/* in the light theme, as the skin marks it, snow storm under it and polar night for its text */
+html:not([data-theme=dark]) :is(.tkt-graph-frame, .tkt-graph, .tkt-graph-tune, dialog.tkt-graph-modal, .tkt-graph-minimap, .tkt-graph-reader) {
+  --tkt-graph-bg: #f4f6f9;
+  --tkt-graph-panel: #e5e9f0;
+  --tkt-graph-edge: #c2cad6;
+  --tkt-graph-text: #2e3440;
+  --tkt-graph-heading: #2e3440;
+  --tkt-graph-bright: #2e3440;
+  --tkt-graph-muted: #4c566a;
+  --tkt-graph-tag-bg: rgba(94, 129, 172, 0.12);
+  --tkt-graph-tag-text: #3b6e8f;
+  --tkt-graph-accent: #5e81ac;
+  --tkt-graph-chip-bg: rgba(255, 255, 255, 0.7);
+  --tkt-graph-sep: #a3adbf;
+  --tkt-graph-select: #2e3440;
+  --tkt-graph-label: #6b778c;
+  --tkt-graph-blip: #5e81ac;
+}
+.tkt-graph {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  display: flex;
+  min-height: 320px;
+  border: 1px solid var(--tkt-graph-edge);
+  color: var(--tkt-graph-text);
+  overflow: hidden;
+}
+
+/* columns: pages, graph and reader side by side */
+.tkt-graph-pages {
+  flex: 0 0 auto;
+  width: max-content;
+  min-width: 8rem;
+  max-width: min(16rem, 22vw);
+  border-right: 1px solid var(--tkt-graph-edge);
+}
+.tkt-graph-canvas { flex: 1 1 auto; min-width: 0; min-height: 0; position: relative; overflow: hidden; background: var(--tkt-graph-bg); }
+.tkt-graph-canvas.tkt-graph-over canvas { cursor: grab; }
+.tkt-graph-canvas.tkt-graph-over canvas:active, .tkt-graph-canvas canvas:active { cursor: grabbing; }
+.tkt-graph-reader { flex: 0 1 clamp(240px, 30%, 420px); border-left: 1px solid var(--tkt-graph-edge); }
+.tkt-graph-pages, .tkt-graph-reader { overflow: auto; padding: 10px 14px; background: var(--tkt-graph-panel); }
+@property --tkt-graph-split { syntax: "<color>"; inherits: false; initial-value: #a9c4de; }
+.tkt-graph-split {
+  --tkt-graph-split: color-mix(in srgb, var(--tkt-graph-blip) 70%, #fff);
+  flex: 0 0 4px; cursor: col-resize; touch-action: none;
+  background:
+    conic-gradient(var(--tkt-graph-split) 25%, transparent 0 50%, color-mix(in srgb, var(--tkt-graph-split) 65%, transparent) 0 75%, transparent 0) 0 0 / 2px 2px,
+    color-mix(in srgb, var(--tkt-graph-split) 18%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--tkt-graph-split) 45%, transparent), 0 0 1px color-mix(in srgb, var(--tkt-graph-split) 70%, transparent);
+}
+.tkt-graph-split:hover, .tkt-graph-split:active { --tkt-graph-split: color-mix(in srgb, var(--tkt-graph-blip) 35%, #ff5a5a); }
+.tkt-graph:not(.is-rows) .tkt-graph-pages { border-right: 0; }
+.tkt-graph:not(.is-rows) .tkt-graph-reader { border-left: 0; }
+
+/* rows: pages above the graph and the reader below it, each sized by its handle */
+.tkt-graph.is-rows { flex-direction: column; }
+.is-rows .tkt-graph-pages { width: auto; max-width: none; flex: 0 0 auto; max-height: 40vh; border-right: 0; }
+.is-rows .tkt-graph-reader { flex: 0 0 28vh; border-left: 0; }
+.is-rows .tkt-graph-split { display: block; flex: 0 0 4px; cursor: row-resize; }
+
+/* the pages or the reader as a drawer, shut to a few lines at rest and drawn out over the graph's room when open */
+.tkt-graph.is-rows > .tkt-drawer-auto {
+  flex: 0 0 var(--tkt-drawer-rest, 56px); max-height: none; min-height: 0; overflow: hidden; box-sizing: border-box;
+  border-left: 3px solid rgba(255, 90, 90, .45);
+  transition: opacity .8s ease, flex-basis .38s cubic-bezier(.22, .9, .3, 1.08);
+}
+.tkt-graph.is-rows > .tkt-drawer-auto.tkt-drawer-open { flex-basis: var(--tkt-drawer-open, 60%); overflow: auto; }
+
+/* the pages by type, each type's label over its names */
+.tkt-graph-group { margin: 0 0 8px; }
+.tkt-graph-group-head { font-weight: 700; color: var(--tkt-graph-heading); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.tkt-graph-group-head::after { content: ":"; }
+.tkt-graph-swatch { display: inline-block; width: .6em; height: .6em; border-radius: 50%; margin-right: 6px; }
+.tkt-graph-swatch.is-icon {
+  width: 1.05em; height: 1.05em; border-radius: 0; vertical-align: -.15em;
+  -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+}
+.tkt-graph-page {
+  display: block; padding: 1px 0 1px 1.5rem; color: inherit; text-decoration: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tkt-graph-page:hover { color: var(--tkt-graph-heading); }
+.tkt-graph-page.is-on { font-weight: 700; color: var(--tkt-graph-select); }
+.tkt-graph-more { display: none; }
+/* in rows and in the reader's links, each group one tight line, its label then its names, cut off where an ellipsis opens the rest */
+.is-rows .tkt-graph-pages { padding: 8px 18px; }
+.is-rows .tkt-graph-group, .tkt-graph-links .tkt-graph-group { display: flex; align-items: baseline; gap: 0 10px; margin: 0 0 4px; line-height: 1.6; }
+.is-rows .tkt-graph-group-head, .tkt-graph-links .tkt-graph-group-head { flex: 0 0 auto; }
+.is-rows .tkt-graph-group-items, .tkt-graph-links .tkt-graph-group-items { flex: 1 1 auto; min-width: 0; display: flex; gap: 4px 8px; overflow: hidden; white-space: nowrap; }
+.is-rows .tkt-graph-page, .tkt-graph-links .tkt-graph-chip { flex: 0 0 auto; padding: 0; max-width: 16rem; }
+.tkt-graph-links .tkt-graph-chip { padding: 0 6px; }
+.tkt-graph.is-rows .tkt-graph-group.is-clipped .tkt-graph-more, .tkt-graph .tkt-graph-links .tkt-graph-group.is-clipped .tkt-graph-more {
+  display: inline-block; flex: 0 0 auto; box-sizing: border-box; height: 1.4em; min-height: 0; margin: 0; padding: 0 6px;
+  border: 0; border-radius: 4px; box-shadow: none; cursor: pointer; text-transform: none; letter-spacing: normal;
+  font: inherit; font-weight: 700; line-height: 1.4em; color: var(--tkt-graph-accent) !important; background: var(--tkt-graph-tag-bg);
+}
+.is-rows .tkt-graph-group.is-open .tkt-graph-group-items, .tkt-graph-links .tkt-graph-group.is-open .tkt-graph-group-items { flex-wrap: wrap; overflow: visible; white-space: normal; }
+.is-rows .tkt-graph-group.is-open .tkt-graph-more, .tkt-graph-links .tkt-graph-group.is-open .tkt-graph-more { align-self: flex-start; }
+
+/* in rows, the types side by side as one bar, each line its share of the width; the drawer below holds one type's whole list */
+.is-rows .tkt-graph-bar { display: flex; gap: 0 32px; align-items: baseline; }
+.is-rows .tkt-graph-bar .tkt-graph-group { flex: 1 1 0; min-width: 0; margin: 0; }
+.is-rows .tkt-graph-bar .tkt-graph-group[data-type="center"] { flex: 0 1 auto; max-width: 30%; }
+.tkt-graph.is-rows.is-stacked .tkt-graph-bar { flex-direction: column; align-items: stretch; gap: 2px; }
+.tkt-graph.is-rows.is-stacked .tkt-graph-bar .tkt-graph-group { flex: 0 0 auto; max-width: none; }
+.tkt-graph.is-rows.is-stacked .tkt-graph-bar .tkt-graph-group-head { flex: 0 0 6.5rem; white-space: nowrap; }
+.tkt-graph.is-stacked .tkt-graph-bar .tkt-graph-group:has(.tkt-graph-group-items:empty) { display: none; }
+/* keyWrap: the key's heads whole, wrapping onto more lines, its pane as tall as they need */
+.tkt-graph.is-key-wrap.is-rows > .tkt-graph-pages > .tkt-graph-bar { flex-direction: row; flex-wrap: wrap; justify-content: space-evenly; gap: 2px 16px; }
+.tkt-graph.is-key-wrap.is-rows > .tkt-graph-pages > .tkt-graph-bar > .tkt-graph-group,
+.tkt-graph.is-key-wrap.is-rows > .tkt-graph-pages > .tkt-graph-bar > .tkt-graph-group > .tkt-graph-group-head { flex: 0 0 auto; min-width: auto; max-width: none; }
+.tkt-graph .tkt-graph-group-head .tkt-ui-icon { width: 1em; height: 1em; vertical-align: -.15em; }
+.tkt-graph.is-rows .tkt-graph-bar .tkt-graph-group.is-drawn .tkt-graph-more { color: var(--tkt-graph-bg) !important; background: var(--tkt-graph-accent); }
+.tkt-graph-drawer { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--tkt-graph-edge); }
+.tkt-graph-drawer[hidden] { display: none; }
+.tkt-graph-drawer-head { margin-bottom: 4px; font-weight: 700; color: var(--tkt-graph-heading); }
+.tkt-graph-drawer-head span { margin-left: .4em; font-weight: 400; color: var(--tkt-graph-label); }
+.tkt-graph-drawer-items { display: flex; flex-wrap: wrap; gap: 2px 14px; max-height: 24vh; overflow: auto; }
+.tkt-graph-drawer-items .tkt-graph-page { padding: 0; max-width: 16rem; }
+/* in columns the drawer runs down the pages pane, one name a line, as long as the pane is */
+.tkt-graph:not(.is-rows) .tkt-graph-drawer-items { flex-direction: column; flex-wrap: nowrap; max-height: none; }
+.tkt-graph:not(.is-rows) .tkt-graph-drawer-items .tkt-graph-page { max-width: 100%; }
+
+/* the reader: the page's head, its body, then a list of chips for its links each way */
+.tkt-graph-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
+.tkt-graph-title { margin: 0; font-size: 1.3em; font-weight: 600; color: var(--tkt-graph-heading); }
+.tkt-graph-title a { color: inherit; text-decoration: none; }
+.tkt-graph-title a:hover { text-decoration: underline; }
+.tkt-graph-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tkt-graph-tag, .tkt-graph-chip {
+  display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: .85em; font-weight: 600;
+  background: var(--tkt-graph-tag-bg); color: var(--tkt-graph-tag-text); text-decoration: none;
+}
+.tkt-graph-chip { margin: 0 4px 4px 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+.tkt-graph-chip:hover { outline: 1px solid var(--tkt-graph-tag-text); }
+.tkt-graph-desc { margin: 0 0 8px; }
+.tkt-graph-links { margin-top: 10px; }
+.tkt-graph-links .tkt-graph-chip { margin: 0; }
+.tkt-graph-hint, .tkt-graph-error { opacity: .7; }
+.is-rows .tkt-graph-head, .is-rows .tkt-graph-body { padding-left: 1.5rem; }
+.is-rows .tkt-graph-headline { margin-left: -1.5rem; }
+
+/* loading: a slow pulse, the panes kept out of sight on the first load until addons have arranged them */
+@keyframes tkt-graph-pulse { 0%, 100% { opacity: .45; } 50% { opacity: .6; } }
+@keyframes tkt-graph-glow { 0%, 100% { background-color: var(--tkt-graph-bg); } 50% { background-color: color-mix(in srgb, var(--tkt-graph-accent) 16%, var(--tkt-graph-bg)); } }
+.tkt-graph { transition: opacity .6s ease; }
+.tkt-graph > * { transition: opacity .8s ease; }
+.tkt-graph > .tkt-graph-split { transition: opacity .8s ease, --tkt-graph-split .25s ease; }
+.tkt-graph.tkt-graph-loading { animation: tkt-graph-pulse 4s ease-in-out infinite; pointer-events: none; }
+.tkt-graph[data-src]:not(.tkt-graph-ready) { animation: tkt-graph-glow 4s ease-in-out infinite; }
+.tkt-graph[data-src]:not(.tkt-graph-ready) > * { opacity: 0; }
+
+/* the frame, the box and what an addon puts above it; docked centered in a modal or over the whole window, the box takes what is left */
+.tkt-graph-frame { position: relative; display: flex; flex-direction: column; }
+.tkt-graph-frame.is-full { position: fixed; inset: 0; z-index: 10000; background: var(--tkt-graph-bg); }
+.tkt-graph-frame.is-full > .tkt-graph, dialog.tkt-graph-modal .tkt-graph-frame > .tkt-graph { flex: 1 1 auto; min-height: 0; }
+dialog.tkt-graph-modal { width: 92vw; height: 88vh; max-width: none; max-height: none; padding: 0; border: 1px solid var(--tkt-graph-edge); border-radius: 8px; background: var(--tkt-graph-bg); overflow: hidden; }
+dialog.tkt-graph-modal .tkt-graph-frame { height: 100%; }
+/* popped out, the card's head in the window's bar, its grip between the title and the tools, and the card itself no frame */
+dialog.tkt-graph-modal > .tkt-toolbox-bar.tkt-graph-headbar { flex: 0 0 auto; min-height: 28px; padding: 2px 6px 2px 10px; line-height: normal; font-size: inherit; font-weight: inherit; }
+.tkt-toolbox-bar.tkt-graph-headbar > .tkt-toolbox-title, .tkt-toolbox-bar.tkt-graph-headbar > .tkt-toolbox-shut { display: none; }
+.tkt-toolbox-bar.tkt-graph-headbar::after { content: none; }
+.tkt-toolbox-bar.tkt-graph-headbar > .tkt-card-label { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; border: 0; background: none; cursor: move; }
+.tkt-graph-frame.is-bare { border: 0; border-radius: 0; box-shadow: none; margin: 0; }
+/* the modal popped out as a minimap: the dialog the toolbox, its frame filling what the bar leaves */
+dialog.tkt-graph-modal.tkt-minimap { margin: 0; width: var(--tkt-minimap-w, min(560px, 92vw)); height: var(--tkt-minimap-h, min(640px, 80vh)); }
+dialog.tkt-graph-modal.tkt-toolbox .tkt-graph-frame { height: auto; }
+dialog.tkt-graph-modal .tkt-toolbox-shut { display: none; }
+dialog.tkt-graph-modal .tkt-fold { display: none; }
+:is(dialog.tkt-graph-modal, .tkt-graph-frame.is-full) .tkt-graph-canvas:not(.tkt-graph-minimap *) { margin: 10px 18px; border: 1px solid var(--tkt-graph-edge); border-radius: 6px; }
+.tkt-graph-dock.is-corner { position: absolute; top: 4px; right: 4px; z-index: 2; }
+.tkt-graph-dock.is-corner + .tkt-graph-close { position: absolute; top: 4px; right: 4px; z-index: 2; }
+.tkt-graph-dock.is-corner:has(+ .tkt-graph-close) { right: 30px; }
+.tkt-graph-close[aria-disabled="true"] { opacity: .3; cursor: default; }
+/* the minimap: the graph alone, floated at the window's corner; the box it left gives its room to the pages and the reader */
+.tkt-graph-canvas > .tkt-graph-minilamp { position: absolute; top: 6px; right: 16px; z-index: 2; }
+.tkt-graph-canvas > .tkt-graph-layouts { position: absolute; top: 6px; right: 44px; z-index: 2; display: flex; gap: 2px; }
+/* the graph's window and its floated minimap on nord's polar night */
+html[data-theme=dark] dialog.tkt-graph-modal { background: #242933; }
+html[data-theme=dark] .tkt-float.tkt-graph-minimap { background: rgba(36, 41, 51, .86); }
+/* in a toolbox's bar, right of its grip, against its close */
+.tkt-toolbox-bar > .tkt-graph-layouts { display: flex; gap: 2px; order: 2; }
+.tkt-toolbox-bar > .tkt-graph-minilamp { margin-left: 4px; order: 2; }
+.tkt-toolbox-bar:has(> .tkt-graph-layouts) > .tkt-toolbox-shut { order: 3; }
+/* in a card's head, beside the dock's menu */
+.tkt-graph-head > .tkt-graph-layouts { display: inline-flex; gap: 2px; }
+.tkt-graph.is-minimap > .tkt-graph-split ~ .tkt-graph-split { display: none; }
+.tkt-graph.is-minimap > .tkt-graph-reader { flex: 1 1 auto; }
+/* as a card, the card is the frame: its body holds the box and takes the height a dock gives */
+.tkt-card.tkt-graph-frame:not(.tkt-collapsed) > .tkt-card-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 0; }
+.tkt-graph-frame.is-full > .tkt-card-body > .tkt-graph, dialog.tkt-graph-modal .tkt-card-body > .tkt-graph { flex: 1 1 auto; min-height: 0; }
+.tkt-graph-head { display: inline-flex; align-items: center; gap: 4px; }
+.tkt-graph-reader header:not(#tkt-none) { border-top: 0; padding-top: 0; }
+/* filling its parent, the box takes the parent's height */
+.tkt-graph-frame:has(> .tkt-graph[data-frame="parent"]) { height: 100%; }
+.tkt-graph[data-frame="bar"] { min-height: 0; }
+.tkt-graph[data-frame="bar"] > :is(.tkt-graph-pages, .tkt-graph-reader, .tkt-graph-split) { display: none; }
+.tkt-graph[data-frame="bar"] > .tkt-graph-canvas { flex: 1 1 auto; min-width: 0; }
+.tkt-graph[data-frame="parent"] { flex: 1 1 auto; min-height: 0; height: auto; }
+
+/* tuning, folded above a box that asks for it: a grid of knobs, each its label, its control, and its value */
+.tkt-graph-tune {
+  padding: 6px 18px; border: 1px solid var(--tkt-graph-edge); border-bottom: 0; background: var(--tkt-graph-panel);
+  color: var(--tkt-graph-text); font: 12px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+/* the toggle, a checkbox and its label, at the end of whatever row holds it */
+.tkt-graph-knobs[hidden] { display: none; }
+.tkt-graph-knobs { color: var(--tkt-graph-text); font: 12px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+.tkt-graph-readout { grid-column: 1 / -1; color: var(--tkt-graph-label); }
+.tkt-graph-knobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 6px 2em; margin: 8px 0 4px; }
+.tkt-graph-knobs label { display: grid; grid-template-columns: 6.5rem 1fr 3rem; align-items: center; gap: 8px; }
+.tkt-graph-knobs input[type=range] { width: 100%; margin: 0; accent-color: var(--tkt-graph-accent); }
+.tkt-graph-knobs output { color: var(--tkt-graph-accent); font-variant-numeric: tabular-nums; text-align: right; }
+/* controls the skin restyles in the light theme carry an id's weight, by a never-matching not, to keep the graph's own look */
+.tkt-graph-knobs select:not(#tkt-none) {
+  appearance: none; -webkit-appearance: none; height: 24px; margin: 0; padding: 3px 10px; font: inherit; font-weight: 600;
+  text-transform: none; letter-spacing: normal; color: var(--tkt-graph-accent); background: var(--tkt-graph-tag-bg);
+  border: 1px solid transparent; border-radius: 6px; box-shadow: none; cursor: pointer;
+}

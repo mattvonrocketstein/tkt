@@ -1,39 +1,239 @@
 {
+  "description": "Planning statuses for tickets: Backlog, Elaboration and Grooming.",
+  "tools": {
+    "critic": {
+      "agent": "opus"
+    },
+    "research_concept": {
+      "agent": "opus"
+    },
+    "research_topic": {
+      "agent": "opus"
+    }
+  },
   "statuses": [
     "Backlog",
     "Elaboration",
     "Grooming"
   ],
+  "fields": {
+    "microscope_data": {
+      "type": "TEXT",
+      "description": "the ticket's microscope points, as a json array of records by microscope.schema.json"
+    }
+  },
   "skin": [
     {
       "pages": [
-        "tktview"
+        "*"
       ],
       "js": [
-        "touch-points.js"
+        "microscope.js",
+        "diagrams.js",
+        "metadata.js",
+        "topo/ui.js",
+        "symbolist/link.js",
+        "symbolist/browse.js",
+        "symbolist/callgraph.js"
+      ],
+      "css": [
+        "topo/ui.css",
+        "symbolist/browse.css",
+        "symbolist/callgraph.css"
       ]
     }
   ],
   "actions": [
     {
-      "name": "ticket-touch-points",
-      "label": "Touch points",
-      "icon": "map-pin",
-      "scope": "ticket",
-      "command": "tkt planner touch-points \"$TKT_TICKET\""
+      "name": "ticket-microscope",
+      "label": "Microscope",
+      "hint": "Open this ticket under the microscope",
+      "icon": "microscope",
+      "urn": "urn:tkt:ticket:*",
+      "command": "tkt planner microscope \"$TKT_TICKET\""
     },
     {
-      "name": "symbolist-xref",
-      "label": "Symbolist xref",
-      "icon": "search",
-      "scope": "plugin",
-      "timeout": 300,
-      "rpc": "planner.symbolist.xref"
+      "name": "ticket-clean",
+      "group": "rsrc",
+      "label": "Clean up",
+      "icon": "brush",
+      "urn": "urn:tkt:ticket:*",
+      "prompt": "@{plugin_dir}/prompts/ticket-janitor.prompt"
+    },
+    {
+      "name": "ticket-split",
+      "group": "rsrc",
+      "label": "Split ticket",
+      "icon": "arrows-split",
+      "urn": "urn:tkt:ticket:*",
+      "prompt": "@{plugin_dir}/prompts/ticket-split.prompt"
+    },
+    {
+      "name": "ticket-elaborate",
+      "group": "rsrc",
+      "label": "Elaborate",
+      "icon": "sparkles",
+      "urn": "urn:tkt:ticket:*",
+      "uvx": "urn:tkt:src:plugin:harness:uvx/aql.py",
+      "steps": [
+        {
+          "name": "status",
+          "fields": {
+            "status": [
+              "Open",
+              "WIP",
+              "Closed"
+            ],
+            "why": "the reason for the status, in one sentence"
+          },
+          "prompt": "@{plugin_dir}/prompts/10-status.prompt"
+        },
+        {
+          "name": "triage",
+          "fields": {
+            "type": null,
+            "priority": null,
+            "severity": null
+          },
+          "prompt": "@{plugin_dir}/prompts/20-triage.prompt"
+        },
+        {
+          "name": "tags",
+          "fields": {
+            "tags": null
+          },
+          "prompt": "@{plugin_dir}/prompts/30-tags.prompt"
+        }
+      ],
+      "verdict": {
+        "field": "status",
+        "map": {
+          "WIP": "wip",
+          "Open": "open",
+          "Closed": "resolved"
+        },
+        "else": "unsure",
+        "why": "why"
+      },
+      "verdicts": [
+        "wip",
+        "open",
+        "resolved",
+        "unsure"
+      ]
+    },
+    {
+      "name": "update-facts",
+      "group": "rsrc",
+      "label": "Update Facts",
+      "icon": "refresh",
+      "urn": [
+        "urn:tkt:ticket:*",
+        "urn:tkt:wiki:*"
+      ],
+      "prompt": "@{plugin_dir}/prompts/update-facts.prompt"
+    },
+    {
+      "name": "guess-empties",
+      "group": "rsrc",
+      "label": "Guess Empties",
+      "icon": "keyframe",
+      "listed": false,
+      "urn": [
+        "urn:tkt:ticket:*",
+        "urn:tkt:wiki:*"
+      ],
+      "uvx": "urn:tkt:src:plugin:harness:uvx/aql.py",
+      "write": true,
+      "steps": [
+        {
+          "name": "guess",
+          "empties": true,
+          "prompt": "@{plugin_dir}/prompts/guess-empties.prompt"
+        }
+      ]
+    },
+    {
+      "name": "section-links",
+      "group": "rsrc",
+      "label": "Update Links",
+      "icon": "link",
+      "urn": [
+        "urn:tkt:ticket:*",
+        "urn:tkt:wiki:*"
+      ],
+      "prompt": "@{plugin_dir}/prompts/section-links.prompt"
+    }
+  ],
+  "urn_actions": [
+    {
+      "name": "guess-empties",
+      "label": "Guess Empties",
+      "icon": "keyframe",
+      "urn": [
+        "urn:tkt:ticket:*",
+        "urn:tkt:wiki:*"
+      ],
+      "tags": [
+        "content"
+      ],
+      "ui": "planner.guess-empties",
+      "steps": [
+        {
+          "name": "guess",
+          "urn": "{urn};tool=js:planner.guess-empties"
+        }
+      ]
+    },
+    {
+      "name": "diagram",
+      "label": "Diagram",
+      "hint": "Have the diagrammer bot draw this",
+      "icon": "chart-bubble",
+      "ui": {
+        "extends": "ui.bot",
+        "bot": "diagrammer",
+        "sinks": [
+          "draft",
+          "note",
+          "in-situ"
+        ]
+      },
+      "urn": [
+        "urn:tkt:(ticket|wiki):*",
+        "urn:tkt:(ticket|wiki):*:*:/*",
+        "urn:tkt:ticket:*:/*"
+      ],
+      "tags": [
+        "tools",
+        "submenu"
+      ]
+    },
+    {
+      "name": "critique",
+      "label": "Critique",
+      "icon": "gavel",
+      "hint": "Have the critic bot review it for gaps, risks and unclear points",
+      "ui": {
+        "extends": "ui.bot",
+        "bot": "critic",
+        "sinks": [
+          "draft",
+          "note"
+        ]
+      },
+      "urn": [
+        "urn:tkt:(ticket|wiki):*",
+        "urn:tkt:(ticket|wiki):*:*:/*",
+        "urn:tkt:ticket:*:/*"
+      ],
+      "tags": [
+        "tools"
+      ]
     }
   ],
   "mcp": {
     "prompts": {
-      "user-story": "@github:deanpeters/product-manager-prompts@c3b91dba8f7782fac72c7aa340b98d6554b1f3ec:prompts/user-story-prompt-template.md",
       "story-split": "@github:deanpeters/product-manager-prompts@c3b91dba8f7782fac72c7aa340b98d6554b1f3ec:prompts/user-story-splitting-prompt-template.md"
     }
   }

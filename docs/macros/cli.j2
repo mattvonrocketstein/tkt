@@ -1,0 +1,27 @@
+{#- a plugin's commands from tkt <name> help --json; import with context, since the layout follows target -#}
+{% macro cli(name, prog=none) -%}
+{%- set h = plugin_help(name) or {} %}{% set p = prog or "tkt " ~ h.get("name", name) %}
+{%- set cmds = (h.get("commands") or []) | rejectattr("name", "eq", "help") | list %}
+{%- if not cmds %}This plugin does not contribute a CLI.
+{%- elif target == "github" %}{% for c in cmds %}{% set s = c.get("summary") or "" %}
+- `{{ [p, c.name, c.get("args")] | select | join(" ") }}`
+
+  {{ s[:1] | upper }}{{ s[1:] }}{% if not loop.last %}
+{% endif %}{% endfor %}
+{%- else %}<nav class="tkt-cli-jump">{% for c in cmds %}<a href="#cli-{{ c.name }}">{{ c.name | e }}</a>{% endfor %}</nav>
+<div class="tkt-cli" markdown="1">
+{% for c in cmds %}{% set s = c.get("summary") or "" %}
+<div class="tkt-cli-row" markdown="1">
+
+### {{ p | e }} <b>{{ c.name | e }}</b>{% if c.get("args") %} <span class="tkt-cli-args">{{ c.args | e }}</span>{% endif %} { #cli-{{ c.name }} .tkt-cli-cmd data-toc-label="{{ c.name }}" }
+
+<div class="tkt-cli-desc">{{ s[:1] | upper | e }}{{ s[1:] | e }}</div>
+</div>
+{% endfor %}
+</div>
+{%- endif %}
+{%- for note in h.get("notes") or [] %}
+
+{{ note }}
+{%- endfor %}
+{%- endmacro %}

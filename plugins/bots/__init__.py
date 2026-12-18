@@ -21,6 +21,16 @@ ALL, MODELS, TOOLS = "#all", "#models", "#tools"
 SELF, SELF_HOME = "tkt", "#tkt"
 # the channels every bot shares, which tkt stays in once it has seeded them
 SHARED = (ALL, MODELS, TOOLS, SELF_HOME)
+# the kinds whose bare urns the tkt account's bot owns
+OWNED = ("ticket", "wiki")
+
+
+def owned(line: str, kinds=None) -> list:
+    """The urns in a line that the tkt account's bot owns: a ticket's or a wiki page's said bare, with no view and no
+    param, so never one said to a bot; each once, in order."""
+    from libtkt.urn import Urn
+
+    return list(dict.fromkeys(u for u in Urn.find(line, kinds) if u.kind in OWNED and not u.view and not u.params))
 
 
 def _local() -> bool:
@@ -64,8 +74,11 @@ class Bot:
 
     @property
     def home(self) -> str:
-        """The channel it is at home in: #tkt for the tkt account, else #agent-<nick>, where every line is said to it."""
-        return SELF_HOME if self.kind == ACCOUNT else "#agent-%s" % self.nick
+        """The channel it is at home in, where every line is said to it: #tkt for the tkt account, #tool-<nick> for a
+        tool's bot, else #agent-<nick>."""
+        if self.kind == ACCOUNT:
+            return SELF_HOME
+        return "#%s-%s" % (TOOL if self.kind == TOOL else AGENT, self.nick)
 
     @property
     def invited(self) -> bool:
@@ -81,7 +94,7 @@ class Bot:
     @classmethod
     def declare(cls, nick: str, tool: str) -> "Bot":
         """A tool's bot, declared once in a plugin's bots module, which importing it adds to every bot there is."""
-        bot = cls(nick=nick, kind=TOOL, tool=tool, joins=[ALL, "#agent-%s" % nick, TOOLS])
+        bot = cls(nick=nick, kind=TOOL, tool=tool, joins=[ALL, "#tool-%s" % nick, TOOLS])
         _DECLARED.append(bot)
         return bot
 
@@ -89,23 +102,47 @@ class Bot:
 _DECLARED: list = []
 
 
+def _declare_all():
+    """Each configured plugin's bots module and each of its concerns', imported, so the tool bots they declare are among
+    the declared."""
+    import libtkt
+
+    for name in _config("plugins") or {}:
+        libtkt.discover(name, "bots")
+
+
+def _both(agent: Bot, tool: Optional[Bot]) -> Bot:
+    """The one bot of a nick that names an agent and a tool: the tool's, at home where the tool's is, in the agent's
+    other channels too, answering unmentioned lines when the agent's does; the agent's own for a nick with no tool."""
+    if tool is None:
+        return agent
+    joins = list(dict.fromkeys(tool.joins + [c for c in agent.joins if c != agent.home]))
+    return dataclasses.replace(tool, default=agent.default, joins=joins)
+
+
 def _bots() -> dict:
     """The tkt account's bot, then each agent's the config names, then each declared one, those whose name is a nick,
-    by nick; a nick an earlier bot holds gets no second bot."""
+    by nick. A nick that names an agent and a declared tool is one bot, the tool's, which runs its tool on that agent
+    unless a line names another."""
     if not _local():
         from libtkt import jsonrpc
 
         return {b["nick"]: Bot.from_json(b) for b in jsonrpc.call("bots.list", {}) or []}
     from libtkt import harness
 
+    _declare_all()
     agents, services = harness.Agent.configs(), _config("services") or {}
     default = harness.Agent.default_name()
     out = [Bot(nick=SELF, kind=ACCOUNT, joins=[ALL, SELF_HOME])]
+    declared = {b.nick.lower(): b for b in reversed(_DECLARED)}
     made = [
-        Bot(
-            nick=n,
-            default=n == default,
-            joins=[ALL, "#agent-%s" % n, MODELS] + [c for c in [_engine_of(s, services)] if c],
+        _both(
+            Bot(
+                nick=n,
+                default=n == default,
+                joins=[ALL, "#agent-%s" % n, MODELS] + [c for c in [_engine_of(s, services)] if c],
+            ),
+            declared.get(n.lower()),
         )
         for n, s in agents.items()
     ] + _DECLARED

@@ -1,5 +1,5 @@
 tkt's commands, help and completion.
-- /clear wipes the channel's history on the server for everyone, through tkt's ircd.clear, then empties the buffer here.
+- /clear wipes the channel's history on the server for everyone, through tkt's ircd.clear, then empties the buffer here. In a buffer on a tkt: console whose channel has a clear of its own, it runs that instead.
 - /help lists the few commands a tkt channel uses; /help all lists every one, and every command still runs when typed. It completes all.
 - /rpc calls a tkt rpc method straight from gamja, and /rpc list names them; the reply shows in this buffer only, never sent. It completes its method from the tracker's published methods, fetched the first time they are asked for.
 - Help leaves out gamja's key bindings and links to where upstream defines them.
@@ -28,7 +28,7 @@ tkt's commands, help and completion.
  		},
  	},
  	{
-@@ -479,6 +482,48 @@
+@@ -479,6 +482,51 @@
  		execute: (app, args) => {
  			getActiveClient(app).send({ command: "LIST", params: args });
  			markServerBufferUnread(app);
@@ -38,11 +38,14 @@ tkt's commands, help and completion.
 +		name: "clear",
 +		description: "Wipe the channel's history on the server, for everyone",
 +		execute: (app) => {
-+			let channel = getActiveChannel(app);
 +			let bufID = app.state.activeBuffer;
-+			tktRpc("ircd.clear", { channel }).then(() => {
++			let buf = app.state.buffers.get(bufID);
++			let host = window.parent !== window && window.parent.tktConsole;
++			let cleared = buf && host && host.clear && /^(wss?:\/\/)?tkt:/.test(getActiveClient(app).params.url) ? host.clear(buf.name) : null;
++			let name = cleared ? buf.name : getActiveChannel(app);
++			(cleared || tktRpc("ircd.clear", { channel: name })).then(() => {
 +				app.setBufferState(bufID, () => ({ messages: [] }));
-+			}).catch((err) => app.showError("Failed to clear " + channel + ": " + err.message));
++			}).catch((err) => app.showError("Failed to clear " + name + ": " + err.message));
 +		},
 +	},
 +	{

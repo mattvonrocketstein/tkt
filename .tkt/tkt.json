@@ -4,20 +4,454 @@
   "actions": [
     {
       "name": "test",
-      "label": "Run tests",
+      "label": "Run Tests",
       "icon": "player-play",
       "comment": true,
       "command": "make test"
+    },
+    {
+      "name": "docs",
+      "label": "Rebuild Docs",
+      "command": "make docs",
+      "comment": true
     }
   ],
   "plugins": {
-    "tet": {
-      "enabled": false
-    },
     "git": {
       "xref": {
         "frames": true
       }
+    },
+    "graph": {
+      "landing": "symbolist/callgraph.json?path=src/libtkt/urn.py&symbol=ResourceUrn&hops=2"
+    },
+    "openspec": {},
+    "openwiki": {
+      "steps": [
+        {
+          "name": "design",
+          "instructions": [
+            "tkt_wiki, the project's own design pages: one page per design area (vocabulary, system areas, diagrams), each synthesizing what the design pages state, citing them, and linking to the architecture and operations pages that cover the code behind it"
+          ],
+          "path": "design",
+          "pages": 5,
+          "plan": [
+            {
+              "vocabulary": {
+                "title": "Vocabulary (Lexicon)",
+                "purpose": "the project's terms as the Lexicon defines them, and the words it says to avoid"
+              }
+            },
+            {
+              "system-areas": {
+                "title": "System areas (subsystem design pages)",
+                "purpose": "each subsystem's design page: its intent and scope, and the code behind it"
+              }
+            },
+            {
+              "diagrams": {
+                "title": "System diagrams",
+                "purpose": "the design pages' diagrams, each tied to the code it draws"
+              }
+            }
+          ]
+        },
+        {
+          "name": "layout",
+          "instructions": [
+            "where things are and how the project is built: the directory tree with its generated, vendored and dead-looking code marked; the build, test, lint, release and CI automation, target by target; the configuration files and environment variables, with where each is read; and where the docs live, which are generated and from what"
+          ],
+          "path": "layout",
+          "plan": [
+            {
+              "directory-tree": {
+                "title": "Directory tree",
+                "purpose": "the directory tree, with generated, vendored and dead-looking code marked"
+              }
+            },
+            {
+              "build-and-ci": {
+                "title": "Build, test, release and CI",
+                "purpose": "the build, test, lint, release and CI automation, target by target"
+              }
+            },
+            {
+              "configuration-and-environment": {
+                "title": "Configuration files and environment variables",
+                "purpose": "the configuration files and environment variables, with where each is read"
+              }
+            },
+            {
+              "docs": {
+                "title": "Where the docs live",
+                "purpose": "where the docs live, which are generated, and from what"
+              }
+            }
+          ]
+        },
+        {
+          "name": "surface",
+          "instructions": [
+            "how people reach the code: the commands and subcommands with the flags that change behavior and where each is dispatched; every other way execution starts, such as binaries, main functions, routes, jobs, hooks and tests; the operations, each traced from its entry point to the code that does it, the user's first and then, in brief, the operator's: how the project is built, released and deployed and what CI runs, linking to the layout pages for the detail; and the pages, templates and UI components with the route or command that renders each; with a sequence diagram for an operation worth following end to end"
+          ],
+          "path": "surface",
+          "plan": [
+            {
+              "commands": {
+                "title": "Commands",
+                "purpose": "the commands and subcommands, the flags that change behavior, and where each is dispatched"
+              }
+            },
+            {
+              "entry-points": {
+                "title": "Entry points",
+                "purpose": "every other way execution starts: binaries, main functions, routes, jobs, hooks and tests"
+              }
+            },
+            {
+              "operations-and-ui": {
+                "title": "Operations end to end, and the UI surfaces they render",
+                "purpose": "the operations traced from entry point to the code that does them, and the pages, templates and UI components with what renders each"
+              }
+            }
+          ]
+        },
+        {
+          "name": "api",
+          "instructions": [
+            "what other programs call: HTTP endpoints, RPC methods and library exports, each with its handler, its request and response shapes, its auth, and whether it is public or internal"
+          ],
+          "path": "api",
+          "plan": [
+            {
+              "http-endpoints": {
+                "title": "HTTP endpoints",
+                "purpose": "the HTTP endpoints, each with its handler, request and response shapes, auth, and whether it is public or internal"
+              }
+            },
+            {
+              "rpc-and-mcp": {
+                "title": "RPC and MCP methods",
+                "purpose": "the RPC and MCP methods, each with its handler, input and output shapes, auth, and who calls it"
+              }
+            },
+            {
+              "library-exports": {
+                "title": "Library exports",
+                "purpose": "what libtkt and the plugins export for other code to import, and which of it is public"
+              }
+            }
+          ]
+        },
+        {
+          "name": "domain",
+          "instructions": [
+            "what the code is about and the shapes it works with: the project's own terms and what each means in code; the persisted entities, their tables, schemas and files on disk, with key fields and relations; the in-memory shapes that carry state between parts; and the formats the code parses or emits, each with its parser; with an entity-relationship diagram of the persisted entities"
+          ],
+          "path": "domain",
+          "plan": [
+            {
+              "entities": {
+                "title": "Persisted entities and their storage",
+                "purpose": "the persisted entities, their tables, schemas and files on disk, key fields and relations, with an entity-relationship diagram"
+              }
+            },
+            {
+              "shapes-and-formats": {
+                "title": "In-memory shapes and the formats tkt parses or emits",
+                "purpose": "the in-memory shapes that carry state between parts, and the formats the code parses or emits, each with its parser"
+              }
+            },
+            {
+              "callgraph/model": {
+                "title": "The call-graph and wiki-graph model",
+                "purpose": "the call-graph and wiki-graph model: its nodes, edges and where each is built"
+              }
+            }
+          ]
+        },
+        {
+          "name": "runtime",
+          "instructions": [
+            "what runs, for how long, and alongside what: the long-running loops such as servers, watchers, event loops and pollers, with what drives each and how it exits; and the processes, threads, async tasks, locks, queues and shared state, with which part owns each and where races could occur; and how an error travels from where it is raised to where it is logged or shown; with a state diagram for each lifecycle worth one"
+          ],
+          "path": "runtime",
+          "plan": [
+            {
+              "long-running-processes": {
+                "title": "Long-running processes",
+                "purpose": "the servers, watchers, event loops and pollers: what drives each and how it exits",
+                "seedPaths": [
+                  "plugins/hub/main.py",
+                  "src/libtkt/proc.py"
+                ]
+              }
+            },
+            {
+              "concurrency-and-ownership": {
+                "title": "Concurrency and ownership",
+                "purpose": "the processes, threads, async tasks, locks, queues and shared state, which part owns each, and where races could occur",
+                "seedPaths": [
+                  "plugins/openwiki/main.py",
+                  "src/libtkt/proc.py"
+                ]
+              }
+            },
+            {
+              "error-propagation": {
+                "title": "Error propagation",
+                "purpose": "how an error travels from where it is raised to where it is logged or shown"
+              }
+            },
+            {
+              "lifecycles": {
+                "title": "Lifecycles",
+                "purpose": "a state diagram for each lifecycle worth one: a job, a service, an openwiki run"
+              }
+            }
+          ]
+        },
+        {
+          "name": "ai-usage",
+          "instructions": [
+            "AI in the project, from both sides. What the project does with AI: where the code calls a model or runs an agent, with the provider, the model and how each is chosen; the prompts, tools, skills and permissions it gives them and where those are defined; and what bounds a run, such as timeouts, cost caps and sandboxes. And what an AI coding agent needs to work on this code: the instruction files written for agents and what they require; the commands to build, test and check a change; and the facts that most often lead an agent to a wrong assumption here, each with the pattern to follow instead"
+          ],
+          "path": "ai-usage",
+          "plan": [
+            {
+              "agents-in-the-code": {
+                "title": "Where tkt's own code runs AI",
+                "purpose": "where the code calls a model or runs an agent, with the provider and model and how each is chosen, and the prompts, tools, skills and permissions it gives them"
+              }
+            },
+            {
+              "run-bounds": {
+                "title": "What bounds an agent run",
+                "purpose": "what bounds a run: timeouts, cost caps and sandboxes"
+              }
+            },
+            {
+              "agent-notes": {
+                "title": "Working on this repo as an AI coding agent",
+                "purpose": "the instruction files for agents, the commands to build, test and check a change, and the facts that most often mislead an agent here"
+              }
+            }
+          ]
+        },
+        {
+          "name": "index",
+          "instructions": [
+            "lookups across the whole project: the types, functions, tables, config keys and constants that keep coming up, each with its kind, where it is defined and what it does; the external services, design-shaping libraries and internal modules everything imports; and the commands that help explore the code, each with what it shows"
+          ],
+          "path": "index",
+          "plan": [
+            {
+              "symbols": {
+                "title": "Types, functions, tables, config keys and constants",
+                "purpose": "the names that keep coming up, each with its kind, where it is defined and what it does"
+              }
+            },
+            {
+              "modules-and-services": {
+                "title": "Modules, libraries and external services",
+                "purpose": "the external services, design-shaping libraries and internal modules everything imports"
+              }
+            },
+            {
+              "exploring": {
+                "title": "Commands for exploring the code",
+                "purpose": "the commands that help explore the code, each with what it shows"
+              }
+            }
+          ]
+        },
+        {
+          "name": "synthesis",
+          "instructions": [
+            "the project as a whole: diagrams of how its parts fit and how a request or a command flows through them, drawn from the wiki's other pages and the code; and what is still unexplained, with the contradictions between what the pages say"
+          ],
+          "path": "synthesis",
+          "plan": [
+            {
+              "request-and-command-flow": {
+                "title": "Request and command flow across tkt",
+                "purpose": "diagrams of how the parts fit and how a request or a command flows through them"
+              }
+            },
+            {
+              "open-questions-and-contradictions": {
+                "title": "What's still unexplained, and where the pages disagree",
+                "purpose": "what is still unexplained, and the contradictions between what the pages say"
+              }
+            }
+          ]
+        },
+        {
+          "name": "pitfalls",
+          "instructions": [
+            "what most often leads someone changing this code to assume wrong: dependency and import traps, established patterns that are easy to break, the usual build and CI failures, runtime errors that recur, and the rules a change must follow, each with the code that shows it"
+          ],
+          "path": "pitfalls",
+          "plan": [
+            {
+              "dependencies-and-imports": {
+                "title": "Dependency and import traps",
+                "purpose": "the dependency and import traps, each with the code that shows it"
+              }
+            },
+            {
+              "fragile-patterns": {
+                "title": "Established patterns that are easy to break",
+                "purpose": "the established patterns a change can break, each with the code that shows it"
+              }
+            },
+            {
+              "build-and-runtime-failures": {
+                "title": "Recurring build, CI and runtime failures",
+                "purpose": "the usual build and CI failures and the runtime errors that recur, with their causes"
+              }
+            },
+            {
+              "rules-for-a-change": {
+                "title": "Rules a change must follow",
+                "purpose": "the rules a change must follow, each with the code or doc that states it"
+              }
+            }
+          ]
+        },
+        {
+          "name": "workflows",
+          "instructions": [
+            "how a developer's task proceeds across the parts of the project: adding a feature from first edit to release, tracing a bug across component boundaries, refactoring safely with what to check for impact, and deploying with its order and its rollback, each as the steps taken and the files and commands they touch"
+          ],
+          "path": "dev-workflows",
+          "plan": [
+            {
+              "adding-a-feature": {
+                "title": "Adding a feature: from first edit to release",
+                "purpose": "adding a feature from first edit to release, as the steps taken and the files and commands they touch"
+              }
+            },
+            {
+              "tracing-a-bug": {
+                "title": "Tracing a bug across component boundaries",
+                "purpose": "tracing a bug across component boundaries, as the steps taken and the files and commands they touch"
+              }
+            },
+            {
+              "refactoring-and-deploying": {
+                "title": "Refactoring safely, and deploying: order and rollback",
+                "purpose": "refactoring safely with what to check for impact, and deploying with its order and its rollback"
+              }
+            }
+          ]
+        },
+        {
+          "name": "hub",
+          "instructions": [
+            "plugins/hub and the services it fronts"
+          ],
+          "done": "architecture/hub-*",
+          "pages": 3
+        },
+        {
+          "name": "harness",
+          "instructions": [
+            "plugins/harness: agents, classifiers, tools, grants and how a job runs an agent"
+          ],
+          "path": "harness",
+          "pages": 3,
+          "plan": [
+            {
+              "agents-and-classifiers": {
+                "title": "Agents, classifiers, and grants",
+                "purpose": "the agents and classifiers as config objects, and the grants that bound what each may use"
+              }
+            },
+            {
+              "tools-and-running-a-job": {
+                "title": "Tools, queries, and how a job runs an agent",
+                "purpose": "the tools and queries an agent gets, and how a job runs one from start to exit"
+              }
+            }
+          ]
+        },
+        {
+          "name": "wiki",
+          "instructions": [
+            "plugins/wiki: pages, metadata, templates, the Lexicon and the wiki's actions"
+          ],
+          "path": "wiki",
+          "pages": 3,
+          "plan": [
+            {
+              "pages-and-templates": {
+                "title": "Wiki pages, metadata and templates",
+                "purpose": "how a wiki page is stored, its metadata, and the templates that render it"
+              }
+            },
+            {
+              "actions-and-lexer": {
+                "title": "Wiki actions and the lexer",
+                "purpose": "the wiki's actions, the Lexicon and the lexer that reads it"
+              }
+            }
+          ]
+        },
+        {
+          "name": "ontology",
+          "instructions": [
+            "the project's ontology and taxonomy: the kinds of thing tkt names (tickets, pages, plugins, actions, agents, jobs, urns and their sections), how each kind is classified, what relates to what and how that relation is written, and where each kind and relation is defined in code",
+            "use the Lexicon's terms as written, and cite it for each term; do not coin new ones"
+          ],
+          "seedPaths": [
+            "tkt_wiki/Lexicon.md",
+            "src/libtkt/urn.py"
+          ],
+          "path": "ontology",
+          "pages": 3,
+          "plan": [
+            {
+              "kinds-and-classification": {
+                "title": "Kinds: what tkt names and how each is classified",
+                "purpose": "the kinds of thing tkt names, how each is classified, and where each is defined in code"
+              }
+            },
+            {
+              "relations-and-addressing": {
+                "title": "How tkt writes the relations between what it names",
+                "purpose": "what relates to what, how each relation is written, and how urns address them"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "static": {
+      "websocket": {
+        "sites": {
+          "docs": {
+            "path": "docs/site",
+            "description": "tkt's docs, as mkdocs builds them into docs/site.",
+            "inject": [
+              "live.js"
+            ]
+          }
+        }
+      }
+    },
+    "ui": {
+      "docs": {
+        "base_url": "/ext/tkt/plugin/static/docs"
+      },
+      "menu": [
+        {
+          "label": "Docs",
+          "icon": "info-circle",
+          "url": "/ext/tkt/plugin/static/docs",
+          "section": "site"
+        }
+      ]
     }
   }
 }

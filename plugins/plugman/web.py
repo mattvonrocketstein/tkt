@@ -6,13 +6,15 @@ import re
 import subprocess
 from html import escape as esc
 from urllib.parse import urlencode
-from wsgiref.handlers import CGIHandler
 
 from microdot.wsgi import Microdot, Response, redirect
 
+import libtkt
 from libtkt import ui
+from libtkt.views import BaseView, answers_json, serve, skinned
 
 app = Microdot()
+SUBMENU = "<div class='submenu tkt-submenu-group'></div>\n"
 BASE = os.environ.get("SCRIPT_NAME") or ""
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(os.environ.get("TKT_DB") or "")
@@ -30,7 +32,11 @@ UP = (
 
 
 def tkt_json(*args):
-    """What the tkt that ran this page prints for these arguments, as json."""
+    """What the tkt that ran this page prints for these arguments, as json. The merged config and the plugin listing
+    are what tkt handed the page as it ran it, when it handed them, so neither is asked for again."""
+    given = libtkt.handed({("config",): "config", ("config", "--plugins"): "plugins"}.get(args, ""))
+    if isinstance(given, dict):
+        return given
     # fossil answers as a web server while this is set, as it is when tkt runs the page
     env = {k: v for k, v in os.environ.items() if k != "GATEWAY_INTERFACE"}
     done = subprocess.run(
@@ -64,21 +70,6 @@ def origin(folder):
     if folder.startswith("/zip/"):
         return "builtin"
     return "project config" if folder.startswith(TKT_DIR + "/") else "search path"
-
-
-def card(kind, label, body, **opts):
-    """A card as tkt's own pages draw one, with its fold and copy controls."""
-    return ui.card(label, body or None, kind=kind, controls=True, **opts)
-
-
-def skinned(title, body, status=200):
-    """A page fossil wraps in the site's skin, which it does for html that opens with this div."""
-    return Response(
-        "<div class='fossil-doc' data-title='%s'>\n<div class='submenu tkt-submenu-group'></div>\n%s</div>\n"
-        % (esc(title), body),
-        status,
-        {"Content-Type": "text/html; charset=utf-8"},
-    )
 
 
 def mark_icon(on, tip):
@@ -153,30 +144,47 @@ def origin_tabs(found):
     config tab is always there, as project-config, since it holds the project's own settings too."""
     origins = [origin(p.get("dir") or "") for p in found]
     return [("all", "All", len(found))] + [
-        ("project-config" if k == "project config" else "origin=" + k.replace(" ", "-"), k.capitalize(), origins.count(k))
+        (
+            "project-config" if k == "project config" else "origin=" + k.replace(" ", "-"),
+            k.capitalize(),
+            origins.count(k),
+        )
         for k in ("builtin", "project config", "search path")
         if k in origins or k == "project config"
     ]
 
 
-@app.get("/")
-def route_page(request):
-    found = plugins()
-    config = tkt_json("config") or {}
-    cfgs = {k: v for k, v in (config.get("plugins") or {}).items() if isinstance(v, dict)}
-    docs_base = ((cfgs.get("ui") or {}).get("docs") or {}).get("base_url") or ""
-    chips = "".join(
-        plugin_chip(p, cfgs.get(p["name"], {}), docs_base) + "\n" for p in sorted(found, key=lambda p: p["name"])
-    )
-    grid = (
-        '<div class="tkt-plugin-grid tkt-nav" id="tkt-plugins" data-base="%s">\n'
-        '<span class="tkt-plugin" title="settings for the whole tracker" data-name="%s" data-href="%s/%s" data-origin="project config" data-folder="%s"></span>\n'
-        "%s</div>\n"
-        % (esc(BASE), GLOBALS, esc(BASE), GLOBALS, esc(shown_path(CONFIG_FILE)), chips)
-        + '<link rel="stylesheet" href="%s/detail.css">\n<script defer src="%s/plugins.js"></script>\n'
-        % (esc(BASE), esc(BASE))
-    )
-    return skinned("Plugins", card("tkt-card-report", "Plugins: ", grid, tabs=origin_tabs(found)))
+class Plugins(BaseView):
+    """Every plugin as a chip, after the tracker's own settings; its json is the plugin listing."""
+
+    at, title, styles = "urn:tkt:plugin:" + SELF, "Plugins", ("detail.css",)
+
+    def page_json(self, request):
+        return plugins()
+
+    def page_html(self, request):
+        found = plugins()
+        cfgs = {k: v for k, v in ((tkt_json("config") or {}).get("plugins") or {}).items() if isinstance(v, dict)}
+        docs_base = ((cfgs.get("ui") or {}).get("docs") or {}).get("base_url") or ""
+        chips = "".join(
+            '<h4 class="tkt-plugin-group" data-group="%s">%s</h4>\n' % (key, label)
+            + "".join(plugin_chip(p, cfgs.get(p["name"], {}), docs_base) + "\n" for p in group)
+            for key, label, group in (
+                (k, l, sorted((p for p in found if bool(p.get("core")) == core), key=lambda p: p["name"]))
+                for k, l, core in (("core", "Core", True), ("other", "Other", False))
+            )
+            if group
+        )
+        grid = (
+            '<div class="tkt-plugin-grid tkt-nav" id="tkt-plugins" data-base="%s">\n'
+            '<span class="tkt-plugin" title="settings for the whole tracker" data-name="%s" data-href="%s/%s" data-origin="project config" data-folder="%s"></span>\n'
+            "%s</div>\n" % (esc(BASE), GLOBALS, esc(BASE), GLOBALS, esc(shown_path(CONFIG_FILE)), chips)
+        )
+        card = ui.card("Plugins: ", grid, kind="tkt-card-rsrc tkt-card-report", controls=True, tabs=origin_tabs(found))
+        return SUBMENU + card + '<script defer src="%s/plugins.js"></script>\n' % esc(BASE)
+
+
+Plugins.route(app)
 
 
 def reply(json_reply, status, message=None, done=None):
@@ -219,39 +227,51 @@ def route_switch(request, on):
     return reply(json_reply, 200, done={verb + "d": name})
 
 
-@app.post("/enable")
-def route_enable(request):
-    return route_switch(request, True)
-
-
-@app.post("/disable")
-def route_disable(request):
-    return route_switch(request, False)
+for verb, on in (("enable", True), ("disable", False)):
+    app.post("/" + verb)(lambda request, on=on: route_switch(request, on))
 
 
 def up_link():
     return '<a class="tkt-plugin-up" href="%s" aria-label="All plugins" title="All plugins">%s</a>' % (esc(BASE), UP)
 
 
-def detail_page(title, head, schema_def, doc, note, above=""):
-    """A json document in a form drawn from the schema part named, beside the json it would save; nothing is saved yet."""
-    switch = '<label class="tkt-switch"><input type="checkbox" id="tkt-plugin-split"><span class="tkt-switch-track" aria-hidden="true"></span>As JSON</label>'
-    # inside a json script block only a closing tag could break out, so its slash is escaped
-    data = (doc if isinstance(doc, str) else json.dumps(doc, indent=2)).replace("</", "<\\/")
-    form = (
-        '<div class="tkt-plugin-detail"><script type="application/json" class="tkt-jedison-data">%s</script>' % data
-        + '<div class="tkt-jedison-form" data-schema="%s/tkt.schema.json" data-def="%s" data-readonly="false"></div>\n'
-        % (esc(BASE), esc(schema_def))
-        + '<div class="tkt-plugin-jsonpane"><pre class="tkt-jedison-json"></pre></div></div>\n'
-    )
-    body = (
-        ("<p>%s</p>\n" % esc(note) if note else "") + form + '<p class="tkt-card-meta">Edits are not saved yet.</p>\n'
-    )
-    assets = (
-        '<link rel="stylesheet" href="%s/detail.css">\n<script src="%s/vendor/jedison/jedison.umd.js"></script><script src="%s/detail.js"></script>\n'
-        % ((esc(BASE),) * 3)
-    )
-    return skinned(title, above + card("tkt-card-report", head + switch, body) + assets)
+class Detail(BaseView):
+    """A json document in a form drawn from the schema part named, beside the json it would save; nothing is saved
+    yet. Its json is that document."""
+
+    styles, scripts = ("detail.css",), ("vendor/jedison/jedison.umd.js",)
+
+    def __init__(self, at, title, head, schema_def, doc, note, above=""):
+        self.at, self.title, self.head_html, self.schema_def, self.doc, self.note, self.above = (
+            at,
+            title,
+            head,
+            schema_def,
+            doc,
+            note,
+            above,
+        )
+
+    def page_json(self, request):
+        return json.loads(self.doc) if isinstance(self.doc, str) else self.doc
+
+    def page_html(self, request):
+        switch = '<label class="tkt-switch"><input type="checkbox" id="tkt-plugin-split"><span class="tkt-switch-track" aria-hidden="true"></span>As JSON</label>'
+        # inside a json script block only a closing tag could break out, so its slash is escaped
+        data = (self.doc if isinstance(self.doc, str) else json.dumps(self.doc, indent=2)).replace("</", "<\\/")
+        form = (
+            '<div class="tkt-plugin-detail"><script type="application/json" class="tkt-jedison-data">%s</script>' % data
+            + '<div class="tkt-jedison-form" data-schema="%s/tkt.schema.json" data-def="%s" data-readonly="false"></div>\n'
+            % (esc(BASE), esc(self.schema_def))
+            + '<div class="tkt-plugin-jsonpane"><pre class="tkt-jedison-json"></pre></div></div>\n'
+        )
+        body = (
+            ("<p>%s</p>\n" % esc(self.note) if self.note else "")
+            + form
+            + '<p class="tkt-card-meta">Edits are not saved yet.</p>\n'
+        )
+        card = ui.card(self.head_html + switch, body, kind="tkt-card-rsrc tkt-card-report", controls=True)
+        return SUBMENU + self.above + card + '<script src="%s/detail.js"></script>\n' % esc(BASE)
 
 
 def read_json(path):
@@ -275,14 +295,15 @@ def route_globals():
         GLOBALS,
         esc(shown_path(CONFIG_FILE)),
     )
-    return detail_page("Globals", head, "globals", doc, note)
+    return Detail("urn:tkt:plugin:%s/%s" % (SELF, GLOBALS), "Globals", head, "globals", doc, note)
 
 
 @app.get("/<name>")
+@answers_json
 def route_detail(request, name):
     """One plugin's own tkt.json."""
     if name == GLOBALS:
-        return route_globals()
+        return route_globals().respond(request)
     p = next((p for p in plugins() if p["name"] == name), None) if re.fullmatch(r"[a-z0-9_-]+", name) else None
     if not p or not p.get("dir"):
         return skinned("404", "<p>no plugin %s</p>\n" % esc(name), 404)
@@ -303,7 +324,9 @@ def route_detail(request, name):
     defs = read_json(os.path.join(HERE, "tkt.schema.json")).get("$defs") or {}
     schema_def = "plugin-%s" % name if "plugin-%s" % name in defs else "plugin"
     head = 'Config <span class="tkt-card-meta"><code>%s</code> (%s)</span>' % (esc(shown_path(conf)), origin(p["dir"]))
-    return detail_page("Plugin %s" % name, head, schema_def, doc, note, chip_card(p, schema_def))
+    return Detail(
+        "urn:tkt:plugin:" + name, "Plugin %s" % name, head, schema_def, doc, note, chip_card(p, schema_def)
+    ).respond(request)
 
 
 def chip_card(p, schema_def):
@@ -320,10 +343,9 @@ def chip_card(p, schema_def):
         switch=False,
         schema="%s/tkt.schema.json#/$defs/%s" % (BASE, schema_def),
     )
-    return card(
-        "tkt-card-report tkt-card-chip",
-        "%sPlugin: %s" % (up_link(), chip),
-        markdown(cfgs.get(name, {}).get("description")),
+    about = markdown(cfgs.get(name, {}).get("description")) or None
+    return ui.card(
+        "%sPlugin: %s" % (up_link(), chip), about, kind="tkt-card-rsrc tkt-card-report tkt-card-chip", controls=True
     )
 
 
@@ -341,19 +363,6 @@ def markdown(text):
         timeout=30,
     )
     return done.stdout if done.returncode == 0 else "<p>%s</p>" % esc(text)
-
-
-def serve(app):
-    """Run the app for the one request fossil handed tkt, mounted at this plugin's address."""
-    env = os.environ
-    root = Microdot()
-    root.mount(app, url_prefix=BASE)
-    # the page's bare address carries no path of its own, and fossil leaves out two things the adapter reads
-    if not env.get("PATH_INFO"):
-        env["PATH_INFO"] = "/"
-    env.setdefault("REMOTE_ADDR", "127.0.0.1")
-    env.setdefault("SERVER_PROTOCOL", "HTTP/1.1")
-    CGIHandler().run(root)
 
 
 serve(app)

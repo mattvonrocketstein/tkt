@@ -7,7 +7,7 @@ import subprocess
 import urllib.error
 import urllib.request
 
-from libtkt import config
+from libtkt import config, said
 
 NAME = os.environ.get("TKT_PLUGIN_NAME") or "inference"
 TIMEOUT = 3
@@ -26,7 +26,7 @@ def tkt_json(*args):
         timeout=60,
     )
     if done.returncode:
-        raise RuntimeError(done.stderr.strip().removeprefix("tkt: ") or "tkt %s failed" % " ".join(args))
+        raise RuntimeError(said(done.stderr, failed=True) or "tkt %s failed" % " ".join(args))
     return json.loads(done.stdout or "null")
 
 

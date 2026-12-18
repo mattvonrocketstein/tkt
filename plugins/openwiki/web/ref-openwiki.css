@@ -1,0 +1,15 @@
+/* an openwiki page's chip, compact or the subtitle's: led by the openwiki hexagon, which copies its urn */
+.tkt-ref-chip > button.tkt-openwiki-clip { display: inline-flex; flex: none; align-self: center; margin: 0 .25em 0 0; padding: 0; opacity: .7; }
+.tkt-ref-chip > button.tkt-openwiki-clip:is(:hover, :focus-visible) { opacity: 1; }
+.tkt-ref-chip > button.tkt-openwiki-clip .tkt-ui-icon { width: .95em; height: .95em; }
+/* a page the wiki names but has not got yet: a dull red, as a missing chip's red muted toward the ink */
+html .tkt-ref-chip.tkt-openwiki-ngy { color: color-mix(in srgb, #bf616a 65%, currentColor); background: color-mix(in srgb, #bf616a 10%, transparent); }
+html .tkt-ref-chip.tkt-openwiki-ngy .tkt-ref-leaf { font-weight: 500; }
+.tkt-openwiki-gap-chipped { display: inline-block; margin-right: .5em; }
+/* a note openwiki left in a page, in the same dull red, its whole text the tip and Page: Update beside it */
+.tkt-openwiki-note { display: inline-flex; align-items: center; gap: .25em; padding: 0 .2em 0 .45em; border-radius: .6em; font-size: .85em; vertical-align: baseline; color: color-mix(in srgb, #bf616a 65%, currentColor); background: color-mix(in srgb, #bf616a 10%, transparent); }
+.tkt-openwiki-note-what { cursor: help; }
+:is(.tkt-openwiki-note, .tkt-openwiki-link) > button.tkt-openwiki-update { display: inline-flex; padding: 0 .1em; color: inherit; opacity: .75; }
+:is(.tkt-openwiki-note, .tkt-openwiki-link) > button.tkt-openwiki-update:is(:hover, :focus-visible) { opacity: 1; }
+/* compact, it is the hexagon and the page's name alone, its urn kept as its tip */
+.tkt-ref-chip.tkt-openwiki-chip > :not(.tkt-openwiki-clip, .tkt-ref-leaf, .tkt-graph-swatch) { display: none; }

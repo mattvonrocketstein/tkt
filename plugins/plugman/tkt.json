@@ -1,4 +1,9 @@
 {
+  "description": "`tkt plugins` for inspecting installed plugins, plus a config editor page.",
+  "core": true,
+  "init": [
+    "init"
+  ],
   "cli_name": "plugins",
   "kind": "plugin",
   "menu": [
@@ -13,7 +18,7 @@
       "label": "Config",
       "icon": "settings",
       "tooltip": "Config",
-      "url": "/ext/tkt/plugin/plugman#project-config",
+      "url": "/plugman#project-config",
       "cap": "a",
       "group": "project"
     }

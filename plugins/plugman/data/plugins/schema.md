@@ -7,16 +7,17 @@ The format of tkt's config files. This page is kept by the **plugman** plugin an
 
 Config is read from several `tkt.json` files, farthest first, and merged:
 
-1. A `tkt.json` at the top of each folder of plugins.
-2. Each plugin's own `tkt.json`, which speaks for `plugins.<name>`; the **actions** plugin's gives one action,
+1. The omnibus build's own, `/zip/tkt.json`; only the omnibus has it.
+2. A `tkt.json` at the top of each folder of plugins.
+3. Each plugin's own `tkt.json`, which speaks for `plugins.<name>`; the **actions** plugin's gives one action,
    **Clean Jobs**.
-3. The tracker's own, `.tkt/tkt.json` beside `.tkt.fossil`. `tkt init` writes an empty one when there is none,
+4. The tracker's own, `.tkt/tkt.json` beside `.tkt.fossil`. `tkt init` writes an empty one when there is none,
    and never touches one that exists.
 
 Nearer layers win. Objects merge key by key; a list of records, such as `actions` or a plugin's `menu`, keeps the
 farther list's order, a nearer record with the same `name` (or `label`, when it has no name) replaces that record,
 and other nearer records go last. Anything else is replaced whole. A record with `"enabled": false` is dropped
-after the merge, so `"plugins": {"actions": {"actions": [{"name": "clean-jobs", "enabled": false}]}}` removes the
+after the merge, so `"plugins": {"jobs": {"actions": [{"name": "clean-jobs", "enabled": false}]}}` removes the
 inherited action.
 
 These files are plain json: comments are not allowed, and a file that does not parse is ignored with a note.
@@ -24,7 +25,7 @@ These files are plain json: comments are not allowed, and a file that does not p
 ## actions
 
 Buttons in the web ui that run commands on the server, on the **actions** plugin's page and on each ticket.
-`tkt actions list` shows them and `tkt actions run <name> [<id>]` runs one from the command line. They need jq and
+`tkt jobs list` shows them and `tkt jobs run <name> [<id>]` runs one from the command line. They need jq and
 the actions plugin; with it turned off there are none. The tracker's own come first, then each enabled plugin's,
 and where two share a name the first wins.
 
@@ -99,11 +100,16 @@ Main menu entries, drawn as icon buttons in a section of the plugin's own.
 
 Actions as above, offered by the plugin.
 
-### statuses
+### statuses, subsystems, types, priorities, severities, resolutions
 
-Ticket statuses the plugin adds, such as `["Backlog", "Elaboration", "Grooming"]`. `tkt init` puts any that are
-missing at the top of the ticket form's status choices. The tracker's own `tkt.json` can list `statuses` too. Taking
-one out of the config leaves it on the form, since tickets may still have it.
+Choices the plugin adds to a ticket field's form: `statuses` for status, `subsystems` for subsystem, and so on.
+`tkt init` puts any that are missing at the top of the field's choices in `ticket-common`. The tracker's own
+`tkt.json` can list the same keys at its top level. A nearer layer's list replaces a farther one's, but taking a
+name out of the config leaves it on the form, since tickets may still have it.
+
+```json
+{"plugins": {"planner": {"statuses": ["Backlog", "Elaboration", "Grooming"]}}, "subsystems": ["api", "docs"]}
+```
 
 ### skin
 

@@ -1,6 +1,43 @@
 {% extends "includes/plugin.md.j2" %}
 {% block intro -%}
-A page that shows every service tkt runs and whether each is up.
+
+A service manager plugin, and the central abstraction that knows things about service lifecycles.  It also enables [service contributions]({{ site }}/plugin-overview/#contract-services), so that other plugins can declare their own services.  
+
+Basic management for things like pidfile / logging / backgrounding is also available, but `tkt` really isn't trying to be something like supervisord, so frequently contributed services are docker / docker-compose.  For example usage, see the plugins making use of this, such as [mcp](mcp.md), [hub](hub.md) and [inference](inference.md).
+
+Services should not be confused with [jobs](jobs.md), which run once, leave a log, and involve *(undaemonized)* subprocesses.
+
+<a id="diagrams"></a>
+## Diagrams
+
+```mermaid
+---
+title: Where services come from, and who starts them
+---
+flowchart TB
+  subgraph legend["KEY"]
+    direction LR
+    k1["$ command"]:::cmd ~~~ k2(["what it does"]):::effect ~~~ k3[/"people at work"/]:::human ~~~ k4[("files")]:::data
+  end
+  legend ~~~ plugins
+  legend ~~~ admin
+  plugins[("plugins' tkt.json: services")]:::data --> config["$ tkt config"]:::cmd
+  project[(".tkt/tkt.json: enabled")]:::data --> config
+  config --> serve["$ tkt start"]:::cmd
+  serve -- "each enabled one" --> managed(["managed services run, logging to .tkt/&lt;name&gt;.log"]):::effect
+  config --> monitored(["monitored services, such as ollama, run on their own"]):::effect
+  admin[/"admin on the Services page"/]:::human -- "the same actions as" --> toggle["$ tkt services enable / disable"]:::cmd
+  admin --> startstop["$ tkt services start / stop"]:::cmd
+  toggle --> project
+  startstop --> managed
+  list["$ tkt services list"]:::cmd -. "probe: state, pid, port" .-> managed
+  list -.-> monitored
+  stop["$ tkt status, $ tkt stop"]:::cmd --> managed
+  classDef cmd font-family:monospace,stroke:#88c0d0,stroke-width:2px
+  classDef effect font-style:italic,stroke-dasharray:3 3
+  classDef human stroke:#ebcb8b,stroke-width:2px
+  classDef data stroke:#a3be8c,stroke-width:2px
+```
 {%- endblock %}
 {% block cli_notes %}
 

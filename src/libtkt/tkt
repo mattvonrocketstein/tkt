@@ -19,9 +19,9 @@ omnibus() { case $TKT_FILE in /zip/*) true ;; *) false ;; esac; }
 # empty in the repository: a release writes its own version here, and a copy without one says it is unreleased
 TKT_VERSION=
 FIELDS='tags blockers parent description'
-GUEST=hjr
-MENU="{All Reports} /ticket r {} Login /login !L desktoponly"
-COLS="substr(tkt_uuid,1,10) || ' | ' || coalesce(nullif(status,''),'-') || ' | ' || coalesce(nullif(severity,''),'-') || ' | ' || coalesce(nullif(trim(tags),''),'-') || ' | ' || coalesce(nullif(title,''),'(untitled)')"
+GUEST=hjro
+MENU="{All Reports} /ext/tkt/plugin/report r {} Login /login !L desktoponly"
+TICKET="json_object('id',substr(tkt_uuid,1,10),'status',status,'severity',severity,'subsystem',subsystem,'tags',trim(coalesce(tags,'')),'title',title)"
 
 # color only on a terminal, and never when either no-color variable is set or the terminal is dumb
 colorful() { [ -z "${NO_COLOR:-}${NOCOLOR:-}" ] && [ "${TERM:-}" != dumb ] && [ -t "$1" ]; }
@@ -32,9 +32,23 @@ OUT_TTY=; if [ -t 1 ]; then OUT_TTY=1; fi
 
 # the name messages go out under; a script that sources tkt sets its own
 PROG=tkt
-die() { printf '%s%s:%s %s\n' "$E_RED" "$PROG" "$E_OFF" "$*" >&2; exit 1; }
+# now, in universal time to the millisecond, as libtkt.LogFormat stamps a record
+log_stamp() {
+  local t=${EPOCHREALTIME:-} ms=000
+  if [ -n "$t" ]; then ms=${t#*.}000; ms=${ms:0:3}; t=${t%.*}; else t=-1; fi
+  TZ=UTC printf '%(%Y-%m-%dT%H:%M:%S)T.%sZ' "$t" "$ms"
+}
+# a record on stderr as libtkt.LogFormat writes it, its json data compact when short, else indented below it
+log_rec() {
+  local level=$1 color=$2 msg=$3 data=${4-} name=tkt tail=
+  [ "$PROG" = tkt ] || name=tkt.$PROG
+  if [ -n "$data" ] && [ ${#data} -le 100 ]; then tail=" $data"
+  elif [ -n "$data" ]; then tail=$'\n'$(printf '%s' "$data" | jq . 2>/dev/null || printf '%s' "$data"); fi
+  printf '%s%s%s %s%-5s%s %s: %s%s\n' "$E_DIM" "$(log_stamp)" "$E_OFF" "$color" "$level" "$E_OFF" "$name" "$msg" "$tail" >&2
+}
+die() { log_rec ERROR "$E_RED" "$*"; exit 1; }
 # a malformed call, as against a request that fails: same message, exit 2
-misuse() { printf '%s%s:%s %s\n' "$E_RED" "$PROG" "$E_OFF" "$*" >&2; exit 2; }
+misuse() { log_rec ERROR "$E_RED" "$*"; exit 2; }
 # the output format from -f, --format or --json into fmt, default when none is given, and the other words into fmt_rest
 format_args() {
   local formats=$1 usage=$2 given
@@ -44,6 +58,7 @@ format_args() {
     case "$1" in
       --) fmt_rest+=("$@"); break ;;
       --json) given=json ;;
+      --markdown) given=markdown ;;
       -f|--format) [ $# -gt 1 ] || misuse "$1 needs a value; $usage"; given=$2; shift ;;
       --format=*) given=${1#*=} ;;
       *) fmt_rest+=("$1"); shift; continue ;;
@@ -63,9 +78,22 @@ cli_help() {
   esac
 }
 
-note() { printf '%s%s:%s %s\n' "$E_DIM" "$PROG" "$E_OFF" "$*" >&2; }
-# something the user must see that does not stop the command, all of it in red
-warn() { printf '%s%s: %s%s\n' "$E_RED" "$PROG" "$*" "$E_OFF" >&2; }
+note() { log_rec INFO "$E_DIM" "$*"; }
+# a path as the user would type it from here: relative under the working folder, else as given
+rel() { case "$1" in "$PWD"/*) printf '%s' "${1#"$PWD"/}" ;; *) printf '%s' "$1" ;; esac; }
+# a message, then the json it holds as its second argument
+note_json() { log_rec INFO "$E_DIM" "$1" "${2-}"; }
+# a compact json object of string values from key and value pairs, for a record's data; empty without jq
+log_json() {
+  have_jq || return 0
+  local args=()
+  while [ $# -ge 2 ]; do args+=(--arg "$1" "$2"); shift 2; done
+  jq -nc '$ARGS.named' "${args[@]}"
+}
+# detail shown only when TKT_LOG_LEVEL is debug
+debug() { case "${TKT_LOG_LEVEL:-}" in [Dd][Ee][Bb][Uu][Gg]) log_rec DEBUG "$E_DIM" "$1" "${2-}" ;; esac; }
+# something the user must see that does not stop the command
+warn() { log_rec WARNING "$E_YELLOW" "$*"; }
 
 # on a terminal, help shows each command's verbs in bold and its placeholders in cyan, with the env variables
 # the descriptions mention in yellow; the first line is bold. piped, it is plain text
@@ -166,6 +194,13 @@ help_render() {
       (if (($h.notes // []) | length) > 0 then "", ($h.notes[] | wrap($w)[]) else empty end)' | paint_help
 }
 
+# whether the plugin's main lists the command named in its help
+plugin_has_command() {
+  local entry
+  entry=$(plugin_entry main "$1") || return 1
+  TKT_DB=$REPO plugin_run "$entry" --help 2>/dev/null | jq -e --arg c "$2" 'any(.commands[]?; .name == $c)' >/dev/null 2>&1
+}
+
 # without jq the help stays json, with a warning; an answer that is not a json object prints as it is
 plugin_help() {
   local entry=$1 cli=$2 out
@@ -182,12 +217,23 @@ plugin_help() {
   fi
 }
 
+# the tickets a where clause picks, as a json array of their fields
+tickets() { sqlq "select coalesce(json_group_array(json($TICKET)),'[]') from (select * from ticket $1);"; }
+
+# a json array of records on stdin as the format asks: as it is for json, else a markdown table of the fields named
+listing() {
+  if [ "$fmt" = json ]; then cat; return; fi
+  jq -r --arg f "$1" '($f | split(" ")) as $k | select(length > 0) | def row: "| " + join(" | ") + " |";
+    ($k | row), ($k | map("---") | row),
+    (.[] | . as $r | $k | map($r[.] // "" | tostring | gsub("\\s+"; " ") | gsub("\\|"; "\\|") | if . == "" then "-" else . end) | row)' | paint
+}
+
 # on a terminal, highlight ids, status, and severity in rows, and headings in a shown ticket
 paint() {
   if [ -z "$PAINT" ]; then cat; return; fi
   local b=$'\033[1m' d=$'\033[2m' r=$'\033[31m' g=$'\033[32m' y=$'\033[33m' c=$'\033[36m' o=$'\033[0m'
   sed -E \
-    -e "s/^([0-9a-f]{10}) \\| /${b}\\1${o} | /" \
+    -e "s/^\\| ([0-9a-f]{10}) \\| /| ${b}\\1${o} | /" \
     -e "s/ \\| Open \\| / | ${g}Open${o} | /" \
     -e "s/ \\| WIP \\| / | ${y}WIP${o} | /" \
     -e "s/ \\| Closed \\| / | ${d}Closed${o} | /" \
@@ -202,30 +248,38 @@ usage() {
 tkt: a ticket tracker over fossil, with a mutable body.
 
   tkt init [--adopt] [--demo]           create or migrate the tracker; --demo also adds plugins' demo content
+  tkt init --serve [port=...]           init, then tkt serve
+  tkt init --build                      only build the plugins' images, which a plain init also does
   tkt new title=... [field=value...]    file a ticket, stdin is the description
-  tkt show <id>                         one ticket as markdown
-  tkt list [-f json|--json] [status=...] [tag=...] [parent=...]  one row per ticket, Open and WIP by default
-  tkt search <text>                     substring across titles, descriptions, comments
-  tkt todo [N] [--triage] [-f FMT]      the N newest open tickets, 10 by default; FMT is default, md, or json
+  tkt show <id> [--json]                one ticket as markdown
+  tkt list [--json] [status=...] [tag=...] [parent=...]  a table row per ticket, Open and WIP by default
+  tkt search <text> [--json]            substring across titles, descriptions, comments
+  tkt todo [N] [--triage] [--json]      the N newest open tickets, 10 by default
   tkt triage [N] [-f FMT]               todo, only the top severity present
   tkt edit <id>                         replace the description from stdin or $EDITOR
-  tkt comment <id>                      add a comment from stdin or $EDITOR
+  tkt comment <id> [as=bot:<nick>] [actor=<urn>]  add a comment from stdin or $EDITOR, as written by as, made by actor
   tkt tag <id> <tag...>|--clear         replace the tag set
   tkt block <id> <id...>|--clear        replace what the ticket waits on
   tkt parent <id> <id>|--clear          make the ticket a subtask of another, one level deep
-  tkt set <id> <field> [value...]       write one field, value from args or stdin
-  tkt close <id> [resolution=...]       close, stdin is the closing comment
+  tkt set <id> <field> [value...]|--clear  write one field, value from args or stdin
+  tkt close <id> [--cascade] [resolution=...]  close, stdin is the closing comment; --cascade closes its open subtasks too
   tkt clean [--force]                   purge closed tickets, asking first unless forced
-  tkt serve [port=...]                  web ui in the foreground, replacing any running one; opens a browser on a terminal, TKT_OPEN=0 to skip.
+  tkt serve [port=...]                  web ui, left running in the background, replacing any running one; prints tkt status --json
+                                        with the url and start's note; opens a browser on a terminal, TKT_OPEN=0 to skip.
                                         code fences are highlighted by prism, TKT_HIGHLIGHT=0 to leave it out;
                                         ```mermaid fences draw as diagrams on pages that have one, TKT_MERMAID=0 to leave it out.
                                         init stores both in the tracker for offline use, else pages load them from cdnjs
-  tkt start [port=...]                  the same web ui, left running in the background; prints its url and returns
-  tkt stop [--service <name>]           stop the server started by serve or start, or only that managed service
-  tkt status|stat|st [--json]           print the server url and pid, or fail
+  tkt serve --fg [port=...]             the same web ui in the foreground; Ctrl-C or tkt stop ends it
+  tkt start [port=...]                  serve, printing only the url
+  tkt stop [--service <name>] [--down]  stop the server started by serve or start, or only that managed service;
+                                        --down also removes their containers
+  tkt status|stat|st [--json|--markdown]  print the server url and pid, or fail
   tkt config [key.path]                 the config in effect as json, every layer merged; a dotted path prints that part, or null
+  tkt config set <key.path> <value>     write a setting into this tracker's config; a value that is not json is a string
   tkt config --plugins                  the plugins as tkt finds them, as json: the folders searched, each plugin's folder, state and entries
   tkt sql [--json] <query> | --schema   read-only sql, as markdown or json rows; stdin works too
+  tkt web <path> [--json] [caps=...]    one GET to a plugin page with no server, printing its body; read-only caps by default
+  tkt urn <urn> [--json] [caps=...]     what a urn names, as tkt web fetches the page the hub resolves it to
   tkt <plugin> [args...]                run an installed plugin on this tracker; tkt <plugin> help lists its verbs,
                                         and tkt plugins list names the installed ones
   tkt skill [install [--project]]       print or install the Claude Code skill
@@ -378,6 +432,35 @@ kv() {
   done
 }
 
+# each active plugin's ticket fields, as name and sqlite type, one per line
+plugin_fields() {
+  have_jq || return 0
+  config_json | jq -r '(.plugins // {}) as $p
+    | [$ARGS.positional[] | ($p[.].fields // {}) | to_entries[]
+       | select((.key | test("^[a-z][a-z0-9_]*$")) and ((.value.type // "TEXT") | test("^(TEXT|INTEGER|REAL)$")))
+       | "\(.key) \(.value.type // "TEXT")"]
+    | unique[]' --args $(plugin_active)
+}
+
+# the ticket table with the plugins' fields added after tkt's own columns; a name tkt's own table has is left out
+schema_fields() {
+  local add line f inb="" have=" " col='^  ([a-z_]+) '
+  add=$(plugin_fields)
+  while IFS= read -r line; do
+    [[ $line == "CREATE TABLE ticket("* ]] && inb=1
+    if [ -n "$inb" ] && [[ $line =~ $col ]]; then have+="${BASH_REMATCH[1]} "; fi
+    if [ -n "$inb" ] && [ "$line" = ");" ]; then
+      while IFS= read -r f; do
+        if [ -n "${f%% *}" ] && [[ $have != *" ${f%% *} "* ]]; then printf ',\n  %s' "$f"; fi
+      done <<<"$add"
+      printf '\n'
+      inb=""
+    fi
+    if [ -n "$inb" ] && [ "$line" = "  comment TEXT" ]; then printf '%s' "$line"; continue; fi
+    printf '%s\n' "$line"
+  done
+}
+
 schema() {
   cat <<'EOF'
 CREATE TABLE ticket(
@@ -407,7 +490,8 @@ CREATE TABLE ticketchng(
   login TEXT,
   username TEXT,
   mimetype TEXT,
-  icomment TEXT
+  icomment TEXT,
+  actor TEXT
 );
 CREATE INDEX ticketchng_idx1 ON ticketchng(tkt_id, tkt_mtime);
 EOF
@@ -450,6 +534,7 @@ set type_choices {
    Documentation
    Feature_Request
    Incident
+   Needs_Research
 }
 set priority_choices {
   Immediate
@@ -497,7 +582,7 @@ EOF
 view() {
   cat <<'EOF'
 <th1>
-html "<h2 id=\"ticket-title\">[htmlize $title]</h2>\n"
+html "<h2 id=\"rsrc-title\" class=\"content-title tkt-rsrc-title\" data-kind=\"ticket\"><span data-urn=\"urn:tkt:ticket:[string range $tkt_uuid 0 9]:title\">[htmlize $title]</span></h2>\n"
 </th1>
 <th1>
 # each row shows only when it has a value, so a sparse ticket stays short
@@ -514,14 +599,14 @@ proc field {name} {
 # tabler icons: one beside the ticket id copies it, and a row in the details card's footer moves around the ticket's relations
 set svg {<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"}
 set clip {<path d="M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2"/><path d="M9 3m0 2a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v0a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z"/>}
-# a card's label row, with collapse and copy controls floated right; the copy takes the markdown source, kept hidden in the card,
+# a card's label row, a bar: the label its handle, the collapse and copy controls far right; the copy takes the markdown source, kept hidden in the card,
 # or with no source, the card's text as shown
 proc card_head {label src {extra ""}} {
   upvar #0 svg svg clip clip
-  html "<div class=\"tkt-card-label\">$label<span class=\"tkt-card-ctl\">$extra"
+  html "<div class=\"tkt-card-label tkt-bar\"><span class=\"tkt-bar-handle\">$label</span><span class=\"tkt-bar-lhs\"><span class=\"tkt-bar-flhs\"></span></span><span class=\"tkt-bar-rhs\"><span class=\"tkt-bar-frhs tkt-card-ctl\">$extra"
   html "<a href=\"#\" class=\"tkt-fold\" aria-label=\"Collapse\">$svg class=\"tkt-fold-up\"><path d=\"M6 15l6 -6l6 6\"/></svg>$svg class=\"tkt-fold-down\"><path d=\"M6 9l6 6l6 -6\"/></svg></a>"
   html "<a href=\"#\" class=\"tkt-copy\" aria-label=\"Copy contents\">$svg class=\"tkt-clip\">$clip</svg>$svg class=\"tkt-clipped\">$clip<path d=\"M9 14l2 2l4 -4\"/></svg></a>"
-  html "</span></div>\n"
+  html "</span></span></div>\n"
   if {[string length $src] > 0} { html "<pre hidden class=\"tkt-card-src\">[htmlize $src]</pre>\n" }
 }
 set tid [string range $tkt_uuid 0 9]
@@ -549,16 +634,15 @@ if {[string length $pid] > 0} {
   }
   set nav "$nav<a href=\"$home/tktview/$pid\" aria-label=\"Up to parent\">$svg><path d=\"M17 11v6l-5 -4l-5 4v-6l5 -4z\"/></svg></a>"
 }
-set tg [string trim [field tags]]
-if {[string length $tg] > 0} {
-  set nav "$nav<a href=\"$home/rptview?title=Tagged+Tickets#tags=[httpize $tg]\" aria-label=\"Similar tickets\">$svg><path d=\"M3 8v4.172a2 2 0 0 0 .586 1.414l5.71 5.71a2.41 2.41 0 0 0 3.408 0l3.592 -3.592a2.41 2.41 0 0 0 0 -3.408l-5.71 -5.71a2 2 0 0 0 -1.414 -.586h-4.172a2 2 0 0 0 -2 2z\"/><path d=\"M18 19l1.592 -1.592a4.82 4.82 0 0 0 0 -6.816l-4.592 -4.592\"/><path d=\"M7 10h-.01\"/></svg></a>"
-}
 if {[anycap b]} {
-  set nav "$nav<a href=\"$home/attachadd?tkt=$tid&amp;from=[httpize /tktview/$tid]\" aria-label=\"Manage Attachments\">$svg><path d=\"M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5\"/></svg></a>"
+  set nav "$nav<a class=\"tkt-card-attach\" href=\"$home/attachadd?tkt=$tid&amp;from=[httpize /tktview/$tid]\" aria-label=\"Manage Attachments\">$svg><path d=\"M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5\"/></svg></a>"
 }
-set nav "$nav<a href=\"$home/tkthistory/$tid\" aria-label=\"History\">$svg><path d=\"M12 8l0 4l2 2\"/><path d=\"M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5\"/></svg></a><span class=\"tkt-ctl-sep\"></span>"
-html "<div class=\"tkt-card tkt-card-fields tkt-ticket\" data-tkt-id=\"$tid\">"
-card_head Details "" $nav
+set nav "$nav<a class=\"tkt-card-history\" href=\"$home/tkthistory/$tid\" aria-label=\"History\">$svg><path d=\"M12 8l0 4l2 2\"/><path d=\"M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5\"/></svg></a>"
+# the link to fossil's edit page, the same pencil as the other cards, shows in the controls, and a copy of it goes into the card's icon menu
+set pen "href=\"$home/tktedit/$tkt_uuid\" aria-label=\"Edit or Comment\">$svg><path d=\"M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4\"/><path d=\"M13.5 6.5l4 4\"/></svg></a>"
+set nav "$nav<a class=\"tkt-card-tktedit\" $pen<a $pen"
+html "<div class=\"tkt-card tkt-card-metadata tkt-ticket\" data-tkt-id=\"$tid\">"
+card_head Metadata "" $nav
 html "<div class=\"tkt-card-body\"><table class=\"label-value\">\n"
 # one related ticket per line, as in blocked by and subtasks: its linked title after a small status mark, a check when
 # closed, an x when open, a question mark for anything else. the status itself is the mark's hover hint
@@ -571,7 +655,7 @@ proc tktline {id status title} {
   } else {
     set mark {<path d="M8 8a3.5 3 0 0 1 3.5 -3h1a3.5 3 0 0 1 3.5 3a3 3 0 0 1 -2 3a3 4 0 0 0 -2 4"/><path d="M12 19l0 .01"/>}
   }
-  return "<div class=\"tkt-subtask tkt-ticket\" data-tkt-id=\"$id\"><span class=\"tkt-mark\" aria-label=\"[htmlize $status]\">$svg>$mark</svg></span><a class=\"tkt-tktitle\" href=\"$home/tktview/$id\">[htmlize $title]</a></div>\n"
+  return "<div class=\"tkt-subtask tkt-ticket\" data-tkt-id=\"$id\" data-urn=\"urn:tkt:ticket:$id\"><span class=\"tkt-mark\" data-tkt-field=\"Status\" aria-label=\"[htmlize $status]\">$svg>$mark</svg></span><a class=\"tkt-tktitle\" href=\"$home/tktview/$id\">[htmlize $title]</a></div>\n"
 }
 # a value with a small copy icon after it; the icon copies $copy, which may differ from what is shown
 proc copyable {shown copy label} {
@@ -580,23 +664,23 @@ proc copyable {shown copy label} {
 }
 row Ticket [copyable [htmlize $tkt_uuid] $tid "Copy ticket id"]
 set fi [field foundin]
-if {[string length $fi] > 0} { row "Found in" [copyable [htmlize $fi] $fi "Copy commit"] }
+if {[string length $fi] > 0} { row "Found in" [copyable [htmlize $fi] $fi "Copy where it was found"] }
 set v ""
 # each part links to the By State report, filtered to that value
 foreach f {status type severity} {
   set x [field $f]
   if {[string length $x] > 0} {
     if {[string length $v] > 0} { set v "$v &middot; " }
-    set v "$v<a href=\"$home/rptview?title=By+State#$f=[httpize $x]\">[htmlize $x]</a>"
+    set v "$v<a href=\"$home/ext/tkt/plugin/report/by-state#$f=[httpize $x]\" data-urn=\"urn:tkt:ticket:$tid:$f\">[htmlize $x]</a>"
   }
 }
 row State $v
 if {[field status] eq "Closed"} { row Resolution [htmlize [field resolution]] }
 set x [field subsystem]
-if {[string length $x] > 0} { row Subsystem "<a href=\"$home/rptview?title=By+State#subsystem=[httpize $x]\">[htmlize $x]</a>" }
+if {[string length $x] > 0} { row Subsystem "<a href=\"$home/ext/tkt/plugin/report/by-state#subsystem=[httpize $x]\">[htmlize $x]</a>" }
 set v ""
 foreach t [field tags] {
-  set v "$v<a href=\"$home/rptview?title=By+Tag#tag=[httpize $t]\">[htmlize $t]</a> "
+  set v "$v<a href=\"$home/ext/tkt/plugin/report/by-tag#tag=[httpize $t]\">[htmlize $t]</a> "
 }
 row Tags $v
 set v ""
@@ -617,34 +701,31 @@ query {SELECT substr(c.tkt_uuid,1,10) AS cid, c.status AS cstatus, c.title AS ct
 }
 row Subtasks $v
 html "</table></div>\n"
-# the card's footer holds its action buttons, on the right. it sits outside the body, so it stays out of a copy;
-# collapsing hides it with the body
-html "<div class=\"tkt-card-foot\">"
+# the card's footer holds its action buttons, on the right, and is hidden. it sits outside the body, so it stays out of a copy
+html "<div class=\"tkt-card-foot\" hidden>"
 html "<span class=\"tktActions\">"
 if {$status eq "Closed"} {
   html "<a class=\"button\" href=\"$home/tktedit/$tkt_uuid?status=Open&amp;resolution=Open\">Reopen</a>"
-} else {
-  html "<a class=\"button\" href=\"$home/tktedit/$tkt_uuid?status=Closed&amp;resolution=Fixed\">Close</a>"
 }
-html " <a class=\"button\" href=\"$home/tktedit/$tkt_uuid\">Edit or comment</a></span></div></div>\n"
+html "</span></div></div>\n"
 if {[info exists description] && [string length $description] > 0} {
-  html "<div class=\"tkt-card tkt-card-desc\">"
-  card_head Description $description
+  html "<div class=\"tkt-card tkt-card-rsrc\" id=\"card-rsrc\">"
+  card_head "Ticket Body" $description
   html "<div class=\"tkt-card-body\">\n"
   # th1 markdown returns {title body} and strips a leading heading into the title; the comment keeps it in the body
   html [lindex [markdown "<!-- -->\n\n$description"] 1]
   html "</div></div>\n"
 }
-query {SELECT datetime(tkt_mtime) AS xdate, coalesce(login,'') AS xwho,
-              coalesce(icomment,'') AS xcmt
+query {SELECT datetime(tkt_mtime) AS xdate, coalesce(login,'') AS xwho, tkt_rid AS xrid,
+              coalesce(icomment,'') AS xcmt, coalesce(actor,'') AS xactor, (SELECT uuid FROM blob WHERE rid=tkt_rid) AS xhash
          FROM ticketchng
         WHERE tkt_id=$tkt_id AND length(coalesce(icomment,'')) > 0
         ORDER BY tkt_mtime} {
   # the page script rewrites a data-utc span as '3 days ago', keeping the exact time as its hover hint
-  set xmeta "<span class=\"tkt-ago\" data-utc=\"$xdate\" aria-label=\"$xdate UTC\">$xdate</span>"
+  set xmeta "<span class=\"tkt-ago\" data-utc=\"$xdate\" data-tkt-field=\"Posted\" aria-label=\"$xdate UTC\">$xdate</span>"
   if {[string length $xwho] > 0} { set xmeta "[htmlize $xwho] &middot; $xmeta" }
-  html "<div class=\"tkt-card tkt-card-comment\">"
-  card_head "Comment <span class=\"tkt-card-meta\">$xmeta</span>" $xcmt
+  html "<div class=\"tkt-card tkt-card-comment\" id=\"comment-$xrid\" data-tkt-urn=\"urn:tkt:comment:[string range $xhash 0 9]\" data-tkt-author=\"[htmlize $xwho]\" data-tkt-actor=\"[htmlize $xactor]\">"
+  card_head "$svg class=\"tkt-card-icon\"><path d=\"M14 3v4a1 1 0 0 0 1 1h4\"/><path d=\"M5 12v-7a2 2 0 0 1 2 -2h7l5 5v4\"/><path d=\"M5 21h14\"/><path d=\"M5 18h14\"/><path d=\"M5 15h14\"/></svg>Comment: <span class=\"tkt-card-meta\">$xmeta</span>" $xcmt ""
   html "<div class=\"tkt-card-body\">\n"
   html [lindex [markdown "<!-- -->\n\n$xcmt"] 1]
   html "</div></div>\n"
@@ -661,7 +742,7 @@ newpage() {
     submit_ticket
   }
 </th1>
-<div class="tkt-card tkt-card-form"><div class="tkt-card-label">New ticket</div><div class="tkt-card-body tkt-form">
+<div class="tkt-card tkt-card-form"><div class="tkt-card-label tkt-bar"><span class="tkt-bar-handle">New ticket</span><span class="tkt-bar-lhs"><span class="tkt-bar-flhs"></span></span><span class="tkt-bar-rhs"><span class="tkt-bar-frhs tkt-card-ctl"></span></span></div><div class="tkt-card-body tkt-form">
 <label class="tkt-field"><span>Title</span><input type="text" name="title" value="$<title>"></label>
 <div class="tkt-field"><span>Triage</span><div class="tkt-fields">
 <label><span>Type</span><th1>combobox type $type_choices 1</th1></label>
@@ -670,7 +751,7 @@ newpage() {
 <label><span>Subsystem</span><th1>combobox subsystem $subsystem_choices 1</th1></label>
 </div></div>
 <label class="tkt-field"><span>Tags</span><input type="text" name="tags" value="$<tags>"><small>Space-separated.</small></label>
-<label class="tkt-field"><span>Found in</span><input type="text" name="foundin" value="$<foundin>"><small>The version or commit it was seen in.</small></label>
+<label class="tkt-field"><span>Found in</span><input type="text" name="foundin" value="$<foundin>"><small>The version, commit or file it was seen in.</small></label>
 <label class="tkt-field tkt-field-wide"><span>Description</span><textarea name="description" rows="16" wrap="virtual" class="wikiedit">$<description></textarea><small>Markdown: symptom, repro, cause, and what is owed.</small></label>
 <div class="tkt-form-buttons"><input type="submit" name="submit" value="Submit"><input type="submit" name="cancel" value="Cancel"></div>
 </div></div>
@@ -687,7 +768,7 @@ editpage() {
     submit_ticket
   }
 </th1>
-<div class="tkt-card tkt-card-form"><div class="tkt-card-label">Edit ticket</div><div class="tkt-card-body tkt-form">
+<div class="tkt-card tkt-card-form"><div class="tkt-card-label tkt-bar"><span class="tkt-bar-handle">Edit ticket</span><span class="tkt-bar-lhs"><span class="tkt-bar-flhs"></span></span><span class="tkt-bar-rhs"><span class="tkt-bar-frhs tkt-card-ctl"></span></span></div><div class="tkt-card-body tkt-form">
 <label class="tkt-field"><span>Title</span><input type="text" name="title" value="$<title>"></label>
 <div class="tkt-field"><span>State</span><div class="tkt-fields">
 <label><span>Status</span><th1>combobox status $status_choices 1</th1></label>
@@ -700,7 +781,7 @@ editpage() {
 <label><span>Subsystem</span><th1>combobox subsystem $subsystem_choices 1</th1></label>
 </div></div>
 <label class="tkt-field"><span>Tags</span><input type="text" name="tags" value="$<tags>"><small>Space-separated.</small></label>
-<label class="tkt-field"><span>Found in</span><input type="text" name="foundin" value="$<foundin>"><small>The version or commit it was seen in.</small></label>
+<label class="tkt-field"><span>Found in</span><input type="text" name="foundin" value="$<foundin>"><small>The version, commit or file it was seen in.</small></label>
 <label class="tkt-field tkt-field-wide"><span>Comment</span><textarea name="icomment" rows="8" wrap="virtual" class="wikiedit">$<icomment></textarea><small>Markdown, appended to the log.</small></label>
 <input type="hidden" name="username" value="$<username>">
 <label class="tkt-field tkt-field-wide"><span>Description</span><textarea name="description" rows="16" wrap="virtual" class="wikiedit">$<description></textarea><small>Markdown, replaced in place.</small></label>
@@ -735,7 +816,7 @@ github_branch() {
 # with a github url, Actions | Issues | Main links follow the theme toggle
 PRISM_CORE_SRI=sha384-MXybTpajaBV0AkcBaCPT4KIvo0FzoCiWXgcihYsw4FUkEz0Pv3JGV6tk2G8vJtDc
 PRISM_AUTOLOAD_SRI=sha384-Uq05+JLko69eOiPr39ta9bh7kld5PKZoU+fF7g0EXTAriEollhZ+DrN8Q/Oi8J2Q
-# fossil's own csp plus the prism host, so the autoloader can fetch grammars; $nonce is filled in by fossil per page
+# fossil's own csp plus the prism host, so the autoloader can fetch grammars; fossil fills in the nonce per page
 CSP="default-src 'self' data:; script-src 'self' 'nonce-\$nonce' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src * data:; frame-src 'self' http://localhost:* http://127.0.0.1:*; connect-src 'self' ws://localhost:* ws://127.0.0.1:*"
 
 # syntax highlighting is prism, deferred, with no theme: token colors live in the skin css for both themes.
@@ -767,7 +848,7 @@ chunks/mermaid-layout-tidy-tree.esm.min/chunk-H272UMWP.mjs sha384-wZ4Q0Re2eYifmO
 chunks/mermaid-layout-tidy-tree.esm.min/render-X6XP6GL3.mjs sha384-ZXjl1z6z/+JLIUIKG2DFHBb9G03eGz4D8YhXuffe9w9Sf/ME5qxWNQRCIfopYSXA"
 PRISM_LANGS='markup css clike javascript typescript jsx tsx c cpp csharp java kotlin scala groovy dart go rust swift
   python ruby php markup-templating perl lua r elixir erlang haskell ocaml zig nix tcl bash shell-session powershell
-  batch sql json yaml toml ini diff markdown docker makefile nginx graphql protobuf hcl regex latex'
+  batch sql json yaml toml ini diff markdown docker makefile nginx graphql protobuf hcl regex latex log'
 
 # true when the tracker holds a stored copy of this path
 stored() { [ "$(sqlq "select count(*) from unversioned where name=$(lit "$1") and hash is not null;" 2>/dev/null)" = 1 ]; }
@@ -832,13 +913,14 @@ mermaid_tags() {
 <script nonce="\$nonce">
 (function mermaidFences(){
   var h=document.documentElement, nodes=[], state=0, tidy='$(stored "$TIDY_PATH/mermaid-layout-tidy-tree.esm.min.mjs" && printf '$home/uv/%s' "$TIDY_PATH/mermaid-layout-tidy-tree.esm.min.mjs")';
-  // the base theme in nord, as ui.css uses it: mindmap branches take frost and aurora in turn, labelled in polar night
+  // the base theme coloured from the skin's --tkt-mermaid-* properties, so it follows the skin and its light or dark mode
   function theme(dark){
-    var fills=['#88c0d0','#a3be8c','#ebcb8b','#b48ead','#81a1c1','#d08770','#8fbcbb','#bf616a'], night='#2e3440';
-    var text=dark?'#d8dee9':night, v={darkMode:dark, fontFamily:getComputedStyle(document.body).fontFamily, fontSize:'14px',
-      background:dark?'#22272e':'#ffffff', primaryColor:dark?'#4c566a':'#d8dee9', primaryTextColor:dark?'#eceff4':night,
-      primaryBorderColor:dark?'#616e88':'#a7b1c2', lineColor:dark?'#616e88':'#a7b1c2', textColor:text};
-    fills.forEach(function(f,i){ v['cScale'+i]=f; v['cScalePeer'+i]=f; v['cScaleLabel'+i]=night; });
+    var cs=getComputedStyle(h), p=function(n){ return cs.getPropertyValue('--tkt-mermaid-'+n).trim(); };
+    var fills=p('fills').split(/\s+/).filter(Boolean), label=p('label'), line=p('line');
+    var v={darkMode:dark, fontFamily:getComputedStyle(document.body).fontFamily, fontSize:'14px',
+      background:p('bg'), primaryColor:p('node'), primaryTextColor:p('text'), secondaryColor:fills[0]||p('node'),
+      tertiaryColor:fills[1]||p('node'), primaryBorderColor:line, lineColor:line, textColor:p('text')};
+    fills.forEach(function(f,i){ v['cScale'+i]=f; v['cScalePeer'+i]=line; v['cScaleLabel'+i]=label; });
     return v;
   }
   function draw(list){
@@ -946,8 +1028,10 @@ skin_header() {
     var t=document.querySelector('table.report.sortable')||document.querySelector('table.report thead')&&document.querySelector('table.report thead').parentNode; if(!t||!t.tHead||!t.tBodies.length) return;
     // a table that filters itself, as a tabbed card does, opts out
     if(t.classList.contains('tkt-nofacets')) return;
-    var multi={tags:1,tag:1}, keys={status:1,severity:1,subsystem:1,type:1,priority:1,resolution:1,tags:1,tag:1};
-    var heads=[].map.call(t.tHead.rows[0].cells,function(h){return h.textContent.trim().toLowerCase();});
+    var multi={tags:1,tag:1,'#':1}, keys={status:1,severity:1,subsystem:1,type:1,priority:1,resolution:1,tags:1,tag:1};
+    // a header already renamed for show, as Ticket for #, is read back as its sql name
+    var SQL={ticket:'#',updated:'mtime'};
+    var heads=[].map.call(t.tHead.rows[0].cells,function(h){var n=h.textContent.trim().toLowerCase(); return SQL[n]||n;});
     var rows=[].slice.call(t.tBodies[0].rows);
     function parse(){ var f={}; location.hash.slice(1).split('&').forEach(function(p){ var i=p.indexOf('='); if(i>0) f[decodeURIComponent(p.slice(0,i))]=decodeURIComponent(p.slice(i+1).replace(/\+/g,' ')); }); return f; }
     // fossil pages carry a base href, so hash links must spell out the page path or they leave the page
@@ -966,7 +1050,7 @@ skin_header() {
         var a=document.createElement('a'), path=ps.slice(0,j+1).join('/');
         if(j<ps.length-1){
           a.className='tkt-facet'; a.setAttribute('data-k','prefix'); a.setAttribute('data-v',path); a.href='#'; a.title='pages under '+path+'/';
-        } else a.href='wiki?name='+encodeURIComponent(n).replace(/%2F/g,'/').replace(/%20/g,'+');
+        } else a.href=t.dataset.tktPageBase?t.dataset.tktPageBase+n.split('/').map(encodeURIComponent).join('/'):'wiki?name='+encodeURIComponent(n).replace(/%2F/g,'/').replace(/%20/g,'+');
         a.textContent=p; c.appendChild(a);
         if(j<ps.length-1){ var sep=document.createElement('span'); sep.className='tkt-crumb-sep'; sep.textContent='/'; c.appendChild(sep); }
       });
@@ -997,7 +1081,7 @@ skin_header() {
     function apply(){
       var f=parse(), ks=Object.keys(f);
       rows.forEach(function(r){
-        // a tags filter of several words, as the ticket view's similar-tickets link sends, matches any of them
+        // a tags or # filter of several words, as the similar-tickets link or a run's filed tickets send, matches any of them
         var ok=ks.every(function(k){
           if(k==='prefix'&&pi>=0) return !!r.cells[pi]&&r.cells[pi].textContent.trim().indexOf(f[k]+'/')===0;
           var i=heads.indexOf(k); if(i<0||!r.cells[i]) return false; var ws=words(r.cells[i],k);
@@ -1021,6 +1105,10 @@ skin_header() {
       if(!location.hash) apply();
     });
     window.addEventListener('hashchange',apply);
+    // arriving with a prefix that is itself a page's name opens that page; a facet clicked here still filters
+    var want=parse().prefix, at=want&&pi>=0&&rows.filter(function(r){ return !!r.cells[pi]&&r.cells[pi].textContent.trim()===want; })[0];
+    var leaf=at&&at.cells[pi].querySelector('a:not(.tkt-facet)');
+    if(leaf){ location.replace(leaf.href); return; }
     apply();
   }
   // zoom out and zoom in, as menu icons just left of the theme toggle; 10% a step from 70% to 160%, double-click either for 100%
@@ -1047,7 +1135,10 @@ skin_header() {
     a.href='#'; a.setAttribute('aria-label',name); a.setAttribute('aria-haspopup','true'); a.setAttribute('aria-expanded','false');
     if(icon){ var m=document.createElement('span'); m.className='tkt-menumask'; m.setAttribute('aria-hidden','true'); m.style.setProperty('--tkt-icon','url("'+icon+'")'); a.appendChild(m); }
     else a.textContent=name;
+    if(def&&def.getAttribute('data-ui-icon')) a.setAttribute('data-tkt-ui-icon',def.getAttribute('data-ui-icon'));
     nav.className='tkt-drop'; nav.title=name;
+    // tkt's own new ticket entry leads its group, so the group's first entry is the ticket form
+    items=items.filter(function(x){ return x.classList.contains('tkt-newli'); }).concat(items.filter(function(x){ return !x.classList.contains('tkt-newli'); }));
     items.forEach(function(x){
       var src=x.querySelector('a'); if(!src) return;
       var row=document.createElement('a'), text=document.createElement('span');
@@ -1090,19 +1181,49 @@ skin_header() {
       // a plugin entry naming one of tkt's sections leads that group; otherwise its plugin's entries are a section of their own
       var p=li.getAttribute('data-tkt-menu'), s=SECTIONS[li.getAttribute('data-tkt-section')];
       if(p&&s!=null){ groups[s].push({li:li,rank:-0.5}); return; }
+      // a plugin entry naming one of tkt's or fossil's own entries goes just before it, in its group
+      var b=p&&li.getAttribute('data-tkt-before'), at=null;
+      if(b) G.forEach(function(names,i){ names.forEach(function(n,j){ if(n.indexOf(b)===0) at={g:i,r:j-0.5}; }); });
+      if(at){ groups[at.g].push({li:li,rank:at.r}); return; }
       if(p){ if(!byName[p]) plugins.push(byName[p]=[]); byName[p].push({li:li,rank:byName[p].length}); return; }
       var a=li.querySelector('a'), l=a&&a.getAttribute('aria-label')||'', g=2, r=99;
       G.forEach(function(names,i){ names.forEach(function(n,j){ if(l.indexOf(n)===0){ g=i; r=j; } }); });
       groups[g].push({li:li,rank:r});
     });
-    Object.keys(drops).forEach(function(k){ groups[2].push({li:dropMenu(k,drops[k],defs[k]),rank:-1}); });
+    // a group marked last ends the menu, after everything else
+    Object.keys(drops).forEach(function(k){ groups[2].push({li:dropMenu(k,drops[k],defs[k]),rank:defs[k]&&defs[k].getAttribute('data-last')?999:-1}); });
     ul.classList.add('tkt-grouped');
     groups=groups.slice(0,1).concat(plugins,groups.slice(1));
     groups.filter(function(g){ return g.length; }).forEach(function(g,i){
       g.sort(function(x,y){ return x.rank-y.rank; });
-      if(i){ var sep=document.createElement('li'); sep.className='tkt-menusep'; sep.setAttribute('aria-hidden','true'); ul.appendChild(sep); }
       g.forEach(function(x){ ul.appendChild(x.li); });
     });
+    // the search icon stands alone on the left, set off from the rest by a small cube that links to the project docs
+    var lhs=document.createElement('ul'), tet=document.createElement('a'), s=ul.querySelector(':scope > li:has(> a[href$="/search"])');
+    lhs.className='mainmenu-lhs'; ul.classList.add('mainmenu-rhs');
+    tet.className='tkt-menutet'; tet.href='\$home/openwiki'; tet.setAttribute('aria-label','Project Docs');
+    tet.innerHTML='<svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.859 21.652l8.845 -8.949a.984 .984 0 0 0 0 -1.407l-8.845 -8.948a1.233 1.233 0 0 0 -1.718 0l-8.845 8.949a.984 .984 0 0 0 0 1.407l8.845 8.949a1.234 1.234 0 0 0 1.718 -.001z"/><path d="M2 12c.004 .086 .103 .178 .296 .246l8.845 2.632c.459 .163 1.259 .163 1.718 0l8.845 -2.632c.195 -.07 .294 -.156 .296 -.243"/><path d="M12 2.12v19.76"/></svg>';
+    if(s) lhs.appendChild(s);
+    ul.parentNode.insertBefore(lhs,ul); ul.parentNode.insertBefore(tet,ul);
+    tet.setAttribute('data-tkt-ui-icon', JSON.stringify({ name: 'poly-cube-spin-fast', size: 20, fit: 18, glow: 'bright hover', shade: 'pencil' }));
+    // where the ui plugin is loaded, a link naming a ui icon trades its own for it, resting still and played on hover
+    function uiIcons(){
+      var ui=window.tkt && window.tkt.ui;
+      if(!ui || !ui.icon) return;
+      [].forEach.call(document.querySelectorAll('header a[data-tkt-ui-icon], nav.tkt-drop a[data-tkt-ui-icon]'), function(a){
+        if(a.querySelector('.tkt-ui-icon')) return;
+        var o=JSON.parse(a.getAttribute('data-tkt-ui-icon')), name=o.name;
+        delete o.name;
+        if(a.closest('nav.tkt-drop')) o.size=16;
+        var mark=ui.icon(name, o);
+        if(mark.stop) mark.stop();
+        a.replaceChildren(mark);
+        a.addEventListener('mouseenter', function(){ if(mark.play) mark.play(); });
+      });
+    }
+    uiIcons();
+    if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', uiIcons);
+    window.addEventListener('load', uiIcons);
   }
   // report pages: the table and its filter bar go into a card titled with the report name, with the ticket view's card controls.
   // rows are uncolored, so a color key (fossil's own reports still have one) is dropped
@@ -1116,21 +1237,23 @@ skin_header() {
   // a card built in the page, for content fossil renders itself: the same label, collapse and copy controls as the
   // template's cards. returns the card and its empty body
   function makeCard(cls,title){
-    var card=document.createElement('div'), label=document.createElement('div'), body=document.createElement('div'), ctl=document.createElement('span');
-    card.className='tkt-card '+cls; label.className='tkt-card-label'; body.className='tkt-card-body'; ctl.className='tkt-card-ctl';
+    var card=document.createElement('div'), label=document.createElement('div'), body=document.createElement('div');
+    card.className='tkt-card '+cls; label.className='tkt-card-label tkt-bar'; body.className='tkt-card-body';
+    label.innerHTML='<span class="tkt-bar-handle"></span><span class="tkt-bar-lhs"><span class="tkt-bar-flhs"></span></span><span class="tkt-bar-rhs"><span class="tkt-bar-frhs tkt-card-ctl"></span></span>';
+    var ctl=label.querySelector('.tkt-card-ctl');
     ctl.innerHTML='<a href="#" class="tkt-fold" aria-label="Collapse">'+ICON+' class="tkt-fold-up"><path d="M6 15l6 -6l6 6"/></svg>'+ICON+' class="tkt-fold-down"><path d="M6 9l6 6l6 -6"/></svg></a>'
       +'<a href="#" class="tkt-copy" aria-label="Copy contents">'+ICON+' class="tkt-clip">'+CLIP+'</svg>'+ICON+' class="tkt-clipped">'+CLIP+'<path d="M9 14l2 2l4 -4"/></svg></a>';
-    label.appendChild(ctl); label.appendChild(document.createTextNode(title));
+    label.firstChild.textContent=title;
     card.appendChild(label); card.appendChild(body);
     return {card:card,body:body};
   }
   // fossil appends an 'Attachments:' heading and list after the ticket view. it becomes a card after the description:
   // each file links to its artifact, then who added it and when, then a download icon
   function attachCard(){
-    if(!document.querySelector('.tkt-card-fields')) return;
+    if(!document.querySelector('.tkt-card-metadata')) return;
     var h=[].filter.call(document.querySelectorAll('h2'),function(e){ return e.textContent.trim()==='Attachments:'; })[0]; if(!h) return;
     var ul=h.nextElementSibling; if(!ul||ul.tagName!=='UL') return;
-    var c=makeCard('tkt-card-attach','Attachments');
+    var c=makeCard('tkt-card-comment tkt-card-attach','Attachments');
     [].forEach.call(ul.children,function(li){
       var name=li.querySelector('a[href*="/artifact/"]'), dl=li.querySelector('a[href*="/attachdownload/"]'), when=li.querySelector('a[href*="timeline?c="]');
       if(!name) return;
@@ -1138,35 +1261,34 @@ skin_header() {
       row.className='tkt-attach'; row.appendChild(name);
       var meta=document.createElement('span'); meta.className='tkt-card-meta';
       if(who) meta.appendChild(document.createTextNode(who+(s?' · ':'')));
-      if(s){ var t=document.createElement('span'); t.className='tkt-ago'; t.setAttribute('data-utc',s); t.setAttribute('aria-label',s+' UTC'); t.textContent=s; meta.appendChild(t); }
+      if(s){ var t=document.createElement('span'); t.className='tkt-ago'; t.setAttribute('data-utc',s); t.setAttribute('data-tkt-field','Attached'); t.setAttribute('aria-label',s+' UTC'); t.textContent=s; meta.appendChild(t); }
       row.appendChild(meta);
       if(dl){ dl.className='tkt-inlineicon'; dl.setAttribute('aria-label','Download'); dl.innerHTML=ICON+'><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg>'; row.appendChild(dl); }
       c.body.appendChild(row);
     });
-    var cards=document.querySelectorAll('.tkt-card'), after=document.querySelector('.tkt-card-desc')||cards[1]||cards[0];
+    var cards=document.querySelectorAll('.tkt-card'), after=document.querySelector('.tkt-card-rsrc')||cards[1]||cards[0];
     after.parentNode.insertBefore(c.card,after.nextSibling);
     ul.remove(); h.remove();
   }
-  // after the ticket title, small icons that jump to its comments and its attachments, each with its count as the hint.
-  // a section the ticket does not have gets no icon; it runs after the title's capitalization, which rewrites its text
+  // after the ticket title, an icon that jumps to its attachments, their count as the hint; it runs after the title's capitalization, which rewrites its text
   function jumpLinks(){
-    var tt=document.getElementById('ticket-title'); if(!tt) return;
-    var cm=document.querySelectorAll('.tkt-card-comment'), at=document.querySelector('.tkt-card-attach'), parts=[];
+    var tt=document.querySelector('#rsrc-title[data-kind=ticket]'); if(!tt) return;
+    var at=document.querySelector('.tkt-card.tkt-card-attach'), parts=[];
+    var na=at?at.querySelectorAll('.tkt-attach').length:0;
     function n(k,w){ return k+' '+w+(k===1?'':'s'); }
-    if(cm.length){ cm[0].id='comments'; parts.push(['#comments','Jump to '+n(cm.length,'comment'),'<path d="M8 9h8"/><path d="M8 13h6"/><path d="M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12z"/>']); }
-    if(at){ at.id='attachments'; parts.push(['#attachments','Jump to '+n(at.querySelectorAll('.tkt-attach').length,'attachment'),'<path d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5"/>']); }
+    if(na){ at.id='attachments'; parts.push(['#attachments','Jump to '+n(na,'attachment'),'<path d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5"/>']); }
     if(!parts.length) return;
-    var s=document.createElement('small'); s.className='tkt-jumps';
+    var s=document.createElement('small'); s.className='content-jumps';
     // fossil pages carry a base href, so the jump links spell out this page's path
-    s.innerHTML=parts.map(function(p){ return '<span class="tkt-jump-sep">|</span><a href="'+location.pathname+location.search+p[0]+'" aria-label="'+p[1]+'">'+ICON+'>'+p[2]+'</svg></a>'; }).join('');
+    s.innerHTML=parts.map(function(p){ return '<span class="content-jump-sep">|</span><a href="'+location.pathname+location.search+p[0]+'" aria-label="'+p[1]+'">'+ICON+'>'+p[2]+'</svg></a>'; }).join('');
     tt.appendChild(s);
   }
   function reportCard(){
-    if(!/\/rptview/.test(location.pathname)) return;
+    if(!document.body.classList.contains('cpage-rptview')&&!document.querySelector('table.report.tkt-report-own')) return;
     var t=document.querySelector('table.report.sortable')||document.querySelector('table.report thead')&&document.querySelector('table.report thead').parentNode; if(!t) return;
     var key=[].filter.call(document.querySelectorAll('table.report'),function(k){ return k!==t&&!k.tHead; })[0];
     var bar=t.previousElementSibling&&t.previousElementSibling.classList.contains('tkt-filterbar')?t.previousElementSibling:null;
-    var c=makeCard('tkt-card-report',document.title.replace(/^[^:]*:\s*/,'')), body=c.body;
+    var c=makeCard('tkt-card-rsrc tkt-card-report',document.title.replace(/^[^:]*:\s*/,'')), body=c.body;
     if(key) key.remove();
     [].forEach.call(t.querySelectorAll('tbody tr[style]'),function(r){ r.style.backgroundColor=''; });
     t.parentNode.insertBefore(c.card,bar||t);
@@ -1187,7 +1309,7 @@ skin_header() {
       if(h!=='mtime'&&h!=='closed'&&h!=='created') return;
       [].forEach.call(t.tBodies[0].rows,function(r){
         var c=r.cells[i], s=c&&c.textContent.trim(), d=s&&new Date(s.replace(' ','T')+'Z'); if(!d||isNaN(d)) return;
-        c.innerHTML='<span hidden>'+s+'</span><span class="tkt-ago" aria-label="'+s+' UTC">'+ago(d)+'</span>';
+        c.innerHTML='<span hidden>'+s+'</span><span class="tkt-ago" data-tkt-field="'+{mtime:'Updated',closed:'Closed',created:'Created'}[h]+'" aria-label="'+s+' UTC">'+ago(d)+'</span>';
       });
     });
     // in a report that mixes open and closed tickets, a closed ticket's row is dimmed and its id and title struck through
@@ -1217,7 +1339,7 @@ skin_header() {
     });
     // left of each id, a fixed-width marker: a dim tree icon for a ticket with subtasks, a fainter bullet for the rest
     var hi=heads.indexOf('#');
-    if(hi>=0) fetch('ext/tkt/parents').then(function(r){ return r.ok?r.json():[]; }).then(function(s){
+    if(hi>=0) fetch('\$home/ext/tkt/parents').then(function(r){ return r.ok?r.json():[]; }).then(function(s){
       var P={}; s.forEach(function(x){ P[x]=1; });
       [].forEach.call(t.tBodies[0].rows,function(r){
         var c=r.cells[hi]; if(!c) return;
@@ -1235,6 +1357,9 @@ skin_header() {
     help: '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 16v.01"/><path d="M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483"/>',
     history: '<path d="M12 8l0 4l2 2"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/>',
     plus: '<path d="M12 5l0 14"/><path d="M5 12l14 0"/>',
+    attach: '<path d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5"/>',
+    checkin: '<path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M12 3l0 6"/><path d="M12 15l0 6"/>',
+    text: '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/><path d="M9 9l1 0"/><path d="M9 13l6 0"/><path d="M9 17l6 0"/>',
     code: '<path d="M7 8l-4 4l4 4"/><path d="M17 8l4 4l-4 4"/><path d="M14 4l-4 16"/>',
     reports: '<path d="M13 5h8"/><path d="M13 9h5"/><path d="M13 15h8"/><path d="M13 19h5"/><path d="M3 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M3 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/>',
     sql: '<path d="M12 6m-8 0a8 3 0 1 0 16 0a8 3 0 1 0 -16 0"/><path d="M4 6v6a8 3 0 0 0 16 0v-6"/><path d="M4 12v6a8 3 0 0 0 16 0v-6"/>',
@@ -1244,11 +1369,12 @@ skin_header() {
     tree: '<path d="M9 6h11"/><path d="M12 12h8"/><path d="M15 18h5"/><path d="M5 6v.01"/><path d="M8 12v.01"/><path d="M11 18v.01"/>'
   };
   var SUBLINKS=[
-    ['tkt-wikiall','list','All wiki pages'], ['tkt-wikinew','plus','New wiki page'], ['tkt-tktnew','plus','New ticket'], ['sml-new-thread','plus','New forum thread'],
-    ['sml-edit','edit',function(a){ return /rptedit/.test(a.href)?'Edit this report':'Edit this page'; }],
-    ['sml-help','help','Formatting help'], ['sml-history','history','Page history'], ['sml-raw','code','Report as a raw table'],
+    ['tkt-wikiall','list','All wiki pages'], ['tkt-wikinew','plus','New wiki page'], ['tkt-tktnew','plus','New ticket'], ['sml-new-ticket','plus','New ticket'], ['sml-new-thread','plus','New forum thread'],
+    ['sml-edit','edit',function(a){ return /rptedit/.test(a.href)?'Edit this report':/tktedit/.test(a.href)?'Edit this ticket':'Edit this page'; }],
+    ['sml-help','help','Formatting help'], ['sml-history','history',function(a){ return /tkthistory/.test(a.href)?'Ticket history':'Page history'; }], ['sml-raw','code','Report as a raw table'], ['sml-plaintext','text','As plain text'],
     ['sml-reports','reports','All reports'], ['sml-sql','sql','The report’s sql'], ['sml-all','list','All pages, removed ones too'],
-    ['sml-timeline','timeline','Forum timeline'], ['sml-advanced','adjust','Advanced timeline options'], ['sml-tree-view','tree','Files as a tree']
+    ['sml-timeline','timeline',function(a){ return /\/forum|[?&]y=f(&|$)/.test(a.href)?'Forum timeline':'Timeline'; }],
+    ['sml-attach','attach','Add an attachment'], ['sml-check-ins','checkin','Check-ins that name it'], ['sml-advanced','adjust','Advanced timeline options'], ['sml-tree-view','tree','Files as a tree']
   ];
   function subIcons(m){
     SUBLINKS.forEach(function(s){
@@ -1273,31 +1399,25 @@ skin_header() {
     var wn=document.body.classList.contains('cpage-wcontent')&&m.querySelector('a.sml-new');
     if(wn){ wn.textContent='New Page'; wn.classList.add('tkt-wikinew'); m.insertBefore(wn,m.firstChild); }
     // the wiki pages report stands in for fossil's page list, so it carries that list's new-page link too
-    if(/\/rptview/.test(location.pathname)&&/^Wiki Pages$/.test(document.title.replace(/^[^:]*:\s*/,''))&&!m.querySelector('a.tkt-wikinew')){
+    if(document.body.classList.contains('cpage-rptview')&&/^Wiki Pages$/.test(document.title.replace(/^[^:]*:\s*/,''))&&!m.querySelector('a.tkt-wikinew')){
       var np=document.createElement('a'); np.className='label tkt-wikinew'; np.textContent='New Page';
-      np.href=location.pathname.replace(/\/rptview$/,'/wikinew'); m.insertBefore(np,m.firstChild);
+      np.href=location.pathname.replace(/\/ext\/tkt\/plugin\/report\/[^\/]+$/,'/wikinew'); m.insertBefore(np,m.firstChild);
     }
     // the recent activity report leads with a new-ticket link
-    if(/\/rptview/.test(location.pathname)&&/^Recent Activity$/.test(document.title.replace(/^[^:]*:\s*/,''))&&!m.querySelector('a.tkt-tktnew')){
+    if(document.body.classList.contains('cpage-rptview')&&/^Recent Activity$/.test(document.title.replace(/^[^:]*:\s*/,''))&&!m.querySelector('a.tkt-tktnew')){
       var nt=document.createElement('a'); nt.className='label tkt-tktnew'; nt.textContent='New Ticket';
-      nt.href=location.pathname.replace(/\/rptview$/,'/tktnew'); m.insertBefore(nt,m.firstChild);
+      nt.href=location.pathname.replace(/\/ext\/tkt\/plugin\/report\/[^\/]+$/,'/tktnew'); m.insertBefore(nt,m.firstChild);
     }
     // the ticket main menu leads to the wiki's page list
     if(document.body.classList.contains('cpage-ticket')&&!m.querySelector('a.tkt-wikiall')){
       var tw=document.createElement('a'); tw.className='label tkt-wikiall'; tw.textContent='Wiki Pages';
-      tw.href=location.pathname.replace(/\/ticket$/,'/rptview?title=Wiki+Pages'); m.appendChild(tw);
-    }
-    // a wiki page's submenu leads back to the page list
-    if(document.body.classList.contains('cpage-wiki')&&!m.querySelector('a.tkt-wikiall')){
-      var all=document.createElement('a'); all.className='label tkt-wikiall'; all.textContent='All Pages';
-      all.href=(m.querySelector('a.sml-help')||{href:'/wikihelp'}).href.replace(/\/(wikihelp|wiki\?.*)$/,'/rptview?title=Wiki+Pages');
-      m.insertBefore(all,m.firstChild);
+      tw.href=location.pathname.replace(/\/ticket$/,'/ext/tkt/plugin/wiki'); m.appendChild(tw);
     }
     // fossil's wiki help knows nothing of tkt's diagrams and highlighting, so Help goes to tkt's formatting guide, which links back to it
     [].forEach.call(m.querySelectorAll('a[href$="/wikihelp"]'),function(h){ h.href=h.href.replace(/\/wikihelp$/,'/uv/help/formatting.md'); });
     subIcons(m);
     var shown=[].some.call(m.children,function(c){ return getComputedStyle(c).display!=='none'; });
-    if(document.querySelector('.tkt-card-fields')||!shown) m.classList.add('tkt-bare');
+    if(document.querySelector('.tkt-card-metadata')||!shown) m.classList.add('tkt-bare');
   }
   // page reload, a menu toggle left of the theme toggle: a page that follows something live, such as a running job,
   // carries a tkt-reload meta naming its period in seconds, and reloads that often while the toggle is on. the choice
@@ -1336,7 +1456,21 @@ skin_header() {
     });
     li.appendChild(b); li.appendChild(nav); ul.appendChild(li); dropToggle(b,nav);
   }
+  // every content area opens with a title heading, empty and hidden where the page has none of its own
+  function contentTitles(){
+    var main=/\/ext\/tkt\/plugin\/[^\/]+\/?$/.test(location.pathname)||!!document.querySelector('[data-tkt-subtitle-urn$=":/"]');
+    [].forEach.call(document.querySelectorAll('div.content'),function(c){
+      if(c.querySelector(':scope > h2.content-title')) return;
+      var h=document.createElement('h2'); h.className='content-title'; c.insertBefore(h,c.firstChild);
+      // a plugin's main view is titled by its page title, with an empty jumps row for its own links
+      if(main){
+        h.textContent=document.title.replace(/^[^:]*:\s*/,'');
+        var j=document.createElement('small'); j.className='content-jumps'; h.appendChild(j);
+      }
+    });
+  }
   document.addEventListener('DOMContentLoaded',function(){
+    contentTitles();
     zoomButtons();
     reloadToggle();
     displayMenu();
@@ -1347,7 +1481,7 @@ skin_header() {
     attachCard();
     // the details card's word-valued fields read in title case, with fossil's underscores as spaces. only text nodes change,
     // so tag links keep the stored value in their hrefs and the facet filter still matches
-    [].forEach.call(document.querySelectorAll('.tkt-card-fields table.label-value tr'),function(r){
+    [].forEach.call(document.querySelectorAll('.tkt-card-metadata table.label-value tr'),function(r){
       var k=r.cells[0]&&r.cells[0].textContent.trim().replace(/:$/,'');
       if(['State','Subsystem','Tags','Resolution'].indexOf(k)<0) return;
       var w=document.createTreeWalker(r.cells[1],NodeFilter.SHOW_TEXT), n;
@@ -1356,8 +1490,9 @@ skin_header() {
     // a ticket title that opens with a plain lowercase word gets a capital; one opening with an acronym, a name like
     // test_foo or foo.py, or anything else that is not just lowercase letters is left as written
     // (the page heading, and other tickets' titles shown on the page, such as the parent's)
-    [].forEach.call(document.querySelectorAll('#ticket-title, .tkt-tktitle'),function(e){
-      if(/^[a-z]+(?=[\s:,]|$)/.test(e.textContent)) e.textContent=e.textContent.charAt(0).toUpperCase()+e.textContent.slice(1);
+    [].forEach.call(document.querySelectorAll('#rsrc-title[data-kind=ticket] [data-urn], .tkt-tktitle'),function(e){
+      var w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT), n=w.nextNode();
+      if(n&&/^[a-z]+(?=[\s:,]|$)/.test(n.nodeValue)) n.nodeValue=n.nodeValue.charAt(0).toUpperCase()+n.nodeValue.slice(1);
     });
     jumpLinks();
     [].forEach.call(document.querySelectorAll('.tkt-ago[data-utc]'),function(e){
@@ -1378,6 +1513,7 @@ skin_header() {
   setTimeout(function(){ h.classList.remove('tkt-rich-wait'); },3000);
 })();
 </script>
+<link rel="icon" type="image/svg+xml" href="\$home/ext/tkt/favicon.svg">
 <link rel="stylesheet" href="\$home/builtin/skins/blitz/css.txt?mimetype=text/css">
 $prism$skin
 <header>
@@ -1399,14 +1535,18 @@ set tkt_v [setting tkt-site-logo]
 if {\$tkt_v ne ""} {set tkt_logo [tkt_sub \$tkt_v @HOME@ \$home]}
 set tkt_v [setting tkt-site-home]
 if {\$tkt_v ne ""} {set tkt_home [tkt_sub \$tkt_v "{project_name}" [htmlize \$project_name]]}
-html \$tkt_logo</th1><a class="tkt-home" href="\$home/rptview?title=Recent+Activity" aria-label="Recent Activity"><th1>html \$tkt_home</th1></a><span class="tkt-title-sep">|</span><span class="page-subtitle"><small><th1>if {\$title eq "View Ticket"} {set title "Ticket Detail"}
+set tkt_link "\$home/"
+set tkt_link_label "Home"
+set tkt_v [setting tkt-site-home-link]
+if {\$tkt_v ne ""} {set tkt_link [tkt_sub \$tkt_v @HOME@ \$home]}
+html "\$tkt_logo<a class=\"tkt-home\" href=\"\$tkt_link\" aria-label=\"\$tkt_link_label\">"</th1><th1>html \$tkt_home</th1></a><span class="tkt-title-sep">|</span><span class="page-subtitle"><small><th1>if {\$title eq "View Ticket"} {set title "Ticket Detail"}
 set tkt_sub [string first ": " \$title]
 if {\$tkt_sub < 0} {html [htmlize \$title]} else {html "[htmlize [string range \$title 0 [expr {\$tkt_sub - 1}]]]: <span id=\"page-subtitle\">[htmlize [string range \$title [expr {\$tkt_sub + 2}] end]]</span>"}</th1></small></span></h1>
     </div>
-    <nav class="mainmenu" title="Main Menu">
+    <nav class="mainmenu tkt-tray" title="Main Menu">
       <ul>
         <th1>
-          html "<li class='tkt-hb'><a id='hbbtn' href='\$home/sitemap' aria-label='Fossil Site Map'><svg class='tkt-fossil' viewBox='0 0 24 24' width='18' height='18' fill='currentColor' aria-hidden='true'><path d='M12.571 0c-.699.022-2.041.555-3.458 1.419C7.464 2.42 6.258 3.538 6.16 4.108c-.008.009-.019.014-.026.023-.563.746.203 2.277 1.711 3.414 1.408 1.063 2.958 1.397 3.617.832.518-.09 1.227-1.776 1.627-3.94.383-2.054.35-3.812-.045-4.214-.006-.02.001-.048-.01-.066-.069-.113-.23-.163-.463-.156zm-2.277 2.936c-.164.193-.329.383-.492.605-.217.296-.403.587-.568.866a5.705 5.705 0 00-.908-.432 14.052 14.052 0 001.785-.914c.067-.04.118-.084.183-.125zm.912 1.084c-.004.024-.01.043-.015.066a16.33 16.33 0 00-.227 1.78 6.106 6.106 0 00-.654-.674c.215-.241.436-.507.652-.801.093-.127.16-.246.244-.371zm-3.14 4.002c-.41-.075-.968 1.14-1.246 2.706-.276 1.566-.164 2.897.246 2.969.41.072.972-1.141 1.248-2.707.276-1.566.164-2.896-.248-2.968zm-5.56 2.708c-.072.032-.026.314.103.625.132.312.297.539.37.51.074-.031.025-.311-.104-.623-.13-.312-.295-.54-.37-.512zm-.602.506c-.035-.005-.061 0-.076.018-.062.067.083.298.322.512.24.215.483.332.545.265.06-.07-.084-.298-.324-.513-.18-.16-.361-.267-.467-.282zm-.224.684c-.118 0-.197.02-.205.058-.017.077.247.205.587.282.343.078.636.078.653.002.017-.08-.248-.204-.588-.284a2.163 2.163 0 00-.447-.058zm1.296.144c-.251.067-.235.954.036 1.98.27 1.03.695 1.81.945 1.745.25-.067.234-.954-.037-1.98-.271-1.03-.694-1.812-.944-1.745zm10.394.186c-.072-.031-.237.198-.369.51-.13.311-.178.59-.103.62.072.032.24-.197.369-.51.13-.31.178-.591.103-.62zm.61.504c-.105.015-.285.12-.463.281-.238.213-.382.445-.323.512.058.064.304-.057.541-.27.238-.213.38-.443.32-.508-.014-.016-.04-.02-.075-.015zm-7.625.593c-.34.035-.86.369-1.326.883-.621.686-.914 1.437-.652 1.672.261.237.978-.125 1.601-.81.621-.689.912-1.437.65-1.674-.065-.059-.16-.082-.273-.07zm7.85.092c-.119 0-.276.018-.446.057-.343.077-.607.202-.59.281.017.077.31.077.652 0 .34-.077.607-.202.588-.28-.008-.037-.087-.057-.205-.058zm-6.13.168a.15.15 0 00-.099.028c-.21.163.143.978.793 1.82.647.841 1.346 1.393 1.557 1.23.21-.16-.148-.977-.795-1.818-.567-.737-1.172-1.251-1.455-1.26zm4.557.043c-.267-.03-.843.36-1.387.96-.62.685-.966 1.386-.767 1.563.196.18.861-.232 1.482-.917.621-.686.964-1.385.768-1.565a.17.17 0 00-.096-.04zm-5.603.133c-.386.082-.48 1.2-.205 2.492.273 1.292.815 2.275 1.2 2.193.387-.081.481-1.2.208-2.49-.276-1.292-.815-2.279-1.203-2.195zm15.448 2.459c-.13-.055-.48.471-.78 1.174-.297.705-.432 1.323-.3 1.378.13.056.48-.47.777-1.173.297-.705.433-1.324.303-1.38zm-9.503.412c-.07.031-.024.31.105.621.132.312.298.542.367.514.072-.031.027-.31-.105-.621-.13-.312-.295-.543-.367-.514zm-.6.506c-.035-.005-.062 0-.078.017-.06.07.087.297.324.51.238.213.481.33.541.264.06-.067-.083-.297-.32-.51-.178-.158-.36-.266-.467-.281zm-.224.681c-.118 0-.195.019-.203.057-.017.079.245.204.585.283.343.077.636.077.653 0 .016-.077-.246-.204-.586-.281a2.133 2.133 0 00-.45-.059zm1.37.21c-.26 0-.476.75-.476 1.675s.215 1.676.477 1.676c.26 0 .478-.75.478-1.676 0-.926-.217-1.676-.478-1.676zm-5.175.333a.235.235 0 00-.133.045c-.294.216.04 1.17.744 2.13.703.962 1.514 1.564 1.807 1.35.295-.215-.035-1.171-.74-2.13-.617-.842-1.315-1.41-1.678-1.395zm13.02.522c-.105-.094-.601.297-1.105.873-.503.575-.824 1.119-.718 1.213.108.093.603-.298 1.107-.873.504-.576.825-1.12.717-1.213zm-11.014.443c-.113-.005-.194.019-.23.074-.144.223.46.875 1.353 1.453.89.58 1.73.872 1.875.649.146-.223-.46-.877-1.35-1.457-.667-.434-1.308-.704-1.648-.719zM8.73 20.451c-.266 0-.48.75-.48 1.675 0 .926.214 1.676.48 1.676s.482-.75.482-1.676c0-.925-.216-1.675-.482-1.675zm-3.644.06c-.072.031-.026.313.103.625.132.312.297.539.37.51.074-.031.025-.312-.104-.623-.13-.312-.295-.54-.37-.512zm14.296.477c-.368-.04-1.127.127-1.96.453-1.107.434-1.929.984-1.833 1.228.096.242 1.074.093 2.181-.342 1.11-.434 1.932-.985 1.836-1.23-.024-.06-.102-.096-.224-.11zm-14.898.029c-.035-.005-.061 0-.076.018-.062.067.082.298.322.511.24.216.483.333.545.266.06-.07-.084-.298-.324-.514-.18-.16-.362-.267-.467-.281zm-.223.685c-.118 0-.196.019-.205.057-.016.08.248.204.588.283.343.077.636.077.653 0 .016-.077-.248-.204-.588-.281a2.116 2.116 0 00-.448-.059zm1.29.047c-.114-.005-.194.019-.231.075-.144.223.461.875 1.353 1.453.89.58 1.731.871 1.875.648.147-.223-.46-.877-1.35-1.457-.666-.433-1.307-.704-1.648-.719zm6.628.09c-.865-.036-1.493.081-1.527.32-.046.317.98.73 2.289.92 1.311.19 2.415.087 2.46-.232.046-.317-.98-.73-2.292-.92a9.203 9.203 0 00-.93-.088z'/></svg></a></li>\\n"
+          html "<li class='tkt-hamburger'><a id='hbbtn' href='\$home/sitemap' aria-label='Fossil Site Map'><svg class='tkt-fossil' viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M7 21c0-6 2.5-12 9-18'/><path d='M7.3 17l-3.3-1.5'/><path d='M7.3 17l3.2-1'/><path d='M8 13.5l-3-2'/><path d='M8 13.5l3.5-1'/><path d='M9.4 10l-2.4-2.5'/><path d='M9.4 10l3.6-.5'/><path d='M11.5 7l-1.5-2.5'/><path d='M11.5 7l3 0'/></svg></a></li>\\n"
           builtin_request_js hbmenu.js
           # menu entries are collected here and drawn as icon buttons after the others, see below
           set once 1
@@ -1467,7 +1607,6 @@ skin_footer() {
     <div class="pull-right">
       <a href="https://fossil-scm.org/">Fossil $release_version</a>
     </div>
-    <span class="tkt-gentime shy">This page was generated in about <th1>puts [expr {([utime]+[stime]+1000)/1000*0.001}]</th1>s</span>
   </div>
 </footer>
 EOF
@@ -1533,28 +1672,27 @@ html .tkt-card table.label-value { border: 0; border-collapse: collapse; margin:
 html .tkt-card table.label-value td { border: 0; background-color: transparent; padding: 6px 4px; vertical-align: top; }
 html .tkt-card table.label-value tr + tr td { border-top: 1px solid #eceff2; }
 html .tkt-card table.label-value td.tktDspLabel { padding-right: 18px; text-align: left; font-weight: normal; color: #6a737d; }
-.tkt-card-fields .tkt-card-body { padding: 2px 12px; }
+.tkt-card-metadata .tkt-card-body { padding: 2px 12px; }
 html[data-theme=dark] .tkt-card table.label-value td { background-color: transparent; }
 html[data-theme=dark] .tkt-card table.label-value tr + tr td { border-top-color: #2a3038; }
 html[data-theme=dark] .tkt-card table.label-value td.tktDspLabel { color: #8b949e; }
 /* in the details card's label, the ticket's relation icons precede the card controls; a thin rule separates the two,
    and an end-of-series arrow shows dimmed */
 .tkt-card-ctl .tkt-off { display: inline-flex; color: #8a8f95; opacity: .35; cursor: default; }
-.tkt-card-ctl .tkt-ctl-sep { width: 1px; align-self: stretch; margin: 2px 4px; background-color: #d8dde2; }
-html[data-theme=dark] .tkt-card-ctl .tkt-ctl-sep { background-color: #30363d; }
 .tkt-clipped, .tkt-copied .tkt-clip { display: none; }
 /* the jump icons after the ticket title: small, muted, separated by thin bars; tips open below, rightward */
-#ticket-title small.tkt-jumps { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; vertical-align: middle; font-size: 16px; font-weight: normal; }
-.tkt-jumps .tkt-jump-sep { color: #c4cad0; }
-.tkt-jumps a { position: relative; display: inline-flex; color: #8a8f95; text-decoration: none; }
-.tkt-jumps a:hover { color: #3b5c6b; }
-.tkt-jumps svg { width: 18px; height: 18px; }
-.tkt-jumps a[aria-label]:hover::after {
+h2.content-title:empty { display: none; }
+h2.content-title small.content-jumps { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; vertical-align: middle; font-size: 16px; font-weight: normal; }
+.content-jumps .content-jump-sep { color: #c4cad0; }
+.content-jumps a { position: relative; display: inline-flex; color: #8a8f95; text-decoration: none; }
+.content-jumps a:hover { color: #3b5c6b; }
+.content-jumps svg { width: 18px; height: 18px; }
+.content-jumps a[aria-label]:hover::after {
   content: attr(aria-label); position: absolute; top: calc(100% + 4px); left: 0; z-index: 10; white-space: nowrap; pointer-events: none;
   padding: 3px 8px; border-radius: 4px; font-size: 12px; line-height: 1.4; color: #fff; background-color: #3a4048; }
-html[data-theme=dark] .tkt-jumps .tkt-jump-sep { color: #444c56; }
-html[data-theme=dark] .tkt-jumps a:hover { color: #79b8d6; }
-html[data-theme=dark] .tkt-jumps a[aria-label]:hover::after { color: #1b1f24; background-color: #d4d8de; }
+html[data-theme=dark] .content-jumps .content-jump-sep { color: #444c56; }
+html[data-theme=dark] .content-jumps a:hover { color: #79b8d6; }
+html[data-theme=dark] .content-jumps a[aria-label]:hover::after { color: #1b1f24; background-color: #d4d8de; }
 /* related tickets (blocked by, subtasks): one per line, a small dimmed status mark before the linked title, its status as the hover hint */
 .tkt-subtask + .tkt-subtask { margin-top: 2px; }
 .tkt-card-meta a { font-weight: normal; }
@@ -1595,20 +1733,38 @@ a.tkt-facet:hover { border-bottom-style: solid; }
 table.report td.tkt-closed, table.report td.tkt-closed a { text-decoration: line-through; }
 table.report tr.tkt-closedrow { opacity: 0.45; }
 table.report tr.tkt-closedrow:hover { opacity: 0.8; }
+html:not([data-theme=dark]) table.report tr.tkt-closedrow:not(:hover) { opacity: 0.62; }
 .tkt-crumbs .tkt-crumb-sep { margin: 0 0.3em; opacity: 0.5; }
 /* card: a rounded, labelled box. the ticket view puts its fields, the description, and each comment in one */
-.tkt-card { clear: both; margin: 0 0 1em; border: 1px solid #d8dde2; border-radius: 8px; }
+.tkt-card { clear: both; margin: 0 0 1em; border: 1px solid #c6ccd3; border-radius: 8px; }
+/* a bar: its handle, then a left and a right side, each with a slot pinned at its far edge */
+.tkt-bar { display: flex; align-items: center; gap: var(--tkt-bar-gap, 2px); }
+.tkt-bar-handle, .tkt-bar-lhs, .tkt-bar-rhs, .tkt-bar-flhs, .tkt-bar-frhs { display: inline-flex; align-items: center; gap: var(--tkt-bar-gap, 2px); }
+.tkt-bar-handle, .tkt-bar-rhs, .tkt-bar-flhs, .tkt-bar-frhs { flex: none; }
+.tkt-bar-lhs { flex: 1 1 auto; flex-wrap: wrap; min-width: min-content; }
+.tkt-bar-rhs { margin-left: auto; }
+.tkt-bar-flhs { order: -100; }
+.tkt-bar-frhs { order: 100; }
+:is(.tkt-bar-handle, .tkt-bar-flhs, .tkt-bar-frhs):empty { display: none; }
+/* a bar's collapse button stands off from whatever its right side shows ahead of it, behind one divider */
+.tkt-bar-rhs :not([hidden]) ~ :is(.tkt-fold, .tkt-subcard-fold), .tkt-bar-rhs > :not([hidden], :empty) ~ * > :is(.tkt-fold, .tkt-subcard-fold) { position: relative; margin-left: 9px; }
+.tkt-bar-rhs :not([hidden]) ~ :is(.tkt-fold, .tkt-subcard-fold)::before, .tkt-bar-rhs > :not([hidden], :empty) ~ * > :is(.tkt-fold, .tkt-subcard-fold)::before { content: ""; position: absolute; left: -5px; top: 2px; bottom: 2px; width: 1px; background: rgba(127, 127, 127, .35); }
+/* a card's label is a bar: its handle the icon and title, flowing as text, and its controls far right */
+.tkt-card-label { --tkt-bar-gap: .4em; }
+.tkt-card-label > .tkt-bar-handle { display: block; flex: 0 1 auto; min-width: 0; }
+.tkt-card-label > .tkt-bar-lhs > .tkt-card-meta { margin-left: 0; }
 .tkt-card-label { padding: 6px 12px; border-radius: 7px 7px 0 0; font-size: .85em; font-weight: 600; letter-spacing: .02em; color: #4a5560; background-color: #f3f5f7; border-bottom: 1px solid #d8dde2; }
 .tkt-card-meta { font-weight: normal; color: #7a838c; margin-left: .4em; }
 .tkt-card-body { padding: 4px 14px; }
 .tkt-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 12px; border-top: 1px solid #eceff2; }
 .tkt-card-foot .tktActions { margin: 0; margin-left: auto; }
+.tkt-card-foot[hidden] { display: none; }
 /* blitz link-buttons are 33px tall with 22px sides and heavy caps; keep the size of the text, trim the box around it */
 html a.button { height: auto; line-height: 1.5; padding: 4px 12px; font-weight: 600; letter-spacing: .04em; border-color: #d8dde2; }
 html a.button:hover { border-color: #b6bec6; }
 html[data-theme=dark] a.button:hover { border-color: #5a636e; }
 /* a report card: a table runs edge to edge, anything else keeps the card's padding */
-.tkt-card-report .tkt-card-body { overflow-x: auto; border-radius: 0 0 7px 7px; }
+.tkt-card-report .tkt-card-body { overflow-x: auto; border-radius: 0 0 5px 5px; }
 .tkt-card-report .tkt-card-body:has(> table, > form > table) { padding: 0; }
 .tkt-card-report table.report { width: 100%; margin: 0; border: 0; border-collapse: collapse; }
 .tkt-card-report .tkt-filterbar { margin: 8px 10px; }
@@ -1643,6 +1799,8 @@ html[data-theme=dark] a.tkt-rowedit[aria-label]:hover::after { color: #1b1f24; b
   content: attr(aria-label); position: absolute; left: calc(100% + 6px); top: 50%; transform: translateY(-50%); z-index: 10; white-space: nowrap; pointer-events: none;
   padding: 3px 8px; border-radius: 4px; font-size: 12px; line-height: 1.4; color: #fff; background-color: #3a4048; }
 html[data-theme=dark] .tkt-ago[aria-label]:hover::after { color: #1b1f24; background-color: #d4d8de; }
+/* a tip showing a bare value leads with its field's name, when data-tkt-field gives one */
+:is(.tkt-mark, .tkt-ago)[data-tkt-field][aria-label]:hover::after { content: attr(data-tkt-field) ": " attr(aria-label); }
 html[data-theme=dark] .tkt-card-foot { border-top-color: #2a3038; }
 /* icon tooltips: drawn from aria-label on hover, since native title tips are slow and absent in some browsers; right-anchored so they never overflow the page */
 .tkt-card-ctl > * { position: relative; }
@@ -1660,17 +1818,22 @@ html[data-theme=dark] .tkt-card-foot { border-top-color: #2a3038; }
 /* a plugin's tabler icon, from the cdn: masked so it takes the link color and sits like the inline svgs beside it */
 .mainmenu .tkt-menumask, nav.tkt-drop .tkt-menumask { display: inline-block; width: 18px; height: 18px; vertical-align: -0.3em; background-color: currentColor;
   -webkit-mask: var(--tkt-icon) center / contain no-repeat; mask: var(--tkt-icon) center / contain no-repeat; }
+header .mainmenu > ul > li > a > svg { width: 18px; height: 18px; }
+.mainmenu a[data-tkt-ui-icon] > * { vertical-align: middle; }
+/* a menu's ui icon centers on the row, where a middle alignment would rest it below */
+.mainmenu li > a[data-tkt-ui-icon] { display: flex; align-items: center; height: 21px; margin: -10px 0; }
 /* blitz pads each menu link 15px a side, made for words; icons sit closer */
 header .mainmenu li a { padding-left: 6px; padding-right: 6px; }
 .mainmenu li { position: relative; }
-.tkt-card-ctl > [aria-label]:hover::after, .mainmenu li > a[aria-label]:hover::after {
+.tkt-card-ctl > [aria-label]:hover::after, .mainmenu li > a[aria-label]:hover::after, .mainmenu a.tkt-menutet:hover::after {
   content: attr(aria-label); position: absolute; top: calc(100% + 4px); right: 0; z-index: 10; white-space: nowrap; pointer-events: none;
-  padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: normal; letter-spacing: 0; line-height: 1.4; color: #fff; background-color: #3a4048; }
+  padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: normal; letter-spacing: 0; text-transform: none; line-height: 1.4; color: #fff; background-color: #3a4048; }
 html[data-theme=dark] .tkt-card-ctl > [aria-label]:hover::after,
-html[data-theme=dark] .mainmenu li > a[aria-label]:hover::after { color: #1b1f24; background-color: #d4d8de; }
+html[data-theme=dark] .mainmenu li > a[aria-label]:hover::after,
+html[data-theme=dark] .mainmenu a.tkt-menutet:hover::after { color: #1b1f24; background-color: #d4d8de; }
 /* no tip over an open dropdown */
 .mainmenu li > a[aria-expanded=true]:hover::after { display: none; }
-.tkt-card-ctl { float: right; display: inline-flex; gap: 4px; }
+.tkt-card-ctl { display: inline-flex; gap: 4px; }
 .tkt-card-ctl a { display: inline-flex; color: #8a8f95; text-decoration: none; }
 .tkt-card-ctl a:hover { color: #3b5c6b; }
 .tkt-card-ctl svg { width: 16px; height: 16px; }
@@ -1678,8 +1841,9 @@ html[data-theme=dark] .mainmenu li > a[aria-label]:hover::after { color: #1b1f24
 .tkt-collapsed .tkt-fold-down { display: inline; }
 .tkt-collapsed .tkt-card-body, .tkt-collapsed .tkt-card-foot { display: none; }
 .tkt-collapsed .tkt-card-label { border-bottom: 0; border-radius: 7px; }
+.tkt-card-label svg.tkt-card-icon { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
 html[data-theme=dark] .tkt-card-ctl a:hover { color: #79b8d6; }
-html[data-theme=dark] .tkt-card, html[data-theme=dark] .tkt-card-label { border-color: #30363d; }
+html[data-theme=dark] .tkt-card, html[data-theme=dark] .tkt-card-label { border-color: #3d444d; }
 html[data-theme=dark] .tkt-card-label { background-color: #22272e; color: #c0c6cf; }
 html[data-theme=dark] .tkt-card-meta { color: #8b949e; }
 .tkt-filterbar { margin: 0 0 0.6em; padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; background-color: #f0f0f0; }
@@ -1687,56 +1851,76 @@ html[data-theme=dark] .tkt-card-meta { color: #8b949e; }
 .tkt-filterbar a { margin-right: 0.8em; }
 .tkt-filterbar a.tkt-clear { float: right; margin: 0; }
 tr.tkt-hide { display: none; }
-/* prism tokens; prism itself ships no theme here, so these are the whole palette */
-.token.comment, .token.prolog, .token.doctype, .token.cdata { color: #6a737d; font-style: italic; }
-.token.punctuation { color: #5c6370; }
-.token.property, .token.tag, .token.constant, .token.symbol, .token.deleted { color: #b3261e; }
-.token.boolean, .token.number { color: #9a5b00; }
-.token.selector, .token.attr-name, .token.string, .token.char, .token.builtin, .token.inserted { color: #1a7f37; }
-.token.operator, .token.entity, .token.url, .language-css .token.string, .style .token.string { color: #7a3e9d; }
-.token.atrule, .token.attr-value, .token.keyword { color: #0550ae; }
-.token.function, .token.class-name { color: #8250df; }
-.token.regex, .token.important, .token.variable { color: #b35900; }
-.token.important, .token.bold { font-weight: bold; }
+/* prism tokens in nord, its frost for structure and its aurora held back for values; light deepens each hue to read on white */
+.token.comment, .token.prolog, .token.doctype, .token.cdata { color: #677084; font-style: italic; }
+.token.punctuation { color: #5a6275; }
+.token.property, .token.tag, .token.constant, .token.symbol { color: #4b6c96; }
+.token.deleted { color: #984650; }
+.token.boolean, .token.number { color: #7c5c78; }
+.token.selector, .token.attr-name, .token.string, .token.char, .token.builtin, .token.inserted { color: #526e40; }
+.token.operator, .token.entity, .token.url, .language-css .token.string, .style .token.string { color: #4c6b85; }
+.token.atrule, .token.attr-value, .token.keyword { color: #426287; }
+.token.function, .token.class-name { color: #316c79; }
+.token.regex, .token.important, .token.variable { color: #7f6322; }
+.token.important, .token.bold { font-weight: 600; }
+.language-log .token.date, .language-log .token.time { color: #677084; }
+.language-log .token.level.debug { color: #677084; }
+.language-log .token.level.warning { color: #7f6322; }
+.language-log .token.level.error { color: #984650; }
+html[data-theme=dark] .language-log .token.date, html[data-theme=dark] .language-log .token.time, html[data-theme=dark] .language-log .token.level.debug { color: #7b88a1; }
+html[data-theme=dark] .language-log .token.level.warning { color: #ebcb8b; }
+html[data-theme=dark] .language-log .token.level.error { color: #bf616a; }
 .token.italic { font-style: italic; }
 html[data-theme=dark] pre, html[data-theme=dark] pre.verbatim { border: 1px solid #30363d; }
 /* pikchr draws in black on a transparent ground; in dark, invert it and turn the hues back so colored fills keep their color */
 html[data-theme=dark] svg.pikchr { filter: invert(1) hue-rotate(180deg); }
-html[data-theme=dark] .token.comment, html[data-theme=dark] .token.prolog, html[data-theme=dark] .token.doctype, html[data-theme=dark] .token.cdata { color: #8b949e; }
-html[data-theme=dark] .token.punctuation { color: #a9b1ba; }
-html[data-theme=dark] .token.property, html[data-theme=dark] .token.tag, html[data-theme=dark] .token.constant, html[data-theme=dark] .token.symbol, html[data-theme=dark] .token.deleted { color: #ff7b72; }
-html[data-theme=dark] .token.boolean, html[data-theme=dark] .token.number { color: #f0b660; }
-html[data-theme=dark] .token.selector, html[data-theme=dark] .token.attr-name, html[data-theme=dark] .token.string, html[data-theme=dark] .token.char, html[data-theme=dark] .token.builtin, html[data-theme=dark] .token.inserted { color: #7ee787; }
-html[data-theme=dark] .token.operator, html[data-theme=dark] .token.entity, html[data-theme=dark] .token.url { color: #d2a8ff; }
-html[data-theme=dark] .token.atrule, html[data-theme=dark] .token.attr-value, html[data-theme=dark] .token.keyword { color: #79c0ff; }
-html[data-theme=dark] .token.function, html[data-theme=dark] .token.class-name { color: #d2a8ff; }
-html[data-theme=dark] .token.regex, html[data-theme=dark] .token.important, html[data-theme=dark] .token.variable { color: #ffa657; }
-.mainmenu li.tkt-hb, .mainmenu li.tkt-themeli { float: right; }
+html[data-theme=dark] .token.comment, html[data-theme=dark] .token.prolog, html[data-theme=dark] .token.doctype, html[data-theme=dark] .token.cdata { color: #7b88a1; }
+html[data-theme=dark] .token.punctuation { color: #9aa5b8; }
+html[data-theme=dark] .token.property, html[data-theme=dark] .token.tag, html[data-theme=dark] .token.constant, html[data-theme=dark] .token.symbol { color: #81a1c1; }
+html[data-theme=dark] .token.deleted { color: #bf616a; }
+html[data-theme=dark] .token.boolean, html[data-theme=dark] .token.number { color: #b48ead; }
+html[data-theme=dark] .token.selector, html[data-theme=dark] .token.attr-name, html[data-theme=dark] .token.string, html[data-theme=dark] .token.char, html[data-theme=dark] .token.builtin, html[data-theme=dark] .token.inserted { color: #a3be8c; }
+html[data-theme=dark] .token.operator, html[data-theme=dark] .token.entity, html[data-theme=dark] .token.url { color: #8fbcbb; }
+html[data-theme=dark] .token.atrule, html[data-theme=dark] .token.attr-value, html[data-theme=dark] .token.keyword { color: #81a1c1; }
+html[data-theme=dark] .token.function, html[data-theme=dark] .token.class-name { color: #88c0d0; }
+html[data-theme=dark] .token.regex, html[data-theme=dark] .token.important, html[data-theme=dark] .token.variable { color: #ebcb8b; }
+.mainmenu li.tkt-hamburger, .mainmenu li.tkt-themeli { float: right; }
+/* an indicator lit like a lamp: its icon takes the lamp's color and glows, breathing slowly */
+.tkt-lamp-ready { --tkt-lamp: var(--tkt-status-ok, #a3be8c); font-weight: 600; }
+/* in the main menu a lamp glows in the menu's own text color */
+.mainmenu :is(.tkt-icon-lamp, .tkt-lamp-ready) { --tkt-lamp: currentColor; }
+:is(.tkt-icon-lamp, .tkt-lamp-ready) .tkt-menumask { background-color: var(--tkt-lamp, var(--tkt-status-bad, #bf616a)); }
+:is(.tkt-icon-lamp, .tkt-lamp-ready) :is(svg, .tkt-menumask), svg:is(.tkt-icon-lamp, .tkt-lamp-ready) { color: var(--tkt-lamp, var(--tkt-status-bad, #bf616a));
+  filter: drop-shadow(0 0 3px var(--tkt-lamp, var(--tkt-status-bad, #bf616a))); animation: tkt-icon-lamp 2.4s ease-in-out infinite; }
+@keyframes tkt-icon-lamp { 50% { filter: drop-shadow(0 0 6px var(--tkt-lamp, var(--tkt-status-bad, #bf616a))); } }
 .mainmenu li.tkt-themeli svg { vertical-align: -0.3em; }
 .mainmenu svg.tkt-sun { display: none; }
 html[data-theme=dark] .mainmenu svg.tkt-sun { display: inline; }
 html[data-theme=dark] .mainmenu svg.tkt-moon { display: none; }
-/* the fossil mark from simple-icons (cc0), drawn in the link color like the tabler icons beside it */
+/* a fern-fossil mark in tabler's stroke style, drawn in the link color like the tabler icons beside it */
 .mainmenu svg.tkt-fossil { vertical-align: -0.3em; }
 .mainmenu li.tkt-github { float: right; position: relative; }
 .mainmenu ul.tkt-grouped { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
 /* on a narrow screen the grouped menu may shrink and wrap onto a second row instead of running off the edge */
 header nav.mainmenu:has(ul.tkt-grouped) { flex: 0 1 auto; min-width: 0; }
 .mainmenu ul.tkt-grouped > li { float: none; }
-.mainmenu li.tkt-menusep { width: 1px; height: 18px; margin: 0 6px; padding: 0; background-color: #c4cad0; }
-.mainmenu li.tkt-menusep:hover { background-color: #c4cad0; }
-html[data-theme=dark] .mainmenu li.tkt-menusep, html[data-theme=dark] .mainmenu li.tkt-menusep:hover { background-color: #5c6570; }
+header nav.mainmenu:has(ul.mainmenu-rhs) { display: flex; align-items: center; }
+.mainmenu ul:is(.mainmenu-lhs, .mainmenu-rhs) { display: flex; align-items: center; margin: 0; padding: 0; }
+.mainmenu ul.mainmenu-lhs:empty, .mainmenu ul.mainmenu-lhs:empty + .tkt-menutet { display: none; }
+.mainmenu ul.mainmenu-lhs :is(svg, .tkt-menumask) { width: 18px; height: 18px; vertical-align: -0.15em; }
+.mainmenu .tkt-menutet { position: relative; display: inline-flex; margin: 0 6px; }
 .mainmenu li.tkt-github a#tkt-gh svg { vertical-align: -0.2em; }
-nav.tkt-ghdrop, nav.tkt-drop { display: none; position: absolute; right: 0; top: 100%; min-width: 8em; background-color: rgba(255,255,255,0.82); -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4); border: 2px solid #8a959c; border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.3); z-index: 20; }
-nav.tkt-ghdrop a, nav.tkt-drop a { display: block; padding: 10px 15px; white-space: nowrap; }
-nav.tkt-ghdrop a, nav.tkt-drop a, header .mainmenu li nav.tkt-drop a { color: #14232b; }
-nav.tkt-ghdrop a:hover, nav.tkt-drop a:hover, header .mainmenu li nav.tkt-drop a:hover { background-color: #d7e1e6; color: #000; }
-html[data-theme=dark] nav.tkt-ghdrop, html[data-theme=dark] nav.tkt-drop { background-color: rgba(13,17,23,0.8); border-color: #6e7681; box-shadow: 0 6px 18px rgba(0,0,0,0.7); }
-html[data-theme=dark] nav.tkt-ghdrop a, html[data-theme=dark] nav.tkt-drop a, html[data-theme=dark] header .mainmenu li nav.tkt-drop a { color: #f0f3f6; }
-html[data-theme=dark] nav.tkt-ghdrop a:hover, html[data-theme=dark] nav.tkt-drop a:hover, html[data-theme=dark] header .mainmenu li nav.tkt-drop a:hover { background-color: #30363d; color: #fff; }
-/* a grouped dropdown's rows are the entries' own icons followed by their names */
+/* a dropdown is a frosted panel hung just under its button: a hairline border, a soft shadow, rows inset as rounded pills */
+nav.tkt-ghdrop, nav.tkt-drop { display: none; position: absolute; right: 0; top: 100%; min-width: 11em; margin-top: 4px; padding: 4px; font-size: 13px; line-height: 20px; font-weight: normal; background-color: rgba(255,255,255,0.88); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4); border: 1px solid rgba(27,31,36,0.16); border-radius: 10px; box-shadow: 0 1px 2px rgba(27,31,36,0.08), 0 10px 28px rgba(27,31,36,0.18); z-index: 20; }
+nav.tkt-ghdrop a, nav.tkt-drop a, header .mainmenu li :is(nav.tkt-ghdrop, nav.tkt-drop) a { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 8px; border-radius: 6px; white-space: nowrap; text-decoration: none; color: #14232b; }
+nav.tkt-ghdrop a:hover, nav.tkt-drop a:hover, nav.tkt-drop a[aria-expanded=true], header .mainmenu li :is(nav.tkt-ghdrop, nav.tkt-drop) a:hover { background-color: rgba(27,31,36,0.08); color: #000; }
+html[data-theme=dark] nav.tkt-ghdrop, html[data-theme=dark] nav.tkt-drop { background-color: rgba(22,27,34,0.86); border-color: rgba(240,246,252,0.14); box-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 10px 28px rgba(0,0,0,0.6); }
+html[data-theme=dark] nav.tkt-ghdrop a, html[data-theme=dark] nav.tkt-drop a, html[data-theme=dark] header .mainmenu li :is(nav.tkt-ghdrop, nav.tkt-drop) a { color: #f0f3f6; }
+html[data-theme=dark] nav.tkt-ghdrop a:hover, html[data-theme=dark] nav.tkt-drop a:hover, html[data-theme=dark] nav.tkt-drop a[aria-expanded=true], html[data-theme=dark] header .mainmenu li :is(nav.tkt-ghdrop, nav.tkt-drop) a:hover { background-color: rgba(240,246,252,0.1); color: #fff; }
+/* a grouped dropdown's rows are the entries' own icons followed by their names; an icon sits dim until its row is pointed at */
 .mainmenu li.tkt-dropli { position: relative; }
-nav.tkt-drop a { display: flex; align-items: center; gap: 8px; }
+nav.tkt-drop a > :is(svg, .tkt-menumask) { flex: none; width: 16px; height: 16px; }
+nav.tkt-drop a:not(.tkt-lamp-ready, :hover, [aria-expanded=true]) > :is(svg, .tkt-menumask) { opacity: 0.65; }
 nav.tkt-drop a.tkt-disprow::after { content: attr(aria-label); }
 html td.tktDspValue { background-color: transparent; }
 li:has(> a[href$="modreq"]) { display: none; }
@@ -1752,7 +1936,7 @@ html[data-theme=dark] a, html[data-theme=dark] .content a, html[data-theme=dark]
 html[data-theme=dark] .submenu a, html[data-theme=dark] .submenu label, html[data-theme=dark] nav#hbdrop a,
 html[data-theme=dark] span.tktCommentLogin { color: #79b8d6; }
 html[data-theme=dark] .mainmenu ul { border-top-color: #30363d; }
-html[data-theme=dark] .mainmenu li a { color: #c0c6cf; }
+html[data-theme=dark] .mainmenu :is(li a, a.tkt-menutet) { color: #c0c6cf; }
 html[data-theme=dark] .mainmenu li.active a { color: #ffffff; }
 html[data-theme=dark] .mainmenu li:hover, html[data-theme=dark] nav#hbdrop a:hover { background-color: #2a3038; }
 html[data-theme=dark] nav#hbdrop { background-color: #22272e; border-color: #30363d; }
@@ -1778,6 +1962,30 @@ html[data-theme=dark] input[type=submit] { background-color: #3d6f8a; border-col
 html[data-theme=dark] .timelineSelected, html[data-theme=dark] .timelineSecondary, html[data-theme=dark] tr.timelineCurrent { background-color: #2a3038; }
 html[data-theme=dark] div.sidebox, html[data-theme=dark] div.divider { background-color: #22272e; color: #d4d8de; border-color: #30363d; }
 html[data-theme=dark] mark { background: #7a6a00; color: #fff; }
+/* the light theme: nord's snow storm greys over blitz's white, cards a shade lighter than the page */
+html:not([data-theme=dark]) body, html:not([data-theme=dark]) footer, html:not([data-theme=dark]) .middle { background-color: #e5e9f0; color: #2e3440; }
+html:not([data-theme=dark]) header { color: #3b4252; border-bottom-color: #d0d6e0; }
+html:not([data-theme=dark]) header h1 { color: #2e3440; }
+html:not([data-theme=dark]) header h1 small { color: #4c566a; }
+html:not([data-theme=dark]) :is(h1, h2, h3, h4) { color: #2e3440; }
+html:not([data-theme=dark]) :is(a, .content a, footer a, .report a, nav#hbdrop a, span.tktCommentLogin) { color: #2d5d7c; }
+/* forced, since the light link rule above carries an id's weight */
+html:not([data-theme=dark]) .mainmenu :is(li a, a.tkt-menutet) { color: #3b4252 !important; }
+html:not([data-theme=dark]) .mainmenu ul, html:not([data-theme=dark]) .submenu { border-color: #d0d6e0; }
+html:not([data-theme=dark]) :is(.mainmenu li:hover, nav#hbdrop a:hover, .submenu a:hover, .submenu label:hover) { background-color: #d8dee9; }
+html:not([data-theme=dark]) .tkt-card { background-color: #f4f6f9; border-color: #cdd4de; }
+html:not([data-theme=dark]) .tkt-card-label { background-color: #e5e9f0; color: #3b4252; border-bottom-color: #d0d6e0; }
+html:not([data-theme=dark]) .tkt-card table.label-value tr + tr td { border-top-color: #dde2ea; }
+html:not([data-theme=dark]) .tkt-card table.label-value td.tktDspLabel { color: #4c566a; }
+html:not([data-theme=dark]) :is(.section, .sectionmenu, nav#hbdrop, div.sidebox, div.divider, .tkt-filterbar, .report th) { background-color: #eceff4; border-color: #d0d6e0; color: #2e3440; }
+html:not([data-theme=dark]) :is(hr, blockquote, fieldset, table.report, table.tktDsp, table.diff, td, footer) { border-color: #d0d6e0; }
+html:not([data-theme=dark]) .report td { color: #2e3440; }
+html:not([data-theme=dark]) .report thead+tbody tr:hover { background-color: #e5e9f0 !important; }
+html:not([data-theme=dark]) :is(td.tktDspLabel, td.tktDescLabel, div.tktCommentHeader, code, kbd) { background-color: #e5e9f0; color: #2e3440; }
+html:not([data-theme=dark]) :is(pre, pre.verbatim, textarea, input[type=text], input[type=search], input[type=password], select) { background-color: #f8f9fb; color: #2e3440; border-color: #c2cad6; }
+html:not([data-theme=dark]) :is(.button, button, input[type=button], input[type=reset]) { background-color: #e5e9f0; border-color: #c2cad6; color: #2e3440 !important; }
+html:not([data-theme=dark]) input[type=submit] { background-color: #5e81ac; border-color: #5e81ac; color: #fff; }
+html:not([data-theme=dark]) :is(.timelineSelected, .timelineSecondary, tr.timelineCurrent) { background-color: #dde3ec; }
 /* /chat: fossil tints each sender's bubble with a pastel inline color meant for light text-on-light; in the dark theme use
    neutral surfaces instead, with your own messages a shade bluer. the toolbar buttons and the load-older legend follow the theme */
 body.chat fieldset { border: 0; padding: 0; margin: 0 0 .5em; }
@@ -1825,8 +2033,15 @@ div.forumPostBody { margin-bottom: .75em; }
 .forumpost-single-controls { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; }
 .forumpost-single-controls form { display: flex; gap: .4em; margin: 0; }
 .forumpost-single-controls input { margin: 0; }
+/* mermaid colours: the diagram script reads these, so a skin or theme restyles diagrams by overriding them */
+html { --tkt-mermaid-bg: #ffffff; --tkt-mermaid-node: #e5e9f0; --tkt-mermaid-text: #2e3440; --tkt-mermaid-line: #a7b1c2; --tkt-mermaid-label: #2e3440;
+  --tkt-mermaid-fills: #d6e6ec #dde8d4 #efe4c8 #e3d7e0 #d5dfea #ecd9cd #d4e6e4 #ead2d4; }
+html[data-theme=dark] { --tkt-mermaid-bg: #22272e; --tkt-mermaid-node: #3b4252; --tkt-mermaid-text: #d8dee9; --tkt-mermaid-line: #616e88; --tkt-mermaid-label: #e5e9f0;
+  --tkt-mermaid-fills: #3b5560 #465440 #5a5038 #4e4252 #3d4b5e #5a463b #3d5755 #5a3d40; }
 /* a mermaid label measured narrower than it draws overflows its node rather than being cut off */
 .tkt-mermaid foreignObject { overflow: visible; }
+/* inline a diagram is shrunk to fit a bounded box */
+.tkt-mermaid[data-processed] svg { max-height: min(28rem, 60vh); }
 .submenu form.tkt-search { display: inline-block; margin: 0; }
 .submenu form.tkt-search .searchForm { display: inline-flex; align-items: center; gap: .4em; margin: 0; padding: 0; text-align: left; }
 .submenu form.tkt-search input { margin: 0; }
@@ -1904,7 +2119,7 @@ ORDER BY tkt_mtime DESC');
 INSERT INTO r VALUES('Recently Closed', '', 'SELECT
   substr(tkt_uuid,1,10) AS ''#'',
   datetime(tkt_mtime) AS ''closed'',
-  resolution, severity, subsystem, tags, title
+  status, resolution, severity, subsystem, tags, title
 FROM ticket
 WHERE status=''Closed''
 ORDER BY tkt_mtime DESC LIMIT 100');
@@ -1915,6 +2130,13 @@ INSERT INTO r VALUES('Tagged Tickets', '', 'SELECT
 FROM ticket
 WHERE trim(coalesce(tags,'''')) <> ''''
 ORDER BY status=''Closed'', tkt_mtime DESC');
+INSERT INTO r VALUES('Tagged Wiki Pages', '', 'SELECT
+  page,
+  (SELECT group_concat(value, '' '') FROM json_each(meta, ''$.tags'')) AS tags,
+  mtime
+FROM fx_wiki_metadata
+WHERE json_array_length(meta, ''$.tags'') > 0
+ORDER BY page');
 INSERT INTO r VALUES('By State', '', 'SELECT
   substr(tkt_uuid,1,10) AS ''#'',
   datetime(tkt_mtime) AS ''mtime'',
@@ -1927,6 +2149,22 @@ INSERT INTO r VALUES('Wiki Pages', '', 'WITH w AS (
     count(*) OVER (PARTITION BY substr(comment,2)) AS edits,
     min(mtime) OVER (PARTITION BY substr(comment,2)) AS created
   FROM event WHERE type=''w'' AND substr(comment,1,1) IN (''+'','':'',''-'')
+)
+SELECT
+  page,
+  (SELECT size FROM blob WHERE rid=w.objid) AS ''size'',
+  edits AS ''edits'',
+  datetime(created) AS ''created'',
+  datetime(mtime) AS ''mtime''
+FROM w
+WHERE n=1 AND comment NOT LIKE ''-%''
+ORDER BY page');
+INSERT INTO r VALUES('Wiki Templates', '', 'WITH w AS (
+  SELECT substr(comment,2) AS page, comment, mtime, objid,
+    row_number() OVER (PARTITION BY substr(comment,2) ORDER BY mtime DESC) AS n,
+    count(*) OVER (PARTITION BY substr(comment,2)) AS edits,
+    min(mtime) OVER (PARTITION BY substr(comment,2)) AS created
+  FROM event WHERE type=''w'' AND substr(comment,1,1) IN (''+'','':'',''-'') AND substr(comment,2) LIKE ''templates/%''
 )
 SELECT
   page,
@@ -1966,8 +2204,8 @@ Fossil's own [markdown reference](/md_rules) covers the basics; this page covers
 | a wiki page | \`[Home](/wiki?name=Home)\` | spaces in names become \`+\` |
 | a ticket | \`[](9e66bb5bc7)\` | shows the hash; \`tkt\` rewrites a bare \`[9e66bb5bc7]\` into this form |
 | a ticket, with text | \`[the pid bug](/tktview/9e66bb5bc7)\` | |
-| a report | \`[Open](/rptview?title=Open+Tickets)\` | |
-| a filtered report | \`[serve](/rptview?title=By+Tag#tag=serve)\` | |
+| a report | \`[Open](/ext/tkt/plugin/report/open-tickets)\` | |
+| a filtered report | \`[serve](/ext/tkt/plugin/report/by-tag#tag=serve)\` | |
 
 A leading \`/\` is relative to the tracker. Reports can be linked but not embedded in a page.
 
@@ -2054,17 +2292,41 @@ old_guide_page() {
 }
 
 
+# in a git checkout, the tracker folder's .gitignore gains whichever of these lines it lacks: .tkt's runtime files, not its config or plugins
+GITIGNORE_LINES=('.tkt/*' '!.tkt/tkt.json' '!.tkt/plugins/' '.tkt.fossil-*')
+seed_gitignore() {
+  local f=$PROJECT_DIR/.gitignore line added=0
+  git -C "$PROJECT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+  for line in "${GITIGNORE_LINES[@]}"; do
+    [ -f "$f" ] && grep -qxF -- "$line" "$f" && continue
+    [ "$added" = 1 ] || [ ! -s "$f" ] || [ -z "$(tail -c1 "$f")" ] || printf '\n' >>"$f"
+    printf '%s\n' "$line" >>"$f"
+    added=1
+  done
+  [ "$added" = 0 ] || note "seeded $(rel "$f")"
+}
+
 verb_init() {
   command -v fossil >/dev/null || die 'fossil not found; see https://fossil-scm.org for install instructions'
-  local tmp adopt= demo=
+  local tmp adopt= demo= build= serve= sargs=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --adopt) adopt=1 ;;
       --demo) demo=1 ;;
-      *) misuse "unexpected argument: $1 (only --adopt and --demo)" ;;
+      --build) build=1 ;;
+      --serve) serve=1 ;;
+      port=*) sargs+=("$1") ;;
+      *) misuse "unexpected argument: $1 (only --adopt, --demo, --build, --serve and port=)" ;;
     esac
     shift
   done
+  [ -n "$serve" ] || [ ${#sargs[@]} = 0 ] || misuse "port= goes with --serve"
+  if [ -n "$build" ]; then
+    [ -z "$adopt$demo$serve" ] || misuse "--build takes none of --adopt, --demo or --serve"
+    [ -f "$REPO" ] || die "no tracker at $REPO; run tkt init first"
+    plugin_init "" build
+    return
+  fi
   if [ ! -f "$REPO" ]; then
     fossil init --admin-user "${TKT_USER:-${USER:-fossil}}" --project-name "$(basename "$PROJECT_DIR")" "$REPO" >&2
   elif [ -z "$adopt" ] && ! owned "$REPO"; then
@@ -2073,7 +2335,7 @@ verb_init() {
   # best effort: whatever goes wrong here, init carries on and pages fall back to the cdn
   ( store_assets ) || note "page scripts: storing them failed; pages load them from cdnjs"
   tmp=$(mktemp -d)
-  schema >"$tmp/schema"
+  schema | schema_fields >"$tmp/schema"
   common >"$tmp/common"
   view >"$tmp/view"
   newpage >"$tmp/new"
@@ -2083,6 +2345,7 @@ verb_init() {
   skin_footer >"$tmp/footer"
   skin_details >"$tmp/details"
   init_config
+  seed_gitignore
   old_paths
   old_plugins
   reports >"$tmp/reports"
@@ -2109,8 +2372,9 @@ verb_init() {
   old_guide_page
   fossil rebuild "$REPO" >/dev/null
   init_skill
-  note "ready at $REPO"
-  plugin_init "$demo"
+  note "ready at $(rel "$REPO")"
+  plugin_init "$demo" all
+  [ -z "$serve" ] || verb_serve ${sargs[@]+"${sargs[@]}"}
 }
 
 # the folders plugins are looked for in, in order: this tracker's own, then each one the search path names, colon-separated
@@ -2188,6 +2452,7 @@ plugin_off_words() { local names; names=$(plugin_off); printf '%s' "${names//$'\
 
 # installed plugins less the disabled ones: those whose menu, skin, actions, skill, init, pages and command are in use
 plugin_active() {
+  if [ -n "${PLUGIN_ACTIVE_CACHE:-}" ]; then printf '%s\n' "$PLUGIN_ACTIVE_CACHE"; return; fi
   local off name
   off=" $(plugin_off_words) "
   for name in $(plugin_list); do case "$off" in *" $name "*) ;; *) printf '%s\n' "$name" ;; esac; done
@@ -2205,13 +2470,17 @@ plugin_by_cli() {
 # true when the plugin named is installed but turned off
 plugin_disabled() { plugin_off | grep -qxF "$1"; }
 
-# a plugin's requires: each of its tools on PATH and each assert, a shell command, succeeding; a miss is a warning, or with strict a failure
+# a plugin's requires: each of its plugins active, each of its tools on PATH and each assert, a shell command, succeeding; a miss is a warning, or with strict a failure
 plugin_requires() {
   have_jq || return 0
-  local name=$1 spec strict tool cmd miss=()
+  local name=$1 spec strict tool cmd want active miss=()
   spec=$(config_json | jq -c --arg n "$name" '(.plugins // {})[$n].requires // empty | select(type == "object")')
   [ -n "$spec" ] || return 0
   strict=$(jq -r 'if .strict == null or .strict == false or .strict == 0 or .strict == "" then "" else "1" end' <<<"$spec")
+  active=" $(plugin_active | tr '\n' ' ') "
+  while IFS= read -r want; do
+    if [ -n "$want" ] && [[ "$active" != *" $want "* ]]; then miss+=("the $want plugin is not active"); fi
+  done < <(jq -r '.plugins // [] | .[]? | strings' <<<"$spec")
   while IFS= read -r tool; do
     if [ -n "$tool" ] && ! command -v "$tool" >/dev/null; then miss+=("$tool is not on PATH"); fi
   done < <(jq -r '.tools // [] | .[]? | strings' <<<"$spec")
@@ -2288,29 +2557,87 @@ plugin_home() {
   dir=$(plugin_dir "$1") && { [ -d "$dir/web" ] || [ -f "$dir/tkt.json" ]; } && printf '%s' "$dir"
 }
 
+# plugin_home's answer put in the variable named, read from what the scan kept so that no process is started
+plugin_home_var() {
+  local _v _e
+  plugin_scan
+  plugin_var _v "$2" || return 1
+  for _e in "${_v}_main" "${_v}_web" "${_v}_rpc"; do
+    if [ -n "${!_e:-}" ]; then printf -v "$1" '%s' "${!_e%/*}"; return 0; fi
+  done
+  _e=${!_v:-}
+  [ -n "$_e" ] && { [ -d "$_e/web" ] || [ -f "$_e/tkt.json" ]; } || return 1
+  printf -v "$1" '%s' "$_e"
+}
+
 # what to say of a plugin that is none of those
 plugin_missing() {
   printf 'plugin %s has no entry file: %s holds no %s with a supported extension (%s), nor a web folder or tkt.json' \
     "$1" "$(plugin_dir "$1")" "${PLUGIN_KINDS// /, }" "$PLUGIN_EXTS"
 }
 
+# each enabled plugin's events.py, one per line in the order the scan finds them, for libtkt's event sinks
+event_sinks() {
+  local name dir
+  for name in $(plugin_active); do
+    plugin_home_var dir "$name" || continue
+    [ ! -f "$dir/events.py" ] || printf '%s\n' "$dir/events.py"
+  done
+}
+
+# the longest merged config or plugin listing handed to an entry in its environment, well under what linux allows one string
+PLUGIN_HANDED_MAX=100000
+
+# the interpreter an entry file runs under, by its extension
+plugin_runner() {
+  case "$1" in
+    *.sh) echo bash ;;
+    *.micropy) echo micropython ;;
+    *.py) echo python3 ;;
+  esac
+}
+
 # run an entry file with the arguments after it, under what its extension names, telling it about tkt and about itself
 plugin_run() {
-  local entry=$1 runner dir
+  local entry=$1 runner dir concern= merged= listing=
   shift
+  # a python entry would otherwise run tkt config --plugins to find its event sinks and libtkt.plugins' folders
   case "$entry" in
-    *.sh) runner=bash ;;
-    *.micropy) runner=micropython ;;
-    *.py) runner=python3 ;;
+    *.py)
+      plugin_scan
+      TKT_PLUGIN_ROOTS=$(IFS=:; printf '%s' "${PLUGIN_HOMES[*]-}")
+      export TKT_PLUGIN_ROOTS
+      # the merged config and the plugin listing go to the entry too, which would otherwise run tkt again for each
+      if have_jq; then
+        local CONFIG_JSON_CACHE=${CONFIG_JSON_CACHE:-}
+        [ -n "$CONFIG_JSON_CACHE" ] || CONFIG_JSON_CACHE=$(config_json 2>/dev/null) || CONFIG_JSON_CACHE=
+        if [ -n "$CONFIG_JSON_CACHE" ]; then
+          merged=$CONFIG_JSON_CACHE
+          listing=$(plugin_json 2>/dev/null) || listing=
+        fi
+        # an environment string has a size limit of its own, so one too long is left for the entry to ask for
+        [ ${#merged} -lt "$PLUGIN_HANDED_MAX" ] || merged=
+        [ ${#listing} -lt "$PLUGIN_HANDED_MAX" ] || listing=
+      fi
+      [ "${TKT_EVENTS:-}" = 0 ] || export TKT_EVENT_SINKS="$(event_sinks)"
+      ;;
   esac
+  runner=$(plugin_runner "$entry")
   command -v "$runner" >/dev/null || die "$entry needs $runner, which is not on PATH"
   dir=$(dirname "$entry")
+  # a concern's entry runs as its plugin's, with TKT_CONCERN naming it
+  if [ -f "$dir/tkt.json" ] && [ -f "$(dirname "$dir")/tkt.json" ]; then
+    concern=$(basename "$dir")
+    dir=$(dirname "$dir")
+  fi
   # with PLUGIN_EXEC set the plugin replaces this process, so a signal sent to tkt, as tkt stop sends a service, reaches it
   if [ -n "${PLUGIN_EXEC:-}" ]; then
-    TKT_LIB=$TKT_FILE TKT_SELF=$(self_path) TKT_PLUGIN_NAME=$(basename "$dir") TKT_PLUGIN_DIR=$dir \
-      TKT_PLUGIN_URL=/ext/tkt/plugin/$(basename "$dir") exec "$runner" "$entry" "$@"
+    TKT_LIB=$TKT_FILE TKT_SELF=$(self_path) TKT_PLUGIN_NAME=$(basename "$dir") TKT_PLUGIN_DIR=$dir TKT_CONCERN=$concern \
+      TKT_MERGED_CONFIG=$merged TKT_FOUND_PLUGINS=$listing \
+      TKT_PLUGIN_URL=/ext/tkt/plugin/$(basename "$dir") PLUGIN_EXEC= exec "$runner" "$entry" "$@"
   fi
-  TKT_LIB=$TKT_FILE TKT_SELF=$(self_path) TKT_PLUGIN_NAME=$(basename "$dir") TKT_PLUGIN_DIR=$dir \
+  TKT_LIB=$TKT_FILE TKT_SELF=$(self_path) TKT_PLUGIN_NAME=$(basename "$dir") TKT_PLUGIN_DIR=$dir TKT_CONCERN=$concern \
+    TKT_MERGED_CONFIG=$merged TKT_FOUND_PLUGINS=$listing \
     TKT_PLUGIN_URL=/ext/tkt/plugin/$(basename "$dir") "$runner" "$entry" "$@"
 }
 
@@ -2338,9 +2665,11 @@ plugin_menu() {
       + "<li class=\"tkt-menuicon tkt-plugmenu\(if .shy == true then " shy" else "" end)\" data-tkt-menu=\"\($name | esc)\""
       + (if (.group | type) == "string" and (.group | test("^[a-z0-9-]+$")) then " data-tkt-group=\"\(.group)\"" else "" end)
       + (if (.section | type) == "string" and (.section | test("^[a-z]+$")) then " data-tkt-section=\"\(.section)\"" else "" end)
+      + (if (.before | type) == "string" then " data-tkt-before=\"\(.before | esc)\"" else "" end)
       + "><a href=\""
       + (if $url | startswith("/") then "$home" else "" end) + ($url | esc)
-      + "\" aria-label=\"\(.tooltip // $text | esc)\">"
+      + "\" aria-label=\"\(.tooltip // $text | esc)\""
+      + (if (.ui_icon | type) == "object" then " data-tkt-ui-icon=\"\(.ui_icon | @json | esc)\"" else "" end) + ">"
       + (if .icon then "<span class=\"tkt-menumask\" aria-hidden=\"true\" style=\"--tkt-icon: url(&quot;$home/uv/plugin/\($name | esc)/icons/\(.icon | esc).svg&quot;)\"></span>" else ($text | esc) end)
       + "</a></li>"
       + (if $cap != "" then "<th1>enable_output 1</th1>" else "" end)' --args $(plugin_active)
@@ -2353,6 +2682,8 @@ plugin_menu() {
     | "<li hidden class=\"tkt-menugroup\" data-tkt-group-def=\"\($g.k)\" data-label=\"\($v.label // $g.k | esc)\""
       + (if $v.icon then " data-icon=\"$home/uv/plugin/\($g.name | esc)/icons/\($v.icon | esc).svg\"" else "" end)
       + (if ($v.members | type) == "array" then " data-members=\"\($v.members | map(tostring) | join("|") | esc)\"" else "" end)
+      + (if ($v.ui_icon | type) == "object" then " data-ui-icon=\"\($v.ui_icon | @json | esc)\"" else "" end)
+      + (if $v.last == true then " data-last=\"1\"" else "" end)
       + "></li>"' --args $(plugin_active)
 }
 
@@ -2374,6 +2705,11 @@ plugin_skin() {
       + ([(.css // [])[]? | select(ok) | "<link rel=\"stylesheet\" href=\"\($base)\(.)\">"] | join(""))
       + ([(.js // [])[]? | select(ok) | "<script nonce=\"$nonce\" src=\"\($base)\(.)\" defer></script>"] | join(""))
       + (if $when != "" then "<th1>enable_output 1</th1>" else "" end)' --args "${names[@]}"
+  # a plugin's page tools, by convention its web/tools.js, on every page after the skin files
+  for name in "${names[@]}"; do
+    [ -f "$(plugin_home "$name")/web/tools.js" ] && printf '<script nonce="$nonce" src="$home/ext/tkt/plugin/%s/tools.js" defer></script>' "$name"
+  done
+  return 0
 }
 
 # the second tier of init links each plugin's main into the bin folder and runs its init against this tracker, carrying on past a failure
@@ -2419,19 +2755,36 @@ plugin_wiki() {
   [ "$1" != wiki ] || return 0
   home=$(plugin_home "$1") && [ -d "$home/wiki" ] || return 0
   plugin_active | grep -qxF wiki || { note "$1: wiki is off, its wiki pages skipped"; return 0; }
-  (TKT_DB=$REPO "$(self_path)" wiki seed "$home/wiki") >&2 </dev/null || note "$1: seeding its wiki pages failed"
+  (TKT_DB=$REPO TKT_EVENTS=0 "$(self_path)" wiki seed "$home/wiki") >&2 </dev/null || note "$1: seeding its wiki pages failed"
 }
 
-# with demo set, each plugin's init also gets --demo, and adds its demo content every time
+# the init phases a plugin declares in its tkt.json, among init, demo and build, as one line with a space each side
+plugin_phases() {
+  printf ' %s \n' "$(config_json | jq -r --arg n "$1" '(.plugins[$n].init // []) | join(" ")')"
+}
+
+# each plugin's init --build runs in the background beside the rest, or alone in mode build, and all are joined at the end
 plugin_init() {
-  local name entry shown rc failed=0 off demo=${1:+--demo}
+  local name entry shown rc failed=0 off demo=${1:+--demo} mode=$2 builds pid built=() bfailed=0 phases args
+  local CONFIG_JSON_CACHE PLUGIN_ACTIVE_CACHE
+  ! have_jq || CONFIG_JSON_CACHE=$(config_json)
+  PLUGIN_ACTIVE_CACHE=$(plugin_active)
   off=" $(plugin_off_words) "
+  builds=$(mktemp -d)
   for name in $(plugin_list); do
-    case "$off" in *" $name "*) note "init ${E_BOLD}$name${E_OFF}: disabled, skipped"; continue ;; esac
+    case "$off" in *" $name "*) [ "$mode" = build ] || note "init $name: disabled, skipped"; continue ;; esac
+    phases=$(plugin_phases "$name")
+    if [ "$mode" = build ]; then
+      case "$phases" in *" build "*) ;; *) continue ;; esac
+      entry=$(plugin_entry main "$name") && plugin_requires "$name" 2>/dev/null || continue
+      (TKT_DB=$REPO TKT_EVENTS=0 plugin_run "$entry" init --build) >"$builds/$name" 2>&1 </dev/null &
+      built+=("$name:$!")
+      continue
+    fi
     if ! entry=$(plugin_entry main "$name"); then
       # a plugin without a main has no init to run; one that is not there at all is broken
       if plugin_home "$name" >/dev/null; then plugin_icons "$name"; plugin_wiki "$name"; continue; fi
-      note "init ${E_BOLD}$name${E_OFF}: ${E_RED}failed${E_OFF}: $(plugin_missing "$name"), carrying on"
+      warn "init $name: failed: $(plugin_missing "$name"), carrying on"
       failed=$((failed + 1))
       continue
     fi
@@ -2442,32 +2795,55 @@ plugin_init() {
     esac
     plugin_icons "$name"
     if ! plugin_requires "$name"; then
-      note "init ${E_BOLD}$name${E_OFF}: ${E_RED}failed${E_OFF}: its strict requires are unmet, carrying on"
+      warn "init $name: failed: its strict requires are unmet, carrying on"
       failed=$((failed + 1))
       continue
     fi
-    note "init ${E_BOLD}$name${E_OFF}: $shown init${demo:+ $demo}"
+    # a plugin whose interpreter is missing has its init fail below, and no build to count beside that
+    case "$phases" in *" build "*)
+      if command -v "$(plugin_runner "$entry")" >/dev/null; then
+        (TKT_DB=$REPO TKT_EVENTS=0 plugin_run "$entry" init --build) >"$builds/$name" 2>&1 </dev/null &
+        built+=("$name:$!")
+      fi ;;
+    esac
+    args=
+    case "$phases" in *" demo "*) args=$demo ;; esac
+    case "$phases" in *" init "*) ;; *) [ -n "$args" ] || { plugin_wiki "$name"; continue; } ;; esac
+    debug "init $name" "$(log_json entry "$entry" link "$shown" verb "init${args:+ $args}")"
     rc=0
     # a subshell, so a plugin whose interpreter is missing fails alone and init carries on
-    (TKT_DB=$REPO plugin_run "$entry" init $demo) >&2 </dev/null || rc=$?
+    (TKT_DB=$REPO TKT_EVENTS=0 plugin_run "$entry" init $args) >&2 </dev/null || rc=$?
     plugin_wiki "$name"
     if [ "$rc" = 0 ]; then
-      note "init ${E_BOLD}$name${E_OFF}: ${E_GREEN}ok${E_OFF}"
-    elif [ "$rc" = 2 ]; then
-      # exit 2 is misuse: the plugin's command has no init verb, which is allowed
-      note "init ${E_BOLD}$name${E_OFF}: ${E_YELLOW}warning${E_OFF}: no init${demo:+ $demo} (exit 2), skipped"
+      note "init $name: ok"
     else
-      note "init ${E_BOLD}$name${E_OFF}: ${E_RED}failed (exit $rc)${E_OFF}, carrying on"
+      warn "init $name: failed (exit $rc), carrying on"
       failed=$((failed + 1))
     fi
   done
-  [ "$failed" = 0 ] || note "${E_RED}$failed plugin init(s) failed${E_OFF}; tkt itself is ready"
+  [ "$failed" = 0 ] || warn "$failed plugin init(s) failed; tkt itself is ready"
+  # every build runs to its end; one with nothing to build exits 0 and says nothing
+  for pid in ${built[@]+"${built[@]}"}; do
+    name=${pid%%:*}
+    rc=0
+    wait "${pid##*:}" || rc=$?
+    sed "s/^/build $name: /" "$builds/$name" >&2
+    if [ "$rc" = 0 ]; then
+      [ ! -s "$builds/$name" ] || note "build $name: ok"
+    else
+      warn "build $name: failed (exit $rc)"
+      bfailed=$((bfailed + 1))
+    fi
+  done
+  rm -rf "$builds"
+  [ "$bfailed" = 0 ] || die "$bfailed plugin build(s) failed"
 }
 
 verb_new() {
   need
   kv 'title type status severity priority subsystem tags foundin parent' "$@"
   [ -n "$kv_title" ] || die 'title is required'
+  kv_tags=$(echo ${kv_tags//,/ })
   local body foundin parent=
   if [ -n "$kv_parent" ]; then parent=$(resolve "$kv_parent"); fit_parent '' "$parent"; fi
   body=$(slurp)
@@ -2497,14 +2873,32 @@ verb_edit() {
   fx ticket set "$id" description "$body" mimetype text/x-markdown
 }
 
+# a comment's author without as: the bot whose job runs this, with the job as actor, else the web user behind the request, else the plugin that ran this
+signer() {
+  if [ -z "$kv_as" ] && [ -n "${TKT_BOT:-}" ]; then
+    kv_as=bot:$TKT_BOT
+    [ -n "$kv_actor" ] || kv_actor=${TKT_JOB:+urn:tkt:job:$TKT_JOB}
+  elif [ -z "$kv_as" ]; then
+    case "${FOSSIL_USER:-}" in '' | nobody | *[!A-Za-z0-9._@-]*) kv_as=${TKT_PLUGIN_NAME:+plugin:$TKT_PLUGIN_NAME} ;; *) kv_as=$FOSSIL_USER ;; esac
+  fi
+}
+
 verb_comment() {
   need
-  local id body
+  local id body kv_as= kv_actor=
   id=$(resolve "$1")
+  shift
+  kv "as actor" "$@"
+  case "$kv_as" in '' | [a-z]*:[A-Za-z0-9]*) ;; *) die "not an author: $kv_as (expected <kind>:<name>, as bot:diagrammer)" ;; esac
+  case "$kv_as" in *[!A-Za-z0-9:_-]*) die "not an author: $kv_as" ;; esac
+  case "$kv_actor" in '' | urn:tkt:[a-z]*:?*) ;; *) die "not an actor urn: $kv_actor (expected urn:tkt:<kind>:<id>, as urn:tkt:tool:openspec:propose)" ;; esac
+  case "$kv_actor" in *[!A-Za-z0-9:_/.-]*) die "not an actor urn: $kv_actor" ;; esac
+  signer
   body=$(slurp editor)
   [ -n "$body" ] || die 'nothing on stdin'
   safe "$body"
-  fx ticket set "$id" +icomment "$body" mimetype text/x-markdown
+  # the comment's login names who wrote it, and its actor the tool, bot or role that made it; the artifact's own user stays whoever ran this
+  fx ticket set "$id" icomment "$body" mimetype text/x-markdown ${kv_as:+login "$kv_as"} ${kv_actor:+actor "$kv_actor"}
 }
 
 # fossil drops an empty field value, so clearing writes a space
@@ -2517,7 +2911,7 @@ verb_tag() {
     tags=' '
   else
     if [ $# -gt 0 ]; then tags="$*"; else tags=$(slurp); fi
-    tags=$(echo $tags)
+    tags=$(echo ${tags//,/ })
     [ -n "$tags" ] || die 'no tags given; use --clear to empty the set'
   fi
   safe $tags
@@ -2580,7 +2974,7 @@ verb_set() {
   local id field value have
   id=$(resolve "$1")
   field=$2
-  [ -n "$field" ] || misuse 'usage: tkt set <id> <field> [value...]'
+  [ -n "$field" ] || misuse 'usage: tkt set <id> <field> [value...]|--clear'
   shift 2
   case "$field" in
     icomment|+icomment|comment) die 'use: tkt comment' ;;
@@ -2591,25 +2985,36 @@ verb_set() {
   esac
   have=" $(sqlq "select group_concat(name,' ') from pragma_table_info('ticket');") "
   case "$have" in *" $field "*) ;; *) die "unknown field: $field" ;; esac
+  if [ "${1:-}" = --clear ]; then fx ticket set "$id" "$field" ' '; return; fi
   if [ $# -gt 0 ]; then value="$*"; else value=$(slurp); fi
-  [ -n "$value" ] || die 'no value given'
+  [ -n "$value" ] || die 'no value given; use --clear to empty the field'
   safe "$value"
   fx ticket set "$id" "$field" "$value"
 }
 
 verb_close() {
   need
-  local id body
+  local id body a cascade= rest=() open sub kv_as= kv_actor=
+  for a in "$@"; do
+    case "$a" in --cascade) cascade=1 ;; *) rest+=("$a") ;; esac
+  done
+  set -- "${rest[@]}"
   id=$(resolve "$1")
   shift
   kv resolution "$@"
   body=$(slurp)
   safe "$kv_resolution" "$body"
+  open=$(sqlq "select substr(tkt_uuid,1,10) from ticket where trim(coalesce(parent,'')) = '$id' and status in ('Open','WIP');")
+  # with cascade its open subtasks close first, each with the same resolution; the comment is the parent's alone
+  if [ -n "$cascade" ]; then
+    for sub in $open; do fx ticket set "$sub" status Closed resolution "${kv_resolution:-Fixed}"; done
+    [ -z "$open" ] || note "closed $(echo $open | wc -w | tr -d ' ') subtask(s): $(echo $open)"
+    open=
+  fi
   fx ticket set "$id" status Closed resolution "${kv_resolution:-Fixed}"
-  [ -z "$body" ] || fx ticket set "$id" +icomment "$body" mimetype text/x-markdown
-  local open
-  open=$(sqlq "select count(*) from ticket where trim(coalesce(parent,'')) = '$id' and status in ('Open','WIP');")
-  [ "${open:-0}" = 0 ] || note "closed with $open open subtask(s); see: tkt show $id"
+  signer
+  [ -z "$body" ] || fx ticket set "$id" icomment "$body" mimetype text/x-markdown ${kv_as:+login "$kv_as"} ${kv_actor:+actor "$kv_actor"}
+  [ -z "$open" ] || note "closed with $(echo $open | wc -w | tr -d ' ') open subtask(s); see: tkt show $id; tkt close $id --cascade closes them too"
 }
 
 # purged artifacts go to fossil's graveyard, so a clean can be reverted with: tkt run purge undo <id>
@@ -2624,7 +3029,7 @@ verb_clean() {
   done
   hashes=$(sqlq "select b.uuid from blob b join ticketchng c on c.tkt_rid=b.rid join ticket t on t.tkt_id=c.tkt_id where t.status='Closed';")
   [ -n "$hashes" ] || { note 'no closed tickets'; return; }
-  sqlq "select $COLS from ticket where status='Closed' order by tkt_mtime desc;" | paint
+  tickets "where status='Closed' order by tkt_mtime desc" | fmt=default listing 'id status severity tags title'
   if [ -z "$force" ]; then
     [ -t 0 ] || die 'not a terminal; use: tkt clean --force'
     read -r -p 'purge these closed tickets? [y/N] ' ans || ans=
@@ -2636,12 +3041,17 @@ verb_clean() {
 
 verb_show() {
   need
-  local id
+  local fmt fmt_rest id
+  format_args 'default json' 'usage: tkt show <id> [-f default|json | --json]' "$@"
+  set -- ${fmt_rest[@]+"${fmt_rest[@]}"}
   id=$(resolve "$1")
+  local body="coalesce(nullif(trim(description),''),'(no description)') || coalesce((select group_concat(char(10) || char(10) || '---' || char(10) || char(10) || c.icomment, '') from ticketchng c where c.tkt_id=ticket.tkt_id and coalesce(c.icomment,'')!=''),'')"
+  if [ "$fmt" = json ]; then sqlq "select json_set($TICKET, '$.body', $body) from ticket where tkt_uuid like '$id%';"; return; fi
+  local meta="substr(tkt_uuid,1,10) || ' | ' || coalesce(nullif(status,''),'-') || ' | ' || coalesce(nullif(severity,''),'-') || ' | ' || coalesce(nullif(trim(tags),''),'-') || ' | ' || coalesce(nullif(title,''),'(untitled)')"
   local xb="'- ' || substr(b.tkt_uuid,1,10) || ' | ' || coalesce(nullif(b.status,''),'-') || ' | ' || coalesce(nullif(b.title,''),'(untitled)')"
   local xs="'- ' || substr(s.tkt_uuid,1,10) || ' | ' || coalesce(nullif(s.status,''),'-') || ' | ' || coalesce(nullif(s.title,''),'(untitled)')"
   sqlq \
-    "select '# ' || coalesce(nullif(title,''),'(untitled)') || char(10) || char(10) || $COLS || char(10) || char(10) || coalesce(nullif(trim(description),''),'(no description)') || coalesce((select group_concat(char(10) || char(10) || '---' || char(10) || char(10) || c.icomment, '') from ticketchng c where c.tkt_id=ticket.tkt_id and coalesce(c.icomment,'')!=''),'') from ticket where tkt_uuid like '$id%';" \
+    "select '# ' || coalesce(nullif(title,''),'(untitled)') || char(10) || char(10) || $meta || char(10) || char(10) || $body from ticket where tkt_uuid like '$id%';" \
     "select char(10) || '## Parent' || char(10) || char(10) || $xb from ticket t join ticket b on substr(b.tkt_uuid,1,10) = trim(t.parent) where t.tkt_uuid like '$id%';" \
     "select char(10) || '## Subtasks' || char(10) || char(10) || group_concat($xb, char(10)) from (select b.* from ticket t join ticket b on trim(b.parent) = substr(t.tkt_uuid,1,10) where t.tkt_uuid like '$id%' order by b.tkt_ctime) b having count(*) > 0;" \
     "select char(10) || '## Blocked by' || char(10) || char(10) || group_concat($xb, char(10)) from ticket t join ticket b on ' ' || coalesce(t.blockers,'') || ' ' like '% ' || substr(b.tkt_uuid,1,10) || ' %' where t.tkt_uuid like '$id%' having count(b.tkt_id) > 0;" \
@@ -2664,11 +3074,7 @@ verb_list() {
   esac
   [ -z "$kv_tag" ] || filter="$filter and ' '||coalesce(tags,'')||' ' like $(lit "% $kv_tag %")"
   [ -z "$kv_parent" ] || filter="$filter and trim(coalesce(parent,'')) = '$(resolve "$kv_parent")'"
-  if [ "$fmt" = json ]; then
-    sqlq "select coalesce(json_group_array(json_object('id',substr(tkt_uuid,1,10),'status',status,'severity',severity,'subsystem',subsystem,'tags',trim(coalesce(tags,'')),'title',title)),'[]') from (select * from ticket $filter order by tkt_mtime desc);"
-    return
-  fi
-  sqlq "select $COLS from ticket $filter order by tkt_mtime desc;" | paint
+  tickets "$filter order by tkt_mtime desc" | listing 'id status severity tags title'
 }
 
 SEV_RANK="case severity when 'Critical' then 0 when 'Severe' then 1 when 'Important' then 2 when 'Minor' then 3 else 4 end"
@@ -2676,9 +3082,9 @@ SEV_RANK="case severity when 'Critical' then 0 when 'Severe' then 1 when 'Import
 # the newest open tickets: short id, title, severity, subsystem. --triage keeps only the top severity present
 verb_todo() {
   need
-  local n=10 triage= fmt fmt_rest where sel q out
-  local use='usage: tkt todo [N] [--triage] [-f default|md|json | --json]'
-  format_args 'default md json' "$use" "$@"
+  local n=10 triage= fmt fmt_rest where
+  local use='usage: tkt todo [N] [--triage] [-f default|json | --json]'
+  format_args 'default json' "$use" "$@"
   set -- ${fmt_rest[@]+"${fmt_rest[@]}"}
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -2690,23 +3096,19 @@ verb_todo() {
   done
   where="status in ('Open','WIP')"
   [ -z "$triage" ] || where="$where and $SEV_RANK = (select min($SEV_RANK) from ticket where status in ('Open','WIP'))"
-  sel="substr(tkt_uuid,1,10) as id, coalesce(nullif(title,''),'(untitled)') as title, coalesce(nullif(severity,''),'-') as severity, coalesce(nullif(subsystem,''),'-') as subsystem"
-  q="select $sel from ticket where $where order by tkt_mtime desc, tkt_id desc limit $n;"
-  case "$fmt" in
-    default) printf '.mode list\n.headers off\n.separator " | "\n%s\n' "$q" | fossil sql -R "$REPO" | paint ;;
-    md) printf '.mode markdown\n%s\n' "$q" | fossil sql -R "$REPO" ;;
-    json) out=$(printf '.mode json\n%s\n' "$q" | fossil sql -R "$REPO"); printf '%s\n' "${out:-[]}" ;;
-  esac
+  tickets "where $where order by tkt_mtime desc, tkt_id desc limit $n" | listing 'id title severity subsystem'
 }
 
 verb_triage() { verb_todo --triage "$@"; }
 
 verb_search() {
   need
-  [ $# -gt 0 ] || misuse 'usage: tkt search <text>'
-  local pat
+  local use='usage: tkt search <text> [-f default|json | --json]' fmt fmt_rest pat
+  format_args 'default json' "$use" "$@"
+  set -- ${fmt_rest[@]+"${fmt_rest[@]}"}
+  [ $# -gt 0 ] || misuse "$use"
   pat=$(lit "%$*%")
-  sqlq "select $COLS from ticket where lower(coalesce(title,'') || ' ' || coalesce(description,'')) like lower($pat) or tkt_id in (select tkt_id from ticketchng where lower(coalesce(icomment,'')) like lower($pat)) order by tkt_mtime desc;" | paint
+  tickets "where lower(coalesce(title,'') || ' ' || coalesce(description,'')) like lower($pat) or tkt_id in (select tkt_id from ticketchng where lower(coalesce(icomment,'')) like lower($pat)) order by tkt_mtime desc" | listing 'id status severity tags title'
 }
 
 # one TKT_ variable from a .env beside the tracker, for a project-local default under the environment; the file is read, never sourced
@@ -2723,17 +3125,37 @@ dotenv_get() {
 
 dotenv_port() { dotenv_get TKT_PORT; }
 
-# every TKT_ variable in the .env as a json object, for the config to resolve against
-dotenv_json() {
-  local f=${DOTENV_FILE:-} name
-  [ -n "$f" ] && [ -f "$f" ] || { printf '{}'; return; }
-  sed -nE 's/^(export[[:space:]]+)?(TKT_[A-Za-z0-9_]+)=.*/\2/p' "$f" | sort -u | while IFS= read -r name; do
-    printf '%s\t%s\n' "$name" "$(dotenv_get "$name")"
-  done | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}'
+# something already listening on the port; this tracker's own server is stopped before this runs
+busy() { (exec 3<>"/dev/tcp/${2:-127.0.0.1}/$1") 2>/dev/null; }
+
+# where fossil listens behind the hub on linux, where containers reach the host at docker's bridge gateway, not its loopback; nothing elsewhere
+fossil_host() {
+  [ "$(uname -s)" = Linux ] && command -v docker >/dev/null 2>&1 || return 0
+  docker network inspect bridge --format '{{range .IPAM.Config}}{{.Gateway}} {{end}}' 2>/dev/null | tr ' ' '\n' | grep -m1 -E '^[0-9.]+$'
 }
 
-# something already listening on the port; this tracker's own server is stopped before this runs
-busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+# fossil's own port behind the hub, an offset from tkt's port; only the hub's ingress reaches it
+FOSSIL_OFFSET=9016
+
+# whether a port's http answers with anything but a gateway error, as the hub's ingress does once it reaches fossil
+proxies() {
+  local line
+  line=$(exec 3<>"/dev/tcp/127.0.0.1/$1" && printf 'HEAD / HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && head -n 1 <&3) 2>/dev/null || return 1
+  case "$line" in 'HTTP/'*' 50'[234]*|'') return 1 ;; esac
+}
+
+# the hub on tkt's port, fossil behind it: only the omnibus, with the hub service enabled and docker to run it
+hub_fronts() {
+  omnibus && command -v docker >/dev/null 2>&1 || return 1
+  local name
+  for name in "$@"; do [ "$name" != hub ] || return 0; done
+  return 1
+}
+
+# the address a running server is reached at, on tkt's port whether the hub or fossil holds it
+server_url() {
+  printf 'http://localhost:%s/ticket' "$1"
+}
 
 # a pid file named in the config, relative to the project folder, else the default under .tkt
 service_file() {
@@ -2748,60 +3170,88 @@ server_paths() {
   PID_FILE=$(service_file "$f" "$TKT_DIR/tkt.pid")
 }
 
-# port= on the command line, else TKT_PORT in the environment, else TKT_PORT in .env beside the tracker, else services.tkt.port in the config, else 9080
+# port= on the command line, else TKT_PORT in the environment, else TKT_PORT in .env beside the tracker, else services.tkt.port in the config, else 3333
 port_of() {
   kv port "$@"
   local at=${kv_port:-${TKT_PORT:-$(dotenv_port)}}
-  [ -n "$at" ] || at=$(cfg services.tkt.port 9080) || exit 1
+  [ -n "$at" ] || at=$(cfg services.tkt.port 3333) || exit 1
   case "$at" in ''|*[!0123456789]*) die "not a port: $at" ;; esac
   printf '%s' "$at"
 }
 
-# the pid file holds a pid and port, trusted only while that pid is still this tracker's fossil server
+# the pid file holds a pid, the port, and fossil's own port, trusted only while that pid is still this tracker's fossil server
 running() {
-  local pid port
-  [ -f "$PID_FILE" ] && read -r pid port <"$PID_FILE" || return 1
+  local pid port _
+  [ -f "$PID_FILE" ] && read -r pid port _ <"$PID_FILE" || return 1
   case "$pid" in ''|*[!0123456789]*) return 1 ;; esac
   ps -p "$pid" -o command= 2>/dev/null | grep -qF -- "server $REPO" || return 1
   printf '%s %s' "$pid" "$port"
+}
+
+# the port fossil itself listens on, hidden behind the hub or not, for a service started apart from tkt start
+fossil_port() {
+  local pid port fossil
+  running >/dev/null && read -r pid port fossil <"$PID_FILE" || return 0
+  printf '%s' "${fossil:-$port}"
 }
 
 # stops tkt's own server, then the other services, last first; false when tkt's own server was not running
 halt() {
   local pid port rc=0
   read -r pid port <<<"$(running)"
+  # first, so the serve whose fossil this ends leaves the services to this start, which may start new ones
+  rm -f "$PID_FILE"
   if [ -z "$pid" ]; then
     rc=1
   else
     end_pid "$pid"
     note "stopped the server on port $port (pid $pid)"
   fi
-  rm -f "$PID_FILE"
   services_down
   return $rc
 }
 
-# end one process, politely and then not
+# end processes, politely and then not; they are signalled together and share one wait
 end_pid() {
-  local n=0
-  kill "$1" 2>/dev/null || return 0
-  while kill -0 "$1" 2>/dev/null && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
-  kill -9 "$1" 2>/dev/null || true
+  local n=0 pid live
+  [ $# -gt 0 ] || return 0
+  kill "$@" 2>/dev/null || true
+  while [ $n -lt 50 ]; do
+    live=
+    for pid in "$@"; do kill -0 "$pid" 2>/dev/null && live=1; done
+    [ -n "$live" ] || return 0
+    sleep 0.1; n=$((n + 1))
+  done
+  kill -9 "$@" 2>/dev/null || true
 }
 
 # each enabled service but tkt's own, in config order, with its type, managed or monitored, a cmd implying managed; given all, the disabled ones too
 services_kinds() {
-  local all name type every=${1:-}
+  local all name type cmd type_var cmd_var given dotted= every=${1:-}
   have_jq || return 0
   all=$(cfg_json services '{}') || exit 1
   case "$all" in '{'*) ;; *) cfg_bad services "should be an object of services" ;; esac
-  jq -r --arg every "$every" <<<"$all" 'to_entries[] | select(.key != "tkt" and (.key | test("^[A-Za-z0-9_-]+$")) and (.value | type) == "object"
-    and ($every == "all" or .value.enabled != false))
-    | "\(.key) \(.value.type // (if .value.cmd != null then "managed" else "monitored" end) | tostring | gsub("\\s"; "_"))"' \
-  | while read -r name type; do
-      type=$(cfg "services.$name.type" "$type") || exit 1
+  # whether the .env sets any service's type or cmd at all, asked once so that no service has to look for its own
+  [ ! -f "${DOTENV_FILE:-}" ] || ! grep -Eq '^(export[[:space:]]+)?TKT_SERVICES_[A-Za-z0-9_]+_(TYPE|CMD)=' "$DOTENV_FILE" || dotted=1
+  jq -r --arg every "$every" <<<"$all" '
+    def var($field): "TKT_SERVICES_" + (.key | ascii_upcase | gsub("[.-]"; "_")) + "_" + $field;
+    to_entries[] | select(.key != "tkt" and (.key | test("^[A-Za-z0-9_-]+$")) and (.value | type) == "object"
+      and ($every == "all" or .value.enabled != false))
+    | [.key,
+       (if .value.type == null then (if .value.cmd != null then "managed" else "monitored" end) else .value.type end
+        | tostring | gsub("\\s"; "_") | if . == "" then "_" else . end),
+       (if .value.cmd == null then "none" else "set" end), var("TYPE"), var("CMD")] | join(" ")' \
+  | while read -r name type cmd type_var cmd_var; do
+      # the variable for a setting goes over the .env, which goes over the config, as for any setting
+      given=${!type_var:-}
+      [ -n "$given" ] || [ -z "$dotted" ] || given=$(dotenv_get "$type_var")
+      type=${given:-$type}
       case "$type" in managed|monitored) ;; *) cfg_bad "services.$name.type" "is $type, not managed or monitored" ;; esac
-      [ "$type" = monitored ] || [ "$(cfg_json "services.$name.cmd" null)" != null ] || cfg_bad "services.$name.cmd" "is not set, and a managed service needs one"
+      if [ "$type" != monitored ] && [ "$cmd" = none ]; then
+        given=${!cmd_var:-}
+        [ -n "$given" ] || [ -z "$dotted" ] || given=$(dotenv_get "$cmd_var")
+        [ -n "$given" ] || cfg_bad "services.$name.cmd" "is not set, and a managed service needs one"
+      fi
       printf '%s %s\n' "$name" "$type"
     done
 }
@@ -2906,19 +3356,29 @@ monitored_started_file() { printf '%s/%s.pid' "$TKT_DIR" "$1"; }
 # start one service in the background, logging to .tkt/<name>.log, and wait until its port answers or it has stayed up a moment
 service_up() {
   local name=$1 kind=${2:-managed} port file log=$TKT_DIR/$1.log pid n=0 argv envv
-  port=$(cfg "services.$name.port" '') || exit 1
+  if [ "$name" = hub ]; then
+    port=$(port_of) || exit 1
+    ! busy "$port" || die "the hub's port $port is taken; it is tkt's port, so pass port=<n>, or set TKT_PORT in the environment or in $PROJECT_DIR/.env"
+  fi
+  [ "$name" = hub ] || port=$(cfg "services.$name.port" '') || exit 1
   case "$port" in *[!0123456789]*) cfg_bad "services.$name.port" "is not a port: $port" ;; esac
+  if [ -n "$port" ] && [ "$port" -gt 65535 ]; then
+    warn "the $name service is not started: its port $port is past 65535; set $(cfg_var "services.$name.port") or serve on a lower port"
+    return 1
+  fi
   [ -z "$port" ] || ! busy "$port" || cfg_bad "services.$name.port" "is $port, which is taken"
   if [ "$kind" = monitored ]; then file=$(monitored_started_file "$name"); else file=$(service_pid_file "$name") || exit 1; fi
   argv=$(service_argv "$name" "$port") || exit 1
   eval "argv=($argv)"
+  # a service's bare tkt is this tkt, whatever else is first on PATH
+  [ "${argv[0]:-}" != tkt ] || argv[0]=$(self_path)
   envv=$(service_envv "$name" "$port") || exit 1
   eval "envv=($envv)"
   mkdir -p "$TKT_DIR" "$(dirname "$file")"
   (
     close_inherited
     cd "$PROJECT_DIR" || exit 1
-    TKT_DB=$REPO TKT_PORT=${at:-} TKT_SERVICE=$name TKT_SERVICE_PORT=$port exec nohup env "${envv[@]}" "${argv[@]}" </dev/null >>"$log" 2>&1
+    TKT_HOST_IP=${TKT_HOST_IP:-$(fossil_host)} TKT_FOSSIL_PORT=${TKT_FOSSIL_PORT:-$(fossil_port)} TKT_DB=$REPO TKT_PORT=${at:-} TKT_SERVICE=$name TKT_SERVICE_PORT=$port exec nohup env "${envv[@]}" "${argv[@]}" </dev/null >>"$log" 2>&1
   ) &
   pid=$!
   printf '%s %s %s\n' "$pid" "${port:--}" "$(started_at "$pid")" >"$file"
@@ -2927,40 +3387,45 @@ service_up() {
   note "starting the $name service${port:+ on port $port}"
   while kill -0 "$pid" 2>/dev/null && [ $n -lt 100 ]; do
     if [ -n "$port" ]; then ! busy "$port" || break; elif [ $n -ge 3 ]; then break; fi
-    [ $n -ne 20 ] || note "still waiting on the $name service; follow it with tail -f $log"
+    [ $n -ne 20 ] || note "still waiting on the $name service; follow it with tail -f $(rel "$log")"
     sleep 0.1; n=$((n + 1))
   done
   if kill -0 "$pid" 2>/dev/null && { [ -z "$port" ] || busy "$port"; }; then
-    note "started the $name service as pid $pid${port:+ on port $port}; its log is $log"
+    note "started the $name service as pid $pid${port:+ on port $port}; its log is $(rel "$log")"
     return 0
   fi
   tail -n 20 "$log" >&2 2>/dev/null || true
-  die "the $name service did not start; its log is $log"
+  if [ "$name" = hub ]; then warn "the hub service did not start; its log is $(rel "$log")"; else warn "the $name service did not start, so tkt serves without it; its log is $(rel "$log")"; fi
+  return 1
 }
 
 # stop the services this process started, and only those: a later serve may already have started its own
 services_mine_down() {
-  local i pid file held
-  for ((i = ${#SERVICE_PIDS[@]} - 1; i >= 0; i--)); do
-    read -r pid file <<<"${SERVICE_PIDS[$i]}"
-    end_pid "$pid"
+  local i pid file held pids=()
+  for i in ${SERVICE_PIDS[@]+"${SERVICE_PIDS[@]}"}; do pids+=("${i%% *}"); done
+  end_pid ${pids[@]+"${pids[@]}"}
+  for i in ${SERVICE_PIDS[@]+"${SERVICE_PIDS[@]}"}; do
+    read -r pid file <<<"$i"
     read -r held _ <"$file" 2>/dev/null || held=
     [ "$held" != "$pid" ] || rm -f "$file"
   done
   SERVICE_PIDS=()
 }
 
-# stop every running service the config names, last first
+# stop every running service the config names, all at once
 services_down() {
-  local list names=() i file pid port
+  local list names=() i file pid port pids=() files=() stopped=()
   list=$(services all) || exit 1
   while IFS= read -r i; do [ -z "$i" ] || names+=("$i"); done <<<"$list"
   for ((i = ${#names[@]} - 1; i >= 0; i--)); do
     file=$(service_pid_file "${names[$i]}") || exit 1
+    files+=("$file")
     read -r pid port <<<"$(service_running "$file")"
-    if [ -n "$pid" ]; then end_pid "$pid"; note "stopped the ${names[$i]} service (pid $pid)"; fi
-    rm -f "$file"
+    [ -z "$pid" ] || { pids+=("$pid"); stopped+=("the ${names[$i]} service (pid $pid)"); }
   done
+  end_pid ${pids[@]+"${pids[@]}"}
+  for i in ${stopped[@]+"${stopped[@]}"}; do note "stopped $i"; done
+  [ ${#files[@]} -eq 0 ] || rm -f "${files[@]}"
 }
 
 # refresh the header so the github links track the current origin remote
@@ -3105,14 +3570,22 @@ cgi_env_load() {
 verb_serve() {
   need
   server_paths
+  local a fg= args=()
+  for a in "$@"; do case "$a" in --fg) fg=1 ;; --bg) ;; *) args+=("$a") ;; esac; done
+  if [ -z "$fg" ]; then serve_bg ${args[@]+"${args[@]}"}; return; fi
   local at url name list fossil_pid names=()
-  at=$(port_of "$@")
+  at=$(port_of ${args[@]+"${args[@]}"})
   export TKT_PORT=$at
+  # read again for the port just set, and here rather than in a subshell, so every lookup after it shares this copy
   CFG_JSON=
+  ! have_jq || cfg_load
+  note "stopping any server and services already running for $REPO"
   halt || true
   ! busy "$at" || die "port $at is taken, likely by another project's tkt serve; pass port=<n>, or set TKT_PORT in the environment or in $PROJECT_DIR/.env"
+  note "reading the service config"
   list=$(services)
   while IFS= read -r name; do [ -z "$name" ] || names+=("$name"); done <<<"$list"
+  note "writing the skin header and css into the tracker"
   install_header
   mkdir -p "$(dirname "$PID_FILE")"
   url=http://localhost:$at/ticket
@@ -3121,7 +3594,8 @@ verb_serve() {
   ext_link
   cgi_env_save
   if [ ${#names[@]} -eq 0 ]; then
-    printf '%s %s\n' "$$" "$at" >"$PID_FILE"
+    export TKT_FOSSIL_PORT=$at
+    printf '%s %s %s\n' "$$" "$at" "$at" >"$PID_FILE"
     printf '%s\n' "$url"
     note "serving $REPO in the foreground as pid $$; Ctrl-C or tkt stop ends it"
     ready_when_up "$at" "$url"
@@ -3130,20 +3604,57 @@ verb_serve() {
   fi
   # with other services this shell stays to look after them, and ends them when fossil ends
   SERVICE_PIDS=()
-  trap services_mine_down EXIT
+  trap 'trap "" INT TERM HUP; services_mine_down' EXIT
   # a signal while the services start is an exit, so the trap above still ends the ones already started
-  trap 'exit 143' INT TERM HUP
-  for name in "${names[@]}"; do service_up "$name"; done
-  fossil server "$REPO" --port "$at" --localhost --localauth --extroot "$EXT_DIR" &
+  trap 'exit 130' INT
+  trap 'exit 143' TERM HUP
+  # with the omnibus's hub, the hub takes tkt's port and fossil sits behind it on an offset; without it, fossil takes tkt's port
+  local fossil_at=$at front= rest=() listen=--localhost speaks=
+  if hub_fronts "${names[@]}"; then
+    # behind the hub fossil speaks scgi, where the ingress names the client, so a browser is the local user on linux too
+    front=$at fossil_at=$((at + FOSSIL_OFFSET)) speaks=--scgi
+    [ "$fossil_at" -le 65535 ] || die "fossil's port would be $fossil_at, tkt's port plus $FOSSIL_OFFSET; pass a port=<n> of $((65535 - FOSSIL_OFFSET)) or less"
+    if [ "$(uname -s)" = Linux ]; then
+      TKT_HOST_IP=$(fossil_host) || true
+      [ -n "$TKT_HOST_IP" ] || die "docker's bridge network has no gateway address for fossil to listen on behind the hub"
+      export TKT_HOST_IP
+      listen=
+    else
+      unset TKT_HOST_IP
+    fi
+    ! busy "$fossil_at" "${TKT_HOST_IP:-}" || die "fossil's port $fossil_at is taken; it is tkt's port plus $FOSSIL_OFFSET, so pass port=<n>, or set TKT_PORT in the environment or in $PROJECT_DIR/.env"
+  else
+    for name in "${names[@]}"; do [ "$name" = hub ] && note "the hub is not started: it needs the omnibus and docker" || rest+=("$name"); done
+    names=(${rest[@]+"${rest[@]}"})
+  fi
+  export TKT_FOSSIL_PORT=$fossil_at
+  for name in "${names[@]}"; do
+    service_up "$name" && continue
+    # fossil sits behind the hub, so without it there is nothing to serve; the exit trap stops what did start
+    [ "$name" != hub ] || [ -z "$front" ] || die "the hub did not start, so tkt is not serving; the services it started are stopped; see $TKT_DIR/hub.log"
+  done
+  # stdout is tkt's url alone, so fossil's own banner goes to stderr
+  fossil server "$REPO" --port "${TKT_HOST_IP:+$TKT_HOST_IP:}$fossil_at" $listen $speaks --localauth --extroot "$EXT_DIR" >&2 &
   fossil_pid=$!
-  printf '%s %s\n' "$fossil_pid" "$at" >"$PID_FILE"
+  if [ -n "$front" ]; then
+    local n=0
+    while kill -0 "$fossil_pid" 2>/dev/null && ! proxies "$front" && [ $n -lt 150 ]; do sleep 0.1; n=$((n + 1)); done
+    if ! proxies "$front"; then
+      end_pid "$fossil_pid"
+      die "the hub on port $front does not reach fossil on port $fossil_at; see $TKT_DIR/hub.log"
+    fi
+    note "fossil is on port $fossil_at, reached through the hub on port $front"
+  fi
+  printf '%s %s %s\n' "$fossil_pid" "$at" "$TKT_FOSSIL_PORT" >"$PID_FILE"
   printf '%s\n' "$url"
   note "serving $REPO in the foreground as pid $fossil_pid with ${#names[@]} more service(s); Ctrl-C or tkt stop ends them"
   ready_when_up "$at" "$url"
   open_when_up "$at" "$url"
   trap 'kill "$fossil_pid" 2>/dev/null || true' INT TERM HUP
   while kill -0 "$fossil_pid" 2>/dev/null; do wait "$fossil_pid" || true; done
-  trap - INT TERM HUP
+  # another Ctrl-C while the services stop must not strand them
+  trap 'note "still stopping the services; tkt stop ends any left over"' INT TERM HUP
+  note "fossil ended; stopping the services"
   read -r name _ <"$PID_FILE" 2>/dev/null || name=
   # still this server's pid file means no other serve took over, so every service goes, those started from the web too
   if [ "$name" = "$fossil_pid" ]; then rm -f "$PID_FILE"; services_down; fi
@@ -3159,29 +3670,56 @@ close_inherited() {
   done
 }
 
+# serve without --fg is start, answering with the status json and the note start shows
+serve_bg() {
+  have_jq || die 'tkt serve needs jq on PATH; tkt serve --fg and tkt start run without it'
+  local url status
+  url=$(verb_start "$@") || exit 1
+  # start's own open saw a captured stdout, so the terminal check happens here
+  local p=${url#http://localhost:}
+  open_when_up "${p%%/*}" "$url"
+  status=$(status_json) || true
+  jq --arg u "$url" --arg r "$REPO" \
+    '. + {url: $u, message: "serving \($r) in the background as pid \(.server.pid // "?"); tkt stop ends it"}' <<<"$status"
+}
+
 # serve, left running after this command returns; what serve said is shown only when the server does not come up
 verb_start() {
   need
   server_paths
-  local at url err child old pid port n=0
+  local at url err child old pid port front n=0 shown=0 lines
   at=$(port_of "$@")
   url=http://localhost:$at/ticket
+  note "checking what the enabled plugins require"
   plugins_require || die "an enabled plugin's strict requires are unmet; the server was not started"
   read -r old port <<<"$(running)"
   err=$(mktemp)
+  note "starting the server for $REPO in the background on port $at"
   # the server outlives this command, so it must hold nothing a caller reads this command's output from
   (
     close_inherited
-    TKT_DB=$REPO TKT_OPEN=0 exec nohup "$(self_path)" serve "port=$at" </dev/null >/dev/null 2>"$err"
+    TKT_DB=$REPO TKT_OPEN=0 exec nohup "$(self_path)" serve --fg "port=$at" </dev/null >/dev/null 2>"$err"
   ) &
   child=$!
   while :; do
+    # serve's own notes, relayed as they arrive, less the ones only true in the foreground
+    lines=$(wc -l <"$err")
+    if [ "$lines" -gt "$shown" ]; then
+      sed -n "$((shown + 1)),${lines}p" "$err" | grep -v -e 'in the foreground' -e '^tkt: starting: http' >&2 || true
+      shown=$lines
+    elif [ $n -gt 0 ] && [ $((n % 50)) = 0 ]; then
+      note "still starting the server ($((n / 10))s)"
+    fi
     read -r pid port <<<"$(running)"
-    if [ -n "$pid" ] && [ "$pid" != "$old" ] && busy "$at"; then break; fi
+    if [ -n "$pid" ] && [ "$pid" != "$old" ]; then
+      url=$(server_url "$at")
+      front=${url#http://localhost:} front=${front%%/*}
+      ! busy "$front" || break
+    fi
     # serve bounds each of its own waits, so it is given as long as it lives, up to two minutes
     if ! kill -0 "$child" 2>/dev/null || [ $n -ge 1200 ]; then
       kill "$child" 2>/dev/null || true
-      cat "$err" >&2
+      sed -n "$((shown + 1)),\$p" "$err" >&2
       rm -f "$err"
       die "the server did not start on port $at"
     fi
@@ -3191,20 +3729,52 @@ verb_start() {
   rm -f "$err"
   printf '%s\n' "$url"
   note "serving $REPO in the background as pid $pid; tkt stop ends it"
-  open_when_up "$at" "$url"
+  open_when_up "$front" "$url"
 }
 
 verb_stop() {
-  local name= file pid
-  case "${1:-}" in
-    --service) name=${2:-}; [ -n "$name" ] || die 'name the service to stop: tkt stop --service <name>' ;;
-    --service=*) name=${1#--service=} ;;
-    '') ;;
-    *) die "tkt stop takes no argument but --service <name>, not $1" ;;
-  esac
+  local name= down=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --service) name=${2:-}; [ -n "$name" ] || die 'name the service to stop: tkt stop --service <name>'; shift ;;
+      --service=*) name=${1#--service=} ;;
+      --down) down=1 ;;
+      *) die "tkt stop takes no argument but --service <name> and --down, not $1" ;;
+    esac
+    shift
+  done
   server_paths
-  if [ -z "$name" ]; then halt || note "nothing serving $REPO"; return; fi
-  # one service alone; the server and the other services keep running, and a monitored one is stopped only if tkt started it
+  if [ -z "$name" ]; then
+    halt || note "nothing serving $REPO"
+    [ -z "$down" ] || stacks_down
+    return 0
+  fi
+  stop_service "$name"
+  [ -z "$down" ] || stacks_down "$name"
+}
+
+# each compose plugin's own down, or the named one's alone: its containers removed, and with all of them the network
+stacks_down() {
+  local p dir entry net
+  for p in ${1:-$(plugin_active)}; do
+    dir=$(plugin_dir "$p") && [ -f "$dir/docker-compose.yml" ] || continue
+    plugin_has_command "$p" down || continue
+    entry=$(plugin_entry main "$p") || continue
+    note "taking down the $p plugin's containers"
+    TKT_DB=$REPO plugin_run "$entry" down </dev/null || warn "the $p plugin's down failed"
+  done
+  [ -z "${1:-}" ] && command -v docker >/dev/null || return 0
+  # the network is named for the crc32 of the tracker's path, as libtkt names it; gzip's trailer carries that crc
+  net=tkt-$(printf '%s' "$REPO" | gzip -c | tail -c 8 | od -An -tu4 -N4 | tr -d ' ')
+  docker network inspect "$net" >/dev/null 2>&1 || net=
+  for net in $net $(docker network ls -q --filter "label=tkt.db=$REPO" 2>/dev/null); do
+    docker network rm "$net" >/dev/null 2>&1 && note "removed the docker network $net" || warn "the docker network $net is still in use"
+  done
+}
+
+# one service alone; the server and the other services keep running, and a monitored one is stopped only if tkt started it
+stop_service() {
+  local name=$1 file pid
   if services all | grep -qx -- "$name"; then
     file=$(service_pid_file "$name") || exit 1
   elif grep -qx -- "$name monitored" <<<"$(services_kinds all)"; then
@@ -3235,20 +3805,37 @@ verb_version() {
   fv=$(fossil version 2>/dev/null) || fv=
   out=$(jq -cn --arg v "${TKT_VERSION:-unreleased}" --arg b "$build" --arg f "$fv" \
     '{tkt: ({version: $v, build: $b} + ($f | capture("version (?<fossil>\\S+)") // {}))}')
+  local dir names=() pids=() i
+  dir=$(mktemp -d)
   for name in $(plugin_active); do
     entry=$(plugin_entry main "$name") || continue
-    got=$( (TKT_DB=$REPO plugin_run "$entry" version) 2>/dev/null </dev/null) || continue
+    note "version: asking $name ($(rel "$entry"))"
+    ( TKT_DB=$REPO plugin_run "$entry" version >"$dir/$name" 2>/dev/null </dev/null || rm -f "$dir/$name" ) &
+    names+=("$name"); pids+=($!)
+  done
+  for i in "${!names[@]}"; do
+    name=${names[$i]}
+    wait "${pids[$i]}" 2>/dev/null || true
+    [ -s "$dir/$name" ] || { debug "version: $name gave none"; continue; }
+    got=$(<"$dir/$name")
     printf '%s' "$got" | jq -e 'type == "object"' >/dev/null 2>&1 || continue
     out=$(jq -c --arg n "$name" --argjson g "$got" '.[$n] = $g' <<<"$out")
   done
+  rm -rf "$dir"
   jq . <<<"$out"
 }
 
 verb_status() {
-  local pid port me served name list file state
-  format_args 'default json' 'usage: tkt status [-f default|json | --json]' "$@"
-  [ ${#fmt_rest[@]} -eq 0 ] || misuse "tkt status takes no argument but a format, not ${fmt_rest[0]}"
-  if [ "$fmt" = json ]; then status_json; return; fi
+  local pid port me served name list file state all=
+  format_args 'default json markdown' 'usage: tkt status [--all] [-f default|json|markdown | --json | --markdown]' "$@"
+  case "${fmt_rest[*]-}" in
+    '') ;;
+    --all) all=1 ;;
+    *) misuse "tkt status takes no argument but --all and a format, not ${fmt_rest[0]}" ;;
+  esac
+  [ -z "$all" ] || [ "$fmt" = json ] || misuse 'tkt status --all is json only: tkt status --all --json'
+  if [ "$fmt" = json ]; then status_json "$all"; return; fi
+  if [ "$fmt" = markdown ]; then status_markdown; return; fi
   server_paths
   me=$(readlink -f "$(self_path)" 2>/dev/null || self_path)
   note "this tkt is $(tkt_kind "$me")"
@@ -3270,7 +3857,7 @@ verb_status() {
   done <<<"$list"
   read -r pid port <<<"$(running)"
   if [ -z "$pid" ]; then note "nothing serving $REPO"; return 1; fi
-  printf 'http://localhost:%s/ticket\n' "$port"
+  printf '%s\n' "$(server_url "$port")"
   note "serving $REPO as pid $pid"
   # the server runs whichever tkt started it, which need not be this one
   served=$(readlink "$EXT_DIR/tkt" 2>/dev/null || true)
@@ -3279,9 +3866,29 @@ verb_status() {
   else note "the server runs another tkt: $(tkt_kind "$served")"; fi
 }
 
-# the facts verb_status notes, as one json object; it fails as status does when nothing serves
+# every tkt container, running or not, as a json array; folder is its tracker's, from tkt.db or the compose working dir
+tkt_containers() {
+  local ids out
+  command -v docker >/dev/null || { printf '[]'; return 0; }
+  ids=$(for l in com.docker.compose.project tkt.db tkt.bin; do docker ps -aq --filter "label=$l"; done 2>/dev/null | sort -u)
+  [ -n "$ids" ] || { printf '[]'; return 0; }
+  # shellcheck disable=SC2086
+  out=$( { docker inspect $ids 2>/dev/null || true; } | jq -c '[.[] | (.Config.Labels // {}) as $l
+    | ($l["com.docker.compose.project"] // "") as $p | ($l["com.docker.compose.project.working_dir"] // "") as $w
+    | select($l["tkt.db"] or $l["tkt.bin"] or ($p | test("^tkt-[a-z0-9_]+-[0-9]+$")))
+    | {name: (.Name | ltrimstr("/")), id: .Id[:12], project: (if $p == "" then null else $p end),
+       plugin: ($l["tkt.plugin"] // (try ($p | capture("^tkt-(?<n>.+)-[0-9]+$").n) catch null)),
+       service: $l["com.docker.compose.service"], image: .Config.Image, state: .State.Status,
+       health: (if .State.Status == "running" then .State.Health.Status else null end), started: .State.StartedAt,
+       db: $l["tkt.db"], bin: ($l["tkt.bin"] != null),
+       folder: (if $l["tkt.db"] then ($l["tkt.db"] | sub("/[^/]*$"; ""))
+                elif ($w | test("/\\.tkt/[^/]+$")) then ($w | sub("/\\.tkt/[^/]+$"; "")) else null end)}]') || out=
+  printf '%s' "${out:-[]}"
+}
+
+# the facts verb_status notes as one json object, with this tracker's containers, and given all, other trackers'
 status_json() {
-  local pid port me served name list file state services='[]' server=null
+  local all=${1:-} pid port me served name list file state services='[]' server=null containers here
   have_jq || die 'tkt status --json needs jq on PATH'
   server_paths
   me=$(readlink -f "$(self_path)" 2>/dev/null || self_path)
@@ -3296,13 +3903,39 @@ status_json() {
   read -r pid port <<<"$(running)"
   if [ -n "$pid" ]; then
     served=$(readlink "$EXT_DIR/tkt" 2>/dev/null || true)
-    server=$(jq -cn --arg p "$pid" --arg o "$port" --arg t "$served" --arg me "$me" \
-      '{pid: ($p | tonumber), port: ($o | tonumber), url: "http://localhost:\($o)/ticket", tkt: (if $t == "" then null else $t end), this_tkt: ($t == $me)}')
+    server=$(jq -cn --arg p "$pid" --arg o "$port" --arg f "$(fossil_port)" --arg u "$(server_url "$port")" --arg t "$served" --arg me "$me" \
+      '{pid: ($p | tonumber), port: ($o | tonumber), fossil_port: ($f | tonumber? // null), url: $u, tkt: (if $t == "" then null else $t end), this_tkt: ($t == $me)}')
   fi
+  containers=$(tkt_containers)
+  here=$(cd "$PROJECT_DIR" 2>/dev/null && pwd -P || printf '%s' "$PROJECT_DIR")
   jq -n --arg me "$me" --arg kind "$(tkt_kind "$me")" --arg jq "$(command -v jq)" --arg repo "$REPO" \
-    --argjson services "$services" --argjson server "$server" \
-    '{tkt: $me, kind: ($kind | sub("^the "; "") | split(" ")[0]), jq: $jq, repo: $repo, services: $services, server: $server}'
+    --argjson services "$services" --argjson server "$server" --argjson c "$containers" \
+    --arg dir "$PROJECT_DIR" --arg real "$here" --arg all "$all" '
+    def ours: .folder == $dir or .folder == $real;
+    {tkt: $me, kind: ($kind | sub("^the "; "") | split(" ")[0]), jq: $jq, repo: $repo, services: $services, server: $server,
+     containers: [$c[] | select(ours)]}
+    + if $all == "" then {} else
+        {others: ([$c[] | select(ours | not)] | group_by(.folder)
+          | map({folder: .[0].folder, db: (map(.db) | map(select(.)) | first), containers: .}))} end'
   [ "$server" != null ]
+}
+
+# status_json as a matrix: one row for the server and one per service, each with an up or down mark
+status_markdown() {
+  local js rc=0
+  js=$(status_json) || rc=$?
+  [ -n "$js" ] || return 1
+  jq -r '
+    def mark: if . == "up" then "🟢" else "🔴" end;
+    def cell: if . == null then "" else tostring end;
+    ([{name: "server", kind: .kind, state: (if .server then "up" else "down" end), pid: .server.pid, port: .server.port}] + .services) as $rows
+    | "| | name | kind | state | pid | port |",
+      "|---|---|---|---|---|---|",
+      ($rows[] | "| \(.state | mark) | \(.name) | \(.kind) | \(.state) | \(.pid | cell) | \(.port | cell) |"),
+      "",
+      "repo: `\(.repo)`" + (if .server then " · url: \(.server.url)" else "" end)
+  ' <<<"$js"
+  return $rc
 }
 
 schema_notes() {
@@ -3323,6 +3956,7 @@ ticketchng: one row per change to a ticket
   tkt_id       joins ticket.tkt_id
   icomment     the comment that change added, in markdown; empty when it added none
   login        who made the change
+  actor        the tool, bot or role that made a comment, by urn; empty when none
 
 backlink: references written as [](<uuid>) in ticket text
   target       the referenced uuid or prefix
@@ -3605,12 +4239,13 @@ has one server: a new `tkt start` or `tkt serve`, from any terminal, stops the o
   `tkt start`, and tell the human three things: the url, that the server keeps running
   after this session ends until `tkt stop`, and that running `tkt serve` in their own
   terminal takes it over there, in the foreground where they can watch and Ctrl-C it.
-- **Port:** the default is 9080 for every project, so `start` fails with `port ... is taken`
+- **Port:** the default is 3333 for every project, so `start` fails with `port ... is taken`
   when another project is already serving. Do not stop that other server. Pick a free port
-  and pass it, `tkt start port=9081`, and tell the human that adding `TKT_PORT=9081` to the
+  at least 10 away, since services take offsets from it, and pass it, `tkt start port=3343`,
+  and tell the human that adding `TKT_PORT=3343` to the
   project's `.env` beside `.tkt.fossil` makes it the default. Never edit `.env` yourself
   unless asked. `TKT_PORT` in the environment beats `.env`, and `port=` beats both. A service
-  port such as `TKT_SERVICES_HUB_PORT` works the same way, from the environment or `.env`.
+  port such as `TKT_SERVICES_PAGES_PORT` works the same way, from the environment or `.env`.
 - **Stop:** `tkt stop` works from anywhere.
 - **What the human can do there:** file, edit, comment on, close, and reopen tickets.
   Blockers and parents are command-line only.
@@ -3702,30 +4337,17 @@ jq_check() {
 # the tracker's config file, .tkt/tkt.json (or an older .tkt.json beside the tracker); it is plain json, documented on the plugins/schema wiki page
 config_ok() { [ -f "$CONFIG_FILE" ] && jq -e 'type == "object"' "$CONFIG_FILE" >/dev/null 2>&1; }
 
-# what tkt offers every tracker before any file says otherwise: the farthest layer of the config, the omnibus build's /zip/tkt.json, else empty
-CONFIG_BUILTIN='{}'
+# what the omnibus build offers every tracker before any file says otherwise: the farthest layer of the config
 CONFIG_BUNDLED=/zip/tkt.json
 
-# one layer of the config: a line naming the plugin the file speaks for, or an empty one, then the file and a separator
-config_layer() { if [ -f "$2" ]; then printf '%s\n' "$1"; cat "$2"; printf '\036'; fi; }
-
-# every config in effect, farthest first: tkt's own, each folder of plugins' file, each plugin's own, then this tracker's
-config_layers() {
-  local home name entry homes=() i
-  if omnibus && [ -f "$CONFIG_BUNDLED" ]; then config_layer '' "$CONFIG_BUNDLED"; else printf '\n%s\036' "$CONFIG_BUILTIN"; fi
-  while IFS= read -r home; do homes+=("$home"); done < <(plugin_homes)
-  for ((i = ${#homes[@]} - 1; i >= 0; i--)); do config_layer '' "${homes[$i]}/tkt.json"; done
-  for name in $(plugin_list); do
-    entry=$(plugin_home "$name") || continue
-    config_layer "$name" "$entry/tkt.json"
-  done
-  config_layer '' "${CONFIG_FILE:-}"
-}
-
-# the one rule that merges the layers, nearer over farther; the README states it under the config's layers
-CONFIG_MERGE='
+# the config in effect, as one jq program that reads every file itself. its arguments are jq's own: each layer's file as the raw file f0, f1 and so on, farthest first; the .env as dotenv and the pid file as pid, when there are any; then, after the args flag, each layer's label in the same order
+config_jq() {
+  local program
+  IFS= read -r -d '' program <<'JQ' || true
 def id: if type == "object" then (.name // .label) else null end;
 def records: type == "array" and length > 0 and all(.[]; type == "object");
+
+# the one rule that merges the layers, nearer over farther; the README states it under the config's layers
 def merge($b):
   if type == "object" and ($b | type) == "object" then
     reduce ($b | keys_unsorted[]) as $k (.; .[$k] = (if has($k) then (.[$k] | merge($b[$k])) else $b[$k] end))
@@ -3734,56 +4356,130 @@ def merge($b):
     | [$a[] | . as $r | first(($b[] | select(id != null and id == ($r | id))), $r)]
       + [$b[] | . as $r | select(id == null or ($a | all(.[]; id != ($r | id))))]
   else $b end;
+
 def live:
   if type == "array" then map(select((type == "object" and .enabled == false) | not) | live)
   elif type == "object" then map_values(live) else . end;
-# what every other enabled plugin gives under a key of the harness, with the harness plugin its own over them
-def given($k):
+
+def deep(f): if type == "object" then map_values(deep(f)) elif type == "array" then map(deep(f)) else f end;
+
+# what every other enabled plugin gives under a key of the owner plugin, with the owner its own over them
+def given($owner; $k):
   . as $c
-  | reduce (($c.plugins // {}) | to_entries[] | select(.key != "harness") | .value | objects
+  | reduce (($c.plugins // {}) | to_entries[] | select(.key != $owner) | .value | objects
             | select(.enabled != false) | .[$k] | objects) as $a ({}; merge($a))
-  | merge($c.plugins.harness[$k] // {});
-reduce (split("\u001e")[] | select(length > 0) | split("\n") as $l
-        | ($l[1:] | join("\n") | try fromjson catch null) as $doc
-        | select($doc | type == "object")
-        | if $l[0] == "" then $doc else {plugins: {($l[0]): $doc}} end) as $layer ({}; merge($layer))
+  | merge($c.plugins[$owner][$k] // {});
+def given($k): given("harness"; $k);
+
+# each server another enabled plugin gives the mcp gateway, marked with that plugin's name
+def guests:
+  . as $c
+  | reduce (($c.plugins // {}) | to_entries[] | select(.key != "mcp" and (.value | type) == "object" and .value.enabled != false)
+            | .key as $p | .value.servers | objects | map_values(if type == "object" then {plugin: $p} + . else . end)) as $a ({}; merge($a));
+
+# a concern's document as a layer of its plugin: without its own label, and with the plugin folder meaning the concern's
+def concern($c): del(.label) | deep(if type == "string" then split("{plugin_dir}") | join("{plugin_dir}/" + $c) else . end);
+
+# one layer from its label and its file's text, or nothing for a file that is not a json object; the label is empty, a plugin, or a plugin and its concern with a slash between
+def layer($label; $text):
+  ($label | index("/")) as $cut
+  | ($text | try {doc: fromjson} catch null) as $read
+  | if $cut == null then
+      $read.doc | objects | if $label == "" then . else {plugins: {($label): .}} end
+    else
+      (if $read == null then (if ($text | test("[^[:space:]]")) then {} else empty end)
+       elif $read.doc == null then empty
+       elif ($read.doc | type) == "object" then $read.doc | concern($label[$cut + 1:])
+       else {} end)
+      | {plugins: {($label[:$cut]): .}}
+    end;
+
+# the TKT_ variables a .env sets, the last line for a name winning: a trailing comment and one pair of quotes come off the value
+def dotenv:
+  reduce (split("\n")[] | select(contains("TKT_"))
+          | capture("^(?:export[[:space:]]+)?(?<k>TKT_[A-Za-z0-9_]+)=(?<v>.*)$")) as $line ({};
+    .[$line.k] = ($line.v | sub("[[:space:]]#.*$"; "") | sub("[[:space:]]+$"; "")
+      | if length >= 2 and ((startswith("\"") and endswith("\"")) or (startswith("'") and endswith("'")))
+        then .[1:-1] else . end));
+
+# the port the running server took, which follows its pid on the pid file's first line
+def liveport: (split("\n")[0] // "") | [splits("[ \\t]+") | select(. != "")][1] // "";
+
+# each service's port settled: its env variable, then the .env, then the config; an offset form counts up from tkt's own port
+def ports($dotenv; $live):
+  def var($k): "TKT_SERVICES_" + ($k | ascii_upcase | gsub("[.-]"; "_")) + "_PORT";
+  def pick($k; $v): $ENV[var($k)] // $dotenv[var($k)] // $v;
+  (pick("tkt"; .services.tkt.port)) as $own
+  | ($ENV.TKT_PORT // (if $live == "" then null else $live end) // $dotenv.TKT_PORT // $own // 3333 | tostring | tonumber? // 3333) as $base
+  | if (.services | type) != "object" then . else
+    .services |= with_entries(
+      if (.value | type) != "object" then . else
+      .key as $k | .value.port = (pick($k; .value.port)
+        | if type == "string" and test("^\\{port\\}\\+[0-9]+$") then $base + (sub("^\\{port\\}\\+"; "") | tonumber)
+          elif type == "string" and test("^[0-9]+$") then tonumber
+          else . end)
+      | if .value.port == null or .key == "hub" then del(.value.port) else . end end)
+    | .services.tkt.port = $base
+    end;
+
+$ARGS.positional as $labels
+| reduce (range($labels | length) as $i | layer($labels[$i]; $ARGS.named["f\($i)"])) as $layer ({}; merge($layer))
 | . as $c
 | (reduce (($c.plugins // {})[] | objects | .services | objects) as $s ({}; merge($s)) | merge($c.services // {})) as $all
 | if $all == {} then $c else $c | .services = $all end
-| reduce ("agents", "classifiers") as $k (.;
+| reduce ("agents", "classifiers", "tools") as $k (.;
     given($k) as $g | if $g == {} or ((.plugins // {}) | has("harness") | not) then . else .plugins.harness[$k] = $g end)
-| live'
+| guests as $g | (.plugins.mcp.servers // {}) as $own
+| if $g == {} or ((.plugins // {}) | has("mcp") | not) then . else .plugins.mcp.servers = ($g | merge($own)) end
+| live
+| ports(($ARGS.named.dotenv // "") | dotenv; ($ARGS.named.pid // "") | liveport)
+JQ
+  jq -n "$program" "$@"
+}
 
-config_json() { config_layers | jq -Rs "$CONFIG_MERGE" | config_ports; }
+# one layer for config_json to hand over, its label then its file; a file that is not there is no layer
+config_layer() {
+  [ -f "$2" ] || return 0
+  CONFIG_FILES+=(--rawfile "f${#CONFIG_LABELS[@]}" "$2")
+  CONFIG_LABELS+=("$1")
+}
 
-# each service's port settled: its env variable, then the .env, then the config; an offset form counts up from tkt's own port
-CONFIG_PORTS='
-def var($k): "TKT_SERVICES_" + ($k | ascii_upcase | gsub("[.-]"; "_")) + "_PORT";
-def pick($k; $v): $ENV[var($k)] // $dotenv[var($k)] // $v;
-(pick("tkt"; .services.tkt.port)) as $own
-| ($ENV.TKT_PORT // (if $live == "" then null else $live end) // $dotenv.TKT_PORT // $own // 9080 | tostring | tonumber? // 9080) as $base
-| if (.services | type) != "object" then . else
-  .services |= with_entries(
-    if (.value | type) != "object" then . else
-    .key as $k | .value.port = (pick($k; .value.port)
-      | if type == "string" and test("^\\{port\\}\\+[0-9]+$") then $base + (sub("^\\{port\\}\\+"; "") | tonumber)
-        elif type == "string" and test("^[0-9]+$") then tonumber
-        else . end)
-    | if .value.port == null then del(.value.port) else . end end)
-  end'
-config_ports() {
-  local live= pid
-  [ -z "${PID_FILE:-}" ] || [ ! -r "$PID_FILE" ] || read -r pid live <"$PID_FILE" || true
-  jq --argjson dotenv "$(dotenv_json)" --arg live "${live:-}" "$CONFIG_PORTS"
+# the merged config. every file in effect is named to config_jq, farthest first: tkt's own, each folder of plugins' file, each plugin's own and its concerns', then this tracker's. plugin_init sets CONFIG_JSON_CACHE for its loop, since the merged config holds still while the plugins init
+config_json() {
+  if [ -n "${CONFIG_JSON_CACHE:-}" ]; then printf '%s\n' "$CONFIG_JSON_CACHE"; return; fi
+  local CONFIG_FILES=() CONFIG_LABELS=() name entry dir sub i
+  plugin_scan
+  ! omnibus || config_layer '' "$CONFIG_BUNDLED"
+  i=${#PLUGIN_HOMES[@]}
+  while [ "$i" -gt 0 ]; do i=$((i - 1)); config_layer '' "${PLUGIN_HOMES[$i]}/tkt.json"; done
+  for name in ${PLUGIN_NAMES[@]+"${PLUGIN_NAMES[@]}"}; do
+    plugin_home_var dir "$name" || continue
+    config_layer "$name" "$dir/tkt.json"
+    for sub in "$dir"/*/tkt.json; do
+      entry=${sub%/tkt.json}
+      config_layer "$name/${entry##*/}" "$sub"
+    done
+  done
+  config_layer '' "${CONFIG_FILE:-}"
+  [ ! -f "${DOTENV_FILE:-}" ] || [ ! -r "$DOTENV_FILE" ] || CONFIG_FILES+=(--rawfile dotenv "$DOTENV_FILE")
+  [ ! -f "${PID_FILE:-}" ] || [ ! -r "$PID_FILE" ] || CONFIG_FILES+=(--rawfile pid "$PID_FILE")
+  config_jq ${CONFIG_FILES[@]+"${CONFIG_FILES[@]}"} --args ${CONFIG_LABELS[@]+"${CONFIG_LABELS[@]}"}
 }
 
 # the config files that are not a json object, which config_json passes over without a word
 config_broken() {
-  local f
+  local f files=() args=()
   while IFS= read -r f; do
     [ -f "$f" ] || continue
-    jq -e 'type == "object"' "$f" >/dev/null 2>&1 || printf '%s\n' "$f"
+    # one that cannot be read is no json object either, and jq would stop at it
+    if [ ! -r "$f" ]; then printf '%s\n' "$f"; continue; fi
+    args+=(--rawfile "f${#files[@]}" "$f")
+    files+=("$f")
   done < <(config_inherited; printf '%s\n' "${CONFIG_FILE:-}")
+  [ ${#files[@]} -gt 0 ] || return 0
+  jq -rn '$ARGS.positional as $files | range($files | length) as $i
+    | select(($ARGS.named["f\($i)"] | try fromjson catch null | type) != "object") | $files[$i]' \
+    "${args[@]}" --args "${files[@]}"
 }
 
 # the merged config, read and checked once per process; a command substitution after it reuses the copy
@@ -3842,41 +4538,98 @@ cfg() {
 # the merged config for a program to read, so no plugin in another language has to learn the layers
 verb_config() {
   local path=${1:-}
-  [ $# -le 1 ] || misuse 'usage: tkt config [key.path] | --plugins'
   have_jq || die 'tkt config needs jq, which is not on PATH'
+  if [ "$path" = set ]; then shift; config_set "$@"; return; fi
+  [ $# -le 1 ] || misuse 'usage: tkt config [key.path] | --plugins | set <key.path> <value>'
   if [ "$path" = --plugins ]; then plugin_json; return; fi
   case "$path" in *[!A-Za-z0-9_.-]*|.*|*.|*..*) die "bad config path: $path" ;; esac
   config_json | jq --arg p "$path" 'if $p == "" then . else getpath($p | split(".")) end'
 }
 
+# one setting written into this tracker's own config; a value that parses as json is taken as json, else as a string
+config_set() {
+  [ $# -eq 2 ] || misuse 'usage: tkt config set <key.path> <value>'
+  local path=$1 value=$2 file=$CONFIG_FILE cur='{}'
+  case "$path" in ''|*[!A-Za-z0-9_.-]*|.*|*.|*..*) die "bad config path: $path" ;; esac
+  if [ -f "$file" ]; then cur=$(jq -e 'objects' "$file") || die "$file is not a json object"; fi
+  mkdir -p "${file%/*}"
+  if jq -e . >/dev/null 2>&1 <<<"$value"; then
+    jq --arg p "$path" --argjson v "$value" 'setpath($p | split("."); $v)' <<<"$cur" >"$file.$$"
+  else
+    jq --arg p "$path" --arg v "$value" 'setpath($p | split("."); $v)' <<<"$cur" >"$file.$$"
+  fi || { rm -f "$file.$$"; die "could not set $path in $file"; }
+  mv "$file.$$" "$file"
+  note "$path is set in $file"
+}
+
 # the plugins as tkt finds them, for a program to read: the folders searched, then each plugin's folder, state and entries
 plugin_json() {
-  local name kind dir off core args
-  off=" $(plugin_off_words) "
-  core=$(plugin_core); core=" ${core//$'\n'/ } "
-  { plugin_homes | jq -Rsc '{homes: split("\n") | map(select(length > 0))}'
-    for name in $(plugin_list); do
-      dir=$(plugin_home "$name") || dir=
-      args=(--arg name "$name" --arg dir "$dir")
-      case "$off" in *" $name "*) args+=(--argjson on false) ;; *) args+=(--argjson on true) ;; esac
-      case "$core" in *" $name "*) args+=(--argjson core true) ;; *) args+=(--argjson core false) ;; esac
-      for kind in $PLUGIN_KINDS; do args+=(--arg "$kind" "$(plugin_entry "$kind" "$name" || true)"); done
-      # a websocket.js is the plugin's socket on the hub, beside its entries rather than one of them
-      if [ -n "$dir" ] && [ -f "$dir/websocket.js" ]; then args+=(--arg websocket "$dir/websocket.js"); fi
-      jq -nc "${args[@]}" '{name: $name, dir: (if $dir == "" then null else $dir end), enabled: $on, core: $core,
-        entries: ($ARGS.named | del(.name, .dir, .on, .core) | with_entries(select(.value != "")))}'
+  local facts=() name v kind entry dir sub
+  plugin_scan
+  # what only the folders can say goes to jq as threes: a plugin, or nothing for a folder searched, then a key and its value
+  for dir in ${PLUGIN_HOMES[@]+"${PLUGIN_HOMES[@]}"}; do facts+=('' home "$dir"); done
+  for name in ${PLUGIN_NAMES[@]+"${PLUGIN_NAMES[@]}"}; do
+    plugin_home_var dir "$name" || dir=
+    facts+=("$name" dir "$dir")
+    if plugin_var v "$name"; then
+      for kind in $PLUGIN_KINDS; do
+        entry=${v}_$kind
+        [ -z "${!entry:-}" ] || facts+=("$name" "$kind" "${!entry}")
+      done
+    fi
+    # a websocket.js is the plugin's socket on the hub, beside its entries rather than one of them
+    if [ -n "$dir" ] && [ -f "$dir/websocket.js" ]; then facts+=("$name" websocket "$dir/websocket.js"); fi
+    # a concern's websocket.js is its socket too, named <plugin>/<concern>
+    for sub in ${dir:+"$dir"/*/tkt.json}; do
+      sub=${sub%/tkt.json}
+      [ ! -f "$sub/websocket.js" ] || facts+=("$name" "websocket/${sub##*/}" "$sub/websocket.js")
     done
-  } | jq -s '{homes: .[0].homes, plugins: .[1:]}'
+    # what the folder lays out beside the entries: a skill, sql, and roles, prompts and tools in it or in a concern
+    if [ -n "$dir" ]; then
+      [ -z "$(skill_parts "$dir")" ] || facts+=("$name" has skill)
+      [ ! -d "$dir/sql" ] || facts+=("$name" has sql)
+      for sub in "$dir" "$dir"/*/; do
+        sub=${sub%/}
+        [ "$sub" = "$dir" ] || [ -f "$sub/tkt.json" ] || continue
+        ! compgen -G "$sub/roles/*.md" >/dev/null || facts+=("$name" has roles)
+        ! compgen -G "$sub/prompts/*.prompt" >/dev/null || facts+=("$name" has prompts)
+        [ ! -f "$sub/tools.py" ] && [ ! -d "$sub/tools" ] || facts+=("$name" has tools)
+      done
+    fi
+  done
+  config_json | jq '
+    ((.plugins // {}) | with_entries(select(.value | type == "object"))) as $conf
+    | [range(0; $ARGS.positional | length; 3) as $i | $ARGS.positional[$i:$i + 3]] as $facts
+    | {homes: [$facts[] | select(.[0] == "") | .[2]],
+       plugins: (reduce ($facts[] | select(.[0] != "")) as [$name, $key, $value] ([];
+         if $key == "has" then .[length - 1].has += [$value]
+         elif $key != "dir" then .[length - 1].entries[$key] = $value
+         else ($conf[$name] // {}) as $c
+           | . + [{name: $name, dir: (if $value == "" then null else $value end),
+                   enabled: (($c.enabled == false and $c.core != true) | not), core: ($c.core == true), entries: {}, has: []}]
+         end)
+         | map(($conf[.name] // {}) as $c
+           | . + {description: ($c.description // null), init: ($c.init // []),
+                  capabilities: ([
+                    if .entries.main then "cli" else empty end,
+                    if .entries.web or $c.menu then "web" else empty end,
+                    if .entries.rpc then "rpc" else empty end,
+                    if any(.entries | keys[]; startswith("websocket")) then "websocket" else empty end,
+                    if $c.services then "service" else empty end,
+                    if $c.actions then "actions" else empty end
+                  ] + .has + ($c.init // []) | unique)}
+           | del(.has)))}' --args ${facts[@]+"${facts[@]}"}
 }
 
 # the files the config is read from besides this tracker's own, nearest first, for a page that shows where things come from
 config_inherited() {
   local home name entry
-  for name in $(plugin_list); do
-    entry=$(plugin_home "$name") || continue
+  plugin_scan
+  for name in ${PLUGIN_NAMES[@]+"${PLUGIN_NAMES[@]}"}; do
+    plugin_home_var entry "$name" || continue
     [ ! -f "$entry/tkt.json" ] || printf '%s\n' "$entry/tkt.json"
   done
-  while IFS= read -r home; do [ ! -f "$home/tkt.json" ] || printf '%s\n' "$home/tkt.json"; done < <(plugin_homes)
+  for home in ${PLUGIN_HOMES[@]+"${PLUGIN_HOMES[@]}"}; do [ ! -f "$home/tkt.json" ] || printf '%s\n' "$home/tkt.json"; done
 }
 
 # the starting config init writes when there is none; the format is documented on the plugins/schema wiki page
@@ -3933,7 +4686,7 @@ init_config() {
   if [ -e "$CONFIG_FILE" ]; then return 0; fi
   mkdir -p "$(dirname "$CONFIG_FILE")"
   default_config >"$CONFIG_FILE"
-  note "project actions: wrote $CONFIG_FILE; it adds to what tkt and its plugins give, in the format the plugins/schema wiki page describes"
+  note "project actions: wrote $(rel "$CONFIG_FILE"); it adds to what tkt and its plugins give, in the format the plugins/schema wiki page describes"
 }
 
 # fossil's extroot runs this script as its only program, which serves every plugin's pages and files under /ext/tkt/plugin/
@@ -4006,10 +4759,10 @@ cgi_ticket() {
 card_open() {
   local svg='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
   local clip='<path d="M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2"/><path d="M9 3m0 2a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v0a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z"/>'
-  printf '<div class="tkt-card %s"><div class="tkt-card-label">%s<span class="tkt-card-ctl">' "$1" "$2"
+  printf '<div class="tkt-card %s"><div class="tkt-card-label tkt-bar"><span class="tkt-bar-handle">%s</span><span class="tkt-bar-lhs"><span class="tkt-bar-flhs"></span></span><span class="tkt-bar-rhs"><span class="tkt-bar-frhs tkt-card-ctl">' "$1" "$2"
   printf '<a href="#" class="tkt-fold" aria-label="Collapse">%s class="tkt-fold-up"><path d="M6 15l6 -6l6 6"/></svg>%s class="tkt-fold-down"><path d="M6 9l6 6l6 -6"/></svg></a>' "$svg" "$svg"
   printf '<a href="#" class="tkt-copy" aria-label="Copy contents">%s class="tkt-clip">%s</svg>%s class="tkt-clipped">%s<path d="M9 14l2 2l4 -4"/></svg></a>' "$svg" "$clip" "$svg" "$clip"
-  printf '</span></div>\n<div class="tkt-card-body">'
+  printf '</span></span></div>\n<div class="tkt-card-body">'
 }
 card_close() { printf '</div></div>\n'; }
 
@@ -4029,6 +4782,23 @@ mime_of() {
   esac
 }
 
+# a plugin's page run for a request, its reply passed on as it comes; one that ends with no reply gets a 500 page showing the end of its stderr
+plugin_page() {
+  local err first
+  err=$(mktemp)
+  plugin_run "$1" 2>"$err" | {
+    if IFS= read -r -n 1 first; then
+      printf '%s' "$first"
+      cat
+    else
+      printf 'Status: 500 Internal Server Error\r\nContent-Type: text/html; charset=utf-8\r\n\r\n'
+      printf "<div class='fossil-doc' data-title='500'>\n<p>%s ended without a reply.</p>\n<pre>%s</pre>\n</div>\n" "$(htmls "$1")" "$(tail -n 20 "$err" | html)"
+    fi
+  } || true
+  cat "$err" >&2
+  rm -f "$err"
+}
+
 # a plugin's page or one of its static files, wherever the search finds the plugin: fossil runs only tkt, and tkt serves them
 route_plugin() {
   local name=${1%%/*} rest= entry= base= home f
@@ -4039,6 +4809,20 @@ route_plugin() {
   # a disabled plugin still serves its schema, so the config schema can describe every installed plugin
   [ "$rest" = tkt.schema.json ] || ! plugin_disabled "$name" || cgi_fail 404 "plugin $name is disabled"
   plugin_home "$name" >/dev/null || cgi_fail 404 "$(plugin_missing "$name")"
+  # a concern, a subfolder with its own tkt.json, serves its own web folder and page at urn:tkt:plugin:<name>/<concern>
+  local concern=${rest%%/*} sub=
+  case "$rest" in */*) sub=${rest#*/} ;; esac
+  if [ -n "$concern" ] && home=$(plugin_home "$name") && [ -f "$home/$concern/tkt.json" ]; then
+    f=$home/$concern/web/$sub
+    if [ -n "$sub" ] && [ -f "$f" ]; then
+      send_file "$f"
+      return
+    fi
+    if [ -f "$home/$concern/web.py" ]; then
+      SCRIPT_NAME=$SCRIPT_NAME/plugin/$name/$concern PATH_INFO=/$sub GATEWAY_INTERFACE=CGI/1.0 plugin_page "$home/$concern/web.py"
+      return
+    fi
+  fi
   # a file in the plugin's web folder wins, or its schema, kept beside its tkt.json; any other path is the page's own
   if [ -n "$rest" ]; then
     while IFS= read -r home; do
@@ -4055,7 +4839,12 @@ route_plugin() {
     base=$(basename "$entry")
     # older links name the entry after the plugin; drop it
     case "$rest" in "$base"|"$base"/*) rest=${rest#"$base"} ;; *) rest=${rest:+/$rest} ;; esac
-    SCRIPT_NAME=$SCRIPT_NAME/plugin/$name PATH_INFO=$rest GATEWAY_INTERFACE=CGI/1.0 plugin_run "$entry"
+    SCRIPT_NAME=$SCRIPT_NAME/plugin/$name PATH_INFO=$rest GATEWAY_INTERFACE=CGI/1.0 plugin_page "$entry"
+    return
+  fi
+  # a plugin with no page of its own is shown by plugman, which draws any plugin's config
+  if [ -z "$rest" ] && ! plugin_disabled plugman && plugin_web plugman >/dev/null; then
+    route_plugin "plugman/$name"
     return
   fi
   [ -n "$rest" ] || cgi_fail 404 "plugin $name has no page"
@@ -4065,7 +4854,7 @@ route_plugin() {
 # a static file with an etag of its inode, size and mtime, or a bodiless 304 when the browser's copy has that tag still
 send_file() {
   local tag
-  tag=$(stat -f '%i-%z-%m' "$1" 2>/dev/null || stat -c '%i-%s-%Y' "$1" 2>/dev/null) || tag=
+  tag=$(stat -c '%i-%s-%Y' "$1" 2>/dev/null || stat -f '%i-%z-%m' "$1" 2>/dev/null) || tag=
   if [ -n "$tag" ]; then
     tag="\"$tag\""
     if [ "${HTTP_IF_NONE_MATCH:-}" = "$tag" ]; then
@@ -4093,8 +4882,18 @@ route_core_file() {
   return 1
 }
 
+# a tab icon per project: the same white ammonite, the shell of tabler's snail, on a square whose hue, one of twelve, comes from a hash of the project name
+favicon_svg() {
+  local name sum
+  name=$(sqlq "select value from config where name='project-name';" 2>/dev/null)
+  sum=$(printf '%s' "${name:-${SERVER_PORT:-tkt}}" | cksum)
+  printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="hsl(%d 70%% 36%%)"/>' $(( ${sum%% *} % 12 * 30 ))
+  printf '<g transform="translate(12 12) scale(1.1) translate(-10 -12.5)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="12.5" r="8.6"/><path d="M11 11c-1.25 0 -2 .755 -2 2s1.372 3 3 3c2.01 0 4 -2.51 4 -5c0 -2.585 -3.223 -5 -6 -5c-3.543 0 -6 2.266 -6 6c0 1.5 .393 2.107 .75 3c.5 1.25 1.804 2.257 2.25 3"/></g></svg>\n'
+}
+
 cgi_main() {
   cgi_env
+  if [ "${PATH_INFO:-}" = /favicon.svg ]; then printf 'Status: 200 OK\r\nContent-Type: image/svg+xml\r\nCache-Control: no-store\r\n\r\n'; favicon_svg; return; fi
   case "${PATH_INFO:-}" in /plugin/*/?*) ! route_core_file "${PATH_INFO#/plugin/}" || return 0 ;; esac
   have_jq || [ -z "$(config_disabling)" ] || cgi_fail 500 "jq is not on the server's PATH, and the config turns a plugin off that tkt cannot see without it"
   case "${PATH_INFO:-}" in
@@ -4105,6 +4904,79 @@ cgi_main() {
       sqlq "select json_group_array(p) from (select distinct trim(parent) as p from ticket where trim(coalesce(parent,'')) <> '');" ;;
     *) cgi_fail 404 "no page ${PATH_INFO}" ;;
   esac
+}
+
+# the plugin and concern a short route names, as the hub gives a concern its own: the first active plugin with that concern
+concern_owner() {
+  local c=${1#/} p dir
+  case "$c" in '' | *[!a-z0-9_-]*) return 1 ;; esac
+  for p in $(plugin_active); do
+    dir=$(plugin_home "$p") || continue
+    [ ! -f "$dir/$c/tkt.json" ] || { printf '%s/%s' "$p" "$c"; return 0; }
+  done
+  return 1
+}
+
+# one web request to a plugin page, answered headlessly as the server would: the body on stdout, a 4xx or 5xx a failure
+verb_web() {
+  local path=${1:-} accept=text/html caps=gjor2 out status to hops=${WEB_HOPS:-0} flags
+  [ -n "$path" ] || misuse "usage: tkt web <path> [--json] [caps=...]"
+  shift
+  flags=("$@")
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) accept=application/json ;;
+      caps=*) caps=${1#caps=} ;;
+      *) misuse "tkt web: unknown argument $1" ;;
+    esac
+    shift
+  done
+  case "$path" in /*) ;; *) path=/$path ;; esac
+  path=${path#/ext/tkt}
+  # a short route a plugin's config gives, as /t for ticket, is that plugin's page
+  local first=${path#/} name=
+  first=/${first%%[/?]*}
+  [ "$first" = /plugin ] || ! have_jq || name=$(config_json 2>/dev/null | jq -r --arg r "$first" '.plugins // {} | to_entries[] | select(.value.route? == $r) | .key' | head -n 1)
+  # a concern's own short route, where no plugin has that name, is its page under its plugin
+  [ -n "$name" ] || [ "$first" = /plugin ] || plugin_dir "${first#/}" >/dev/null 2>&1 || name=$(concern_owner "$first") || name=
+  [ -z "$name" ] || path=/$name${path#"$first"}
+  case "$path" in /plugin/*) ;; *) path=/plugin$path ;; esac
+  out=$(mktemp)
+  (
+    export REQUEST_METHOD=GET HTTP_ACCEPT=$accept FOSSIL_CAPABILITIES=$caps SCRIPT_NAME=/ext/tkt TKT_DB=$REPO
+    export PATH_INFO=${path%%\?*} QUERY_STRING=
+    case "$path" in *\?*) QUERY_STRING=${path#*\?} ;; esac
+    plugin_scan
+    BASE=$SCRIPT_NAME
+    route_core_file "${PATH_INFO#/plugin/}" || route_plugin "${PATH_INFO#/plugin/}"
+  ) >"$out"
+  status=$(sed -n '1,/^\r\{0,1\}$/{s/^Status: \([0-9]*\).*/\1/p;}' "$out" | head -n 1)
+  to=$(sed -n '1,/^\r\{0,1\}$/{s/^Location: \([^[:space:]]*\).*/\1/p;}' "$out" | head -n 1)
+  # a redirect within the site is followed, a few hops at most, as a browser would
+  case "${status:-200}:$to" in
+    3??:/*)
+      rm -f "$out"
+      [ "$hops" -lt 5 ] || die "tkt web: $path redirects too often"
+      WEB_HOPS=$((hops + 1)) verb_web "$to" "${flags[@]}"
+      return ;;
+  esac
+  sed '1,/^\r\{0,1\}$/d' "$out"
+  rm -f "$out"
+  [ "${status:-200}" -lt 400 ] || die "tkt web: $path answered $status"
+}
+
+# what a urn names, by the hub's resolution of a bare name at the site's root, fetched with tkt web
+verb_urn() {
+  local urn=${1:-}
+  [ -n "$urn" ] || misuse "usage: tkt urn <urn> [--json] [caps=...]"
+  shift
+  # the urn rides in a query as its raw text: only what would split the query is escaped, and a headless request keeps its section mark
+  urn=${urn//%/%25}
+  urn=${urn//&/%26}
+  urn=${urn//+/%2B}
+  urn=${urn//\?/%3F}
+  urn=${urn// /%20}
+  verb_web "/hub/find?text=$urn" "$@"
 }
 
 main() {
@@ -4119,7 +4991,7 @@ main() {
     skill) verb_skill "$@"; return ;;
     exec-prefix) verb_exec_prefix "$@"; return ;;
     stat|st) verb=status ;;
-    version|init|new|show|list|search|todo|triage|edit|comment|tag|block|parent|set|close|clean|serve|start|stop|status|config|sql|run) ;;
+    version|init|new|show|list|search|todo|triage|edit|comment|tag|block|parent|set|close|clean|serve|start|stop|status|config|sql|web|urn|run) ;;
     *)
       # any other verb naming an installed plugin runs that plugin, with TKT_DB set so it finds this same tracker
       locate
@@ -4135,6 +5007,16 @@ main() {
           return ;;
         esac
         ! plugin_disabled "$verb" || die "plugin $verb is disabled"
+        # ps is the plugin's rows of tkt services list, unless the plugin has a ps of its own
+        if [ "${1:-}" = ps ] && ! plugin_has_command "$verb" ps; then
+          shift
+          main services list --plugin "$verb" "$@"
+          return
+        fi
+        # stat and st are status for a plugin as for tkt, unless the plugin has a command of that name
+        case "${1:-}" in stat|st)
+          if ! plugin_has_command "$verb" "$1" && plugin_has_command "$verb" status; then shift; set -- status "$@"; fi ;;
+        esac
         if entry=$(plugin_entry main "$verb"); then
           plugin_requires "$verb" || exit 1
           TKT_DB=$REPO PLUGIN_EXEC=1 plugin_run "$entry" "$@"

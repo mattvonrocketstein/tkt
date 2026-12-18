@@ -24,13 +24,13 @@ jobs:
       - name: Write the version into the script
         if: inputs.version != ''
         run: make stamp VERSION="${{ inputs.version }}"
-      - name: Download fossil
+      - name: Download fossil and ctags
         uses: actions/download-artifact@v8
         with:
           name: tkt-fossil
           path: omni/build
-      - name: Restore the exec bit
-        run: chmod +x omni/build/fossil
+      - name: Restore the exec bits
+        run: chmod +x omni/build/fossil omni/build/ctags
       # The pin lives in omni/Makefile, so that file is the cache key; a changed pin misses and fetches the new release.
       - name: Cache the pinned amk
         uses: actions/cache@v6
@@ -47,9 +47,9 @@ jobs:
         run: |
           v=$(make -s -C omni --eval='v: ; @echo $(amk.version)' v)
           sh "$(command -v amk)" --version | sed -n 2p | grep -F "(amk $v"
-      # The -o flag keeps make from recompiling fossil, which this job has no toolchain for.
+      # The -o flags keep make from recompiling fossil and ctags, which this job has no toolchain for.
       - name: Pack and smoke
-        run: make -C omni -o build/fossil repack smoke
+        run: make -C omni -o build/fossil -o build/ctags repack smoke
       - name: Upload tkt
         uses: actions/upload-artifact@v7
         with:
@@ -76,10 +76,21 @@ jobs:
       # The image is the same artifact assimilated per arch; smoke runs inside it, so this proves the amd64 half, and release.yml publishes both.
       - name: Docker image
         if: inputs.image
-        run: make -C omni -o build/fossil build.docker
+        run: make -C omni -o build/fossil -o build/ctags build.docker
       - name: Smoke the image
         if: inputs.image
-        run: make -C omni -o build/fossil smoke.docker
+        run: make -C omni -o build/fossil -o build/ctags smoke.docker
+      # The compose file over the image just smoked, against a scratch project: the web ui answers, and a ticket made in the container shows in it.
+      - name: Smoke the compose file
+        if: inputs.image
+        run: |
+          export TKT_IMAGE=$(make -s -C omni --eval='t: ; @echo $(docker.image):$(docker.tag)' t)
+          export TKT_PROJECT=$(mktemp -d) TKT_PORT=9177 TKT_UID=$(id -u) TKT_GID=$(id -g)
+          trap 'docker compose -p tktsmoke logs tkt | tail -40; docker compose -p tktsmoke down' EXIT
+          docker compose -p tktsmoke -f compose.yml up -d
+          for i in $(seq 60); do curl -fs -o /dev/null "http://127.0.0.1:$TKT_PORT/ticket" && break; sleep 3; done
+          echo body | docker compose -p tktsmoke exec -T tkt tkt new title=compose-smoke >/dev/null
+          curl -fs "http://127.0.0.1:$TKT_PORT/rptview?rn=1" | grep -q compose-smoke
       # A tarball, since upload-artifact drops the exec bits the context needs.
       - name: Pack the image context
         if: inputs.image

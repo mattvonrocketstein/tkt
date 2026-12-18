@@ -3,7 +3,7 @@ import * as std from 'std';
 
 const { say, spawn, stdin } = await import(std.getenv('HUB_LIB'));
 const conf = JSON.parse(std.getenv('TKT_SOCKET_CONFIG') || '{}');
-const url = 'http://' + (conf.gateway || 'gateway.mcp.tkt:8080') + '/mcp';
+const url = 'http://' + (conf.gateway || 'gateway.mcp.tkt:8080/mcp');
 let session = '';
 
 // a wget reply as the hub sees it: its headers indented on stderr, merged ahead of the body

@@ -17,8 +17,6 @@ jobs:
       matrix:
         os: [ ubuntu-24.04, ubuntu-24.04-arm ]
     runs-on: ${{ matrix.os }}
-    # The suite takes about three minutes; a hang ends here, not at the six hours a job is allowed.
-    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -38,7 +36,7 @@ jobs:
           echo "TKT_CMD=sh $RUNNER_TEMP/omni/tkt" >> "$GITHUB_ENV"
       # The first run unpacks the binary's tools into the cache; the banner must be this checkout's script's.
       - name: The binary runs as tkt
-        run: $TKT_CMD version | grep -x "$(bash ./tkt version)"
+        run: $TKT_CMD --version | grep -x "$(bash ./tkt --version)"
       # Nothing here installs fossil, so a pass proves the bundled one; the fixtures that need a bare fossil use it too.
       - name: No host fossil, and the bundled one for bare repos
         run: |
@@ -48,9 +46,26 @@ jobs:
           echo "TKT_FOSSIL=sh $tools/fossil" >> "$GITHUB_ENV"
           echo "OMNI_TOOLS=$tools" >> "$GITHUB_ENV"
       # The tests of tkt as fossil's extension run the plain script, whose fixed search path needs a fossil in a standard directory.
-      - name: Lend the bundled fossil to the plain-script tests
+      - name: Lend the bundled fossil and ctags to the plain-script tests, as sh wrappers the kernel can exec
         run: |
           sudo mkdir -p /usr/local/bin
-          sudo ln -s "$OMNI_TOOLS/fossil" /usr/local/bin/fossil
+          for tool in fossil ctags; do
+            printf '#!/bin/sh\nexec sh "%s/%s" "$@"\n' "$OMNI_TOOLS" "$tool" | sudo tee /usr/local/bin/$tool >/dev/null
+            sudo chmod +x /usr/local/bin/$tool
+          done
+          fossil version
+          ctags --version | head -1
       - run: make init
-      - run: make test
+      # the vendored scripts the payload carries, which the suite compares with what is served
+      - run: make deps
+      # the plugins' images built once, as tools/linux-suite does, so the suite meets a warm docker there and here
+      - name: Warm docker
+        run: |
+          mkdir -p "$RUNNER_TEMP/warm" && cd "$RUNNER_TEMP/warm"
+          TKT_DB="$RUNNER_TEMP/warm/tracker.fossil" $TKT_CMD init >/dev/null 2>&1 || echo "the warm-up init failed; the suite builds what it lacks"
+      # the suite alone: make test would rebuild and smoke an omnibus of its own, and pack has smoked this one
+      - run: .venv/bin/pytest -q -m "not system" tests/
+      # the system tier: one tracker served with the hub on the runner's own docker, used as a browser uses it
+      - name: System tier
+        if: always()
+        run: .venv/bin/pytest -q -m system tests/

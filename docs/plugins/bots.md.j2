@@ -1,6 +1,8 @@
 {% extends "includes/plugin.md.j2" %}
 {% block intro -%}
 Bots[^sopel] on the [ircd](ircd.md) server, run in docker as the `bots` service: one for tkt, and one per agent in the [harness](harness.md) config. In a [session](session.md)'s channel, an agent's bot reads that channel's ticket, wiki page, board or prompt.
+
+Not to be confused with the agents themselves, which [harness](harness.md) defines and runs: a bot is an agent's nick on IRC.
 {%- endblock %}
 {% block cli_notes %}
 
@@ -15,7 +17,7 @@ The plugin's defaults, from [tkt.json](tkt.json):
 
 {{ self.defaults() }}
 
-The channels are seeded when the bots start, and the web client joins them. Besides these, each agent gets `#agent-<name>`, and each engine among the [inference](inference.md) services gets `#<engine>`, such as `#ollama`:
+The channels are seeded when the bots start, and the web client joins them. Besides these, each agent gets `#agent-<name>`, each tool's bot `#tool-<name>`, and each engine among the [inference](inference.md) services gets `#<engine>`, such as `#ollama`:
 
 ```json
 {"plugins": {"bots": {"channels": {"#release": {"topic": "release coordination"}}}}}
@@ -52,3 +54,8 @@ Published through [jsonrpc]({{ site }}/plugins/jsonrpc/) while the plugin is act
 
 [^sopel]: Sopel: [sopel.chat](https://sopel.chat)
 {% endblock %}
+{% block base_container -%}
+| Image | Base | Adds | Size |
+| --- | --- | --- | --- |
+| `tkt-irc/bot:spike` | [debian:bookworm-slim](https://hub.docker.com/_/debian) | the host's tkt binary, mounted, which bundles [Sopel](https://sopel.chat) | 136 MB |
+{%- endblock %}

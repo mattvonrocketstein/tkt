@@ -1,4 +1,5 @@
 {
+  "description": "A JSON-RPC 2.0 endpoint for tkt commands, with a small client loaded on every page.",
   "core": true,
   "menu": [
     {
@@ -10,6 +11,7 @@
   ],
   "methods": [
     "tkt.set",
+    "tkt.close",
     "tkt.tag",
     "tkt.edit",
     "tkt.show",

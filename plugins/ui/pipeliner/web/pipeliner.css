@@ -1,0 +1,24 @@
+.tkt-pipeliner { display: grid; grid-template-columns: minmax(14em, 22em) 1fr; gap: 10px; }
+.tkt-pipeliner-side { overflow: auto; border-radius: 6px; background: rgba(127, 127, 127, 0.08); }
+.tkt-pipeliner-main { min-width: 0; position: relative; }
+.tkt-pipeliner-json { display: none; margin: 0; overflow: auto; font-size: 12px; }
+.tkt-pipeliner-as-json > .tkt-pipeliner-json { display: block; }
+.tkt-pipeliner-as-json > .tkt-pipeliner-canvas { display: none; }
+button.tkt-pipeliner-toggle {
+  position: absolute; top: 6px; right: 6px; z-index: 1; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px;
+  background: currentColor; color: color-mix(in srgb, currentColor 45%, transparent); cursor: pointer;
+  -webkit-mask: var(--tkt-icon) center / 18px no-repeat; mask: var(--tkt-icon) center / 18px no-repeat;
+}
+button.tkt-pipeliner-toggle[aria-pressed="true"] { color: var(--tkt-accent, #2f81f7); }
+.tkt-pipeliner svg { display: block; user-select: none; }
+.tkt-pipeliner-canvas { box-sizing: border-box; overflow: auto; border: 1px dashed rgba(127, 127, 127, 0.3); border-radius: 6px; }
+.tkt-pipeliner-target { fill: transparent; pointer-events: none; }
+.tkt-pipeliner-node { cursor: grab; }
+.tkt-pipeliner-node rect { fill: var(--tkt-kanban-card, Canvas); stroke: rgba(127, 127, 127, 0.5); }
+.tkt-pipeliner-node text { fill: currentColor; font-size: 12px; font-family: monospace; pointer-events: none; }
+.tkt-pipeliner-port { fill: Canvas; stroke: currentColor; stroke-width: 1.5; cursor: crosshair; }
+.tkt-pipeliner-port:hover { fill: #2f81f7; }
+.tkt-pipeliner-wire { fill: none; stroke: #2f81f7; stroke-width: 2; pointer-events: none; }
+.tkt-pipeliner-end { fill: #2f81f7; stroke: #2f81f7; cursor: grab; }
+.tkt-pipeliner-bin rect { fill: #e5534b; stroke: rgba(127, 127, 127, 0.4); stroke-dasharray: 3 3; }
+.tkt-pipeliner-bin text { fill: currentColor; font-size: 11px; text-anchor: middle; opacity: 0.5; pointer-events: none; }

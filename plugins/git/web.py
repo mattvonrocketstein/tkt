@@ -7,28 +7,23 @@ that starts with a cgit page, not a repo, is taken as the project's repo."""
 import json
 import os
 import re
-import sys
 from html import escape as esc
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from urllib.request import urlopen
 
-from libtkt import config
-from libtkt.git import find_git_dir, index_file, repo_name
+from microdot.wsgi import Microdot, Response
+
+from libtkt import Plugin
+from libtkt.git import find_git_dir, path_index, repo_name
 from libtkt.ui import card
+from libtkt.views import BaseView, answers_json, as_json, serve, wanted_json
 
 PAGES = {"tree", "blame", "log", "commit", "diff", "plain", "refs", "stats", "about", "summary"}
 CARD_PAGES = {"tree", "blame", "log", "plain"}
 
-env = os.environ
-base = env.get("SCRIPT_NAME") or ""
-path = (env.get("PATH_INFO") or "/").lstrip("/")
-query = env.get("QUERY_STRING") or ""
-
-
-def page(title, body):
-    print("Content-Type: text/html; charset=utf-8\r\n\r")
-    print("<div class='fossil-doc' data-title='%s'>\n%s<script src=\"%s/ui.js\"></script>\n</div>" % (esc(title), body, esc(base)))
+app = Microdot()
+base = os.environ.get("SCRIPT_NAME") or ""
 
 
 def card_opts(asked, at):
@@ -49,12 +44,10 @@ def card_opts(asked, at):
     return opts
 
 
-def asked():
+def asked(request):
     """The query's fields, then a posted form's over them."""
-    fields = parse_qs(query)
-    if env.get("REQUEST_METHOD") == "POST":
-        size = int(env.get("CONTENT_LENGTH") or 0)
-        fields.update(parse_qs(sys.stdin.read(size) if size > 0 else ""))
+    fields = parse_qs(request.query_string or "")
+    fields.update({k: request.form.getlist(k) for k in request.form or {}})
     return fields
 
 
@@ -96,8 +89,7 @@ class LogRows(HTMLParser):
 
 def search(q, limit):
     """Commits whose message matches q, read from cgit's log search on the hub."""
-    port = config("services.hub.port") or 18096
-    url = "http://127.0.0.1:%s/git/%s/log/?%s" % (port, quote(repo_name()), urlencode({"qt": "grep", "q": q}))
+    url = Plugin["hub"].url("/_/git/%s/log/?%s" % (quote(repo_name()), urlencode({"qt": "grep", "q": q})))
     with urlopen(url, timeout=5) as r:
         rows = LogRows()
         rows.feed(r.read().decode("utf-8", "replace"))
@@ -111,6 +103,20 @@ def search(q, limit):
     return out
 
 
+def untracked(opts):
+    """The path a tree, blame or plain view asks for when git has no such path at the branch asked for but the disk
+    has it, which the src plugin shows instead; empty otherwise."""
+    from libtkt.urn import Src
+
+    at = opts.get(opts.get("page"), "")
+    if not at or opts.get("page") not in ("tree", "blame", "plain"):
+        return ""
+    ref = opts.get("branch", "")
+    if Src.of("git", "@" + ref if ref else "", at).exists():
+        return ""
+    return at if Src.of("fs", "", at).exists() else ""
+
+
 def missing(rel):
     """Whether a project path git tracks is gone from the working tree."""
     found = find_git_dir()
@@ -119,47 +125,84 @@ def missing(rel):
     return not os.path.lexists(os.path.join(os.path.dirname(found), rel))
 
 
-if path == "stat.json":
-    one = {k: v[0] for k, v in parse_qs(query).items()}
-    print("Content-Type: application/json\r\nCache-Control: no-cache\r\n\r\n" + json.dumps({"missing": missing(one.get("path", ""))}))
-elif path == "search.json":
-    one = {k: v[0] for k, v in parse_qs(query).items()}
-    limit = int(one["limit"]) if one.get("limit", "").isdigit() else 20
+@app.get("/stat.json")
+def stat(request):
+    return as_json({"missing": missing(request.args.get("path") or "")})
+
+
+@app.get("/search.json")
+def search_json(request):
+    q, got = request.args.get("q") or "", request.args.get("limit") or ""
     try:
-        body = json.dumps(search(one.get("q", ""), limit) if one.get("q") and find_git_dir() else [])
-        print("Content-Type: application/json\r\nCache-Control: no-cache\r\n\r\n" + body)
+        return as_json(search(q, int(got) if got.isdigit() else 20) if q and find_git_dir() else [])
     except (OSError, ValueError) as e:
-        print("Status: 502 Bad Gateway\r\nContent-Type: application/json\r\n\r\n" + json.dumps({"error": str(e)}))
-elif path == "paths.json":
-    try:
-        with open(index_file()) as f:
-            body, stamp = f.read(), int(os.fstat(f.fileno()).st_mtime)
-        print("Content-Type: application/json\r\nCache-Control: max-age=300\r\nETag: \"%d\"\r\n\r\n%s" % (stamp, body))
-    except OSError:
-        print("Status: 404 Not Found\r\nContent-Type: application/json\r\n\r\nnull")
-elif path == "cgit" or path.startswith("cgit/"):
-    rest = path[5:]
-    given = parse_qs(query)
+        return as_json({"error": str(e)}, 502)
+
+
+@app.get("/paths.json")
+def paths(request):
+    # a project with no git repository has no listing, which its reader takes as none
+    return as_json(path_index() or None)
+
+
+@app.route("/cgit", methods=["GET", "POST"])
+@app.route("/cgit/<path:rest>", methods=["GET", "POST"])
+def cgit(request, rest=""):
+    given = parse_qs(request.query_string or "")
     # a rest fossil would refuse in the path, one with a segment starting with a dot or dash, comes as the field p
     if not rest and given.get("p"):
         rest = given.pop("p")[0].lstrip("/")
-        query = urlencode([(k, v) for k, vs in given.items() for v in vs])
-    host = (env.get("HTTP_HOST") or "localhost").rsplit(":", 1)[0]
-    port = config("services.hub.port") or 18096
+    query = urlencode([(k, v) for k, vs in given.items() for v in vs])
+    host = (request.headers.get("Host") or "localhost").rsplit(":", 1)[0]
     if rest.split("/", 1)[0] in PAGES:
         rest = repo_name() + "/" + rest
-    url = "http://%s:%s/git/%s%s" % (host, port, rest, "?" + query if query else "")
-    print("Status: 302 Found\r\nLocation: %s\r\nContent-Type: text/plain\r\n\r\n%s" % (url, url))
-elif find_git_dir():
-    page("Tree", "<div data-tkt-git='%s'></div>\n" % esc(json.dumps(card_opts(asked(), path.rstrip("/")))))
-else:
-    root = os.path.dirname(env.get("TKT_DB") or "") or "."
-    page(
-        "Tree",
-        card(
-            "Project isn't versioned with git",
-            "<p>The project at <code>%s</code> has no git repo, so there is no tree to show. "
-            "Run <code>git init</code> there, then come back.</p>" % esc(root),
-            kind="tkt-tone-info",
-        ),
-    )
+    return Response.redirect("http://%s:%s/_/git/%s%s" % (host, Plugin["hub"].port, rest, "?" + query if query else ""))
+
+
+class Tree(BaseView):
+    """The tree card at a path, which marks its own subtitle; its urn is the git source at that path."""
+
+    title, marked = "Tree", False
+
+    def __init__(self, at):
+        self.path = at
+
+    def page_urn(self, request):
+        from libtkt.urn import Src, Urn
+
+        opts = card_opts(asked(request), self.path)
+        at, ref = opts.get(opts["page"]) or "", opts.get("branch", "")
+        return Src.of("git", "@" + ref if ref else "", at) if at and opts["page"] != "commit" else Urn("plugin", "git")
+
+    def page_html(self, request):
+        script = '<script src="%s/ui.js"></script>\n' % esc(base)
+        if not find_git_dir():
+            root = os.path.dirname(os.environ.get("TKT_DB") or "") or "."
+            note = "<p>The project at <code>%s</code> has no git repo, so there is no tree to show. Run <code>git init</code> there, then come back.</p>"
+            return card("Project isn't versioned with git", note % esc(root), kind="tkt-tone-info") + script
+        opts = card_opts(asked(request), self.path)
+        gone = untracked(opts)
+        if gone:
+            query = request.query_string
+            return Response.redirect(
+                "%s/ext/tkt/plugin/src/fs/%s%s"
+                % (base.split("/ext/tkt/plugin/")[0], quote(gone, safe="/@"), "?" + query if query else "")
+            )
+        self.title = "git: %s" % (opts.get(opts["page"]) or "/")
+        return "<div data-tkt-git='%s' data-tkt-subtitle-own></div>\n" % esc(json.dumps(opts)) + script
+
+
+@app.route("/", methods=["GET", "POST"])
+@app.route("/<path:at>", methods=["GET", "POST"])
+@answers_json
+def tree(request, at=""):
+    try:
+        return Tree(at.rstrip("/")).respond(request)
+    except OSError as e:
+        # json of a tree in a project with no git repository is none, where its page says so itself
+        if not wanted_json(request):
+            raise
+        return as_json({"error": str(e)}, 404)
+
+
+serve(app)

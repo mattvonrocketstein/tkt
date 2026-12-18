@@ -1,0 +1,33 @@
+/* the src file page as a code browser: names to click, the landed line and the pick list */
+pre.tkt-src-text .tkt-sym { cursor: pointer; border-radius: 2px; }
+pre.tkt-src-text .tkt-sym:hover { text-decoration: underline dotted; text-underline-offset: 3px; color: var(--tkt-accent, #2563eb); }
+pre.tkt-src-text .tkt-sym-busy { opacity: 0.5; cursor: progress; }
+pre.tkt-src-text { position: relative; }
+pre.tkt-src-text .tkt-sym-here { position: absolute; left: 0; right: 0; pointer-events: none; background: color-mix(in srgb, var(--tkt-accent, #2563eb) 16%, transparent); }
+/* the gutter: each line's number, room before it for the handle of picked lines, pressed or dragged to pick them */
+pre.tkt-src-text .tkt-sym-mark::before { content: attr(data-line); display: inline-block; min-width: 3ch; padding: 0 1.5ch 0 2.5ch; text-align: right; opacity: 0.4; cursor: pointer; -webkit-user-select: none; user-select: none; }
+pre.tkt-src-text .tkt-sym-mark:hover::before { opacity: 0.8; }
+.tkt-sym-held { position: relative; }
+.tkt-sym-held > .tkt-sym-handle { position: absolute; z-index: 30; display: inline-flex; align-items: center; line-height: 0; margin: 4px 0 0 4px; }
+.tkt-sym-handle > .tkt-ui-iconbtn.tkt-urn-actions-btn { display: inline-flex; padding: 0 2px; font-size: inherit; opacity: 0.6; color: var(--tkt-accent, #2563eb) !important; text-shadow: none; }
+.tkt-sym-handle > .tkt-urn-actions-btn::before { content: none; }
+.tkt-sym-handle > .tkt-ui-iconbtn.tkt-urn-actions-btn:is(:hover, :focus-visible), .tkt-sym-handle.tkt-urn-actions-open > .tkt-ui-iconbtn.tkt-urn-actions-btn { opacity: 1; }
+.tkt-sym-handle > .tkt-urn-actions-menu { left: -2px; right: auto; line-height: 1; }
+.tkt-sym-pick { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-theme=dark] .tkt-sym-pick { background: #22272e; }
+/* above the floating windows, as it may open from one or from the page under one */
+.tkt-sym-pick { position: absolute; z-index: 9500; min-width: 260px; max-width: min(560px, calc(100vw - 16px)); max-height: 50vh; overflow: auto; padding: 6px 0; font-size: 13px; }
+html .tkt-sym-pick.tkt-float, html[data-theme] .tkt-sym-pick.tkt-float { border: 2px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 6px; padding-top: 0; }
+.tkt-sym-pick-head { padding: 2px 12px 6px; opacity: 0.7; }
+.tkt-sym-pick-head.tkt-sym-pick-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 12px; margin-bottom: 4px; opacity: 1; background: inherit; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.tkt-sym-pick-title { flex: 1 1 auto; opacity: 0.7; }
+.tkt-sym-pick-bar > .tkt-ui-iconbtn { flex: none; width: 20px; height: 20px; padding: 0; }
+.tkt-sym-pick-head.tkt-sym-pick-also { margin-top: 6px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+.tkt-sym-role { flex: 0 0 2.2em; opacity: 0.5; font-size: 11px; align-self: center; }
+.tkt-sym-pick ul { list-style: none; margin: 0; padding: 0; }
+.tkt-sym-pick li { display: flex; gap: 12px; justify-content: space-between; padding: 3px 12px; }
+.tkt-sym-pick li:hover { background: color-mix(in srgb, var(--tkt-accent, #2563eb) 10%, transparent); }
+.tkt-sym-pick a { font-family: ui-monospace, monospace; white-space: nowrap; flex: none; }
+.tkt-sym-kind { opacity: 0.65; white-space: nowrap; }
+.tkt-sym-text { opacity: 0.75; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tkt-sym-sep { opacity: 0.5; }

@@ -1,9 +1,13 @@
 {
+  "description": "A page that shows every service tkt runs and whether each is up.",
+  "core": true,
+  "cli_name": "service",
   "shortcut": [
     {
       "key": "v",
-      "url": "/ext/tkt/plugin/services",
-      "label": "services"
+      "url": "/services",
+      "label": "services",
+      "hint": "every service tkt runs, and whether each is up"
     }
   ],
   "menu": [

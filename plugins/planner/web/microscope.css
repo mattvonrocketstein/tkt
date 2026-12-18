@@ -1,0 +1,82 @@
+/* the Microscope section drawn from its json: one line per point under each kind's heading */
+.tkt-card-microscope .tkt-card-body > pre { margin: 0 auto; }
+.tkt-microscope .tkt-microscope-kind { font-weight: 600; margin: .6em 0 .2em; }
+.tkt-microscope .tkt-microscope-kind:first-child { margin-top: 0; }
+.tkt-microscope fieldset { border: 0; padding: 0; margin: 0; }
+.tkt-microscope legend, .tkt-microscope thead, .tkt-microscope .jedi-label,
+.tkt-microscope .jedi-description, .tkt-microscope .jedi-messages-slot, .tkt-microscope .jedi-switcher-slot { display: none; }
+.tkt-microscope table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.tkt-microscope td { padding: .1em .8em .1em 0 !important; vertical-align: baseline; white-space: nowrap !important; }
+.tkt-microscope td:last-child { white-space: normal !important; width: 100%; }
+.tkt-microscope td [data-type="string"] { display: block; margin: 0; }
+.tkt-microscope .jedi-actions-slot { display: none; }
+.tkt-microscope .tkt-microscope-value { overflow-wrap: anywhere; }
+/* the card's json switch at the far right of its head, lit while the json shows */
+/* the head: the title, its count in figures, then the kind tabs as keywords, each with its count */
+.tkt-card-microscope > .tkt-card-label { align-items: center; }
+.tkt-microscope-tool .tkt-wgt-lhs > .tkt-ui-icon { opacity: .75; }
+.tkt-microscope-count, .tkt-card-microscope .tkt-tab .tkt-card-meta {
+  font: 500 .78em/1 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; opacity: .55; }
+.tkt-microscope-count { margin-left: .3em; }
+.tkt-microscope-count { margin-right: .4em; }
+.tkt-microscope-colon { font-family: inherit; }
+.tkt-card-microscope .tkt-tabs { display: inline-flex; align-items: baseline; gap: 1.1em; margin-left: 0; }
+.tkt-card-microscope .tkt-tab { font: .82em/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .01em; padding: 0; margin: 0; }
+.tkt-card-microscope .tkt-tab .tkt-card-meta { margin-left: .35em; font-size: .85em; }
+.tkt-card-microscope .tkt-tab-active { font-weight: 600; }
+.tkt-card-microscope .tkt-tab-active .tkt-card-meta { opacity: .8; }
+.tkt-card-ctl > .tkt-microscope-toggle { align-self: center; }
+.tkt-card-symbolist .tkt-symbolist-chip { margin-bottom: .6em; }
+.tkt-card-symbolist .tkt-symbolist-json pre { margin: 0; }
+.tkt-card-ctl > a.tkt-microscope-toggle[aria-pressed="true"] { color: #88c0d0; opacity: 1; border-radius: 3px;
+  background: color-mix(in srgb, #88c0d0 22%, transparent); }
+/* a point's chip: the urn chip, then a dot colored by its confidence */
+.tkt-microscope-point-chip .tkt-microscope-point-dot { width: .55em; height: .55em; border-radius: 50%; margin-left: .4em; align-self: center;
+  flex: none; background: currentColor; opacity: .35; }
+.tkt-microscope-point-chip { display: inline-flex; align-items: baseline; white-space: nowrap; max-width: 100%; min-width: 0; }
+.tkt-microscope-point-chip > * { flex: none; }
+/* its note, last: cut short by default, as a ticket chip's title is, and first to give way; a roomier container sets the variable */
+.tkt-microscope-point-chip .tkt-microscope-point-note { flex: 0 4 auto; min-width: 0; max-width: var(--tkt-microscope-point-note, 40em); margin-left: .6em;
+  overflow: hidden; text-overflow: ellipsis; opacity: .85; }
+.tkt-microscope-point-chip .tkt-microscope-point-site-box { display: inline-flex; align-items: center; margin-left: .4em;
+  flex: 0 1 auto; min-width: 8em; overflow: hidden; }
+.tkt-microscope-point-chip .tkt-microscope-point-site-box::before { content: ""; width: .8em; height: .8em; margin-right: .2em; flex: none;
+  background: currentColor; opacity: .6; -webkit-mask: url("../../../../uv/plugin/planner/icons/at.svg") center / contain no-repeat;
+  mask: url("../../../../uv/plugin/planner/icons/at.svg") center / contain no-repeat; }
+.tkt-microscope-point-chip .tkt-microscope-point-site { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .75; color: inherit; text-decoration: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; }
+.tkt-microscope-point-chip a.tkt-microscope-point-site:hover { text-decoration: underline; }
+.tkt-microscope-point-confirmed .tkt-microscope-point-dot { background: #a3be8c; opacity: 1; }
+.tkt-microscope-point-likely .tkt-microscope-point-dot { background: #c9a227; opacity: 1; }
+html[data-theme=dark] .tkt-microscope-point-likely .tkt-microscope-point-dot { background: #ebcb8b; }
+.tkt-microscope-point-guess .tkt-microscope-point-dot { background: transparent; box-shadow: inset 0 0 0 1.5px #9aa3b5; opacity: 1; }
+/* its kind, first: an outlined tag, its hue by kind, bold for what is changed or depended on, italic for context */
+.tkt-microscope-point-chip .tkt-microscope-point-kind { margin-right: .5em; padding: 0 .45em; border: 1px solid currentColor; border-radius: .7em;
+  font: .72em/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; align-self: center; color: #4c566a;
+  min-width: 9ch; text-align: center; box-sizing: content-box; }
+.tkt-microscope-point-kind[data-kind="change"] { color: #b0747b; font-weight: 700; }
+.tkt-microscope-point-kind[data-kind="contract"] { color: #b48ead; font-weight: 700; }
+.tkt-microscope-point-kind[data-kind="caller"] { color: #88a0b8; }
+.tkt-microscope-point-kind[data-kind="test"] { color: #6f9e9d; }
+.tkt-microscope-point-kind[data-kind="doc"] { color: #7d8fb3; }
+.tkt-microscope-point-kind[data-kind="deploy"] { color: #d08770; font-style: italic; }
+.tkt-microscope-point-kind[data-kind="reference"] { color: #7b8394; font-style: italic; }
+.tkt-microscope-point-kind:not([data-kind="change"]):not([data-kind="contract"]):not([data-kind="caller"]):not([data-kind="test"]):not([data-kind="doc"]):not([data-kind="deploy"]):not([data-kind="reference"]) { border-style: dashed; }
+.tkt-symbolist-find { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; margin: 0.7em 0 0.2em; font-size: 0.85em; }
+.tkt-symbolist-run { height: auto; min-height: 0; margin: 0; padding: 0.2em 0.7em; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 4px; background: none; box-shadow: none; color: inherit; font: inherit; text-transform: none; letter-spacing: normal; line-height: 1.4; cursor: pointer; }
+.tkt-symbolist-run:hover:not(:disabled) { border-color: var(--tkt-accent, currentColor); }
+.tkt-symbolist-run[aria-pressed="true"] { border-color: var(--tkt-accent, currentColor); color: var(--tkt-accent, currentColor); font-weight: 600; }
+.tkt-symbolist-run:disabled { cursor: default; opacity: 0.5; }
+.tkt-symbolist-run[aria-pressed="true"]:disabled { opacity: 1; }
+.tkt-symbolist-run:focus-visible { outline: 1px solid var(--tkt-accent, currentColor); outline-offset: 1px; }
+.tkt-symbolist-status { opacity: 0.7; }
+.tkt-symbolist-dir { opacity: 0.45; font-family: var(--tkt-mono, monospace); font-size: 0.85em; }
+.tkt-symbolist-results-head { margin: 0.6em 0 0.3em; font-weight: 600; }
+.tkt-symbolist-xref { margin: 0; padding-left: 1.2em; }
+.tkt-symbolist-xref > li { margin: 0.25em 0; }
+.tkt-symbolist-xref .tkt-src-chip { border: 1px solid var(--tkt-border, rgba(127, 127, 127, 0.4)); border-radius: 4px; padding: 0.1em 0.45em; gap: 0.4em; }
+.tkt-symbolist-hit { display: inline-flex; gap: 0.6em; align-items: baseline; margin-left: 0.6em; padding-left: 0.6em; border-left: 1px solid var(--tkt-border, rgba(127, 127, 127, 0.4)); font-size: 0.85em; }
+.tkt-symbolist-line { font-family: var(--tkt-mono, monospace); opacity: 0.8; }
+.tkt-symbolist-count, .tkt-symbolist-in { opacity: 0.7; }
+.tkt-symbolist-xref-meta { margin-left: 0.5em; font-size: 0.85em; opacity: 0.7; }
+.tkt-symbolist-xref-meta > span { margin-left: 0.5em; }
+.tkt-symbolist-defines { color: #a3be8c; }

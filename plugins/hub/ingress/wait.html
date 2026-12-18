@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tkt: starting</title>
+<script>
+(function () {
+  var t;
+  try { t = localStorage.getItem('tkt-theme'); } catch (e) {}
+  if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<style>
+:root { --bg: #fff; --fg: #24292f; --dim: #57606a; --line: #d8dde2; --sep: #c4cad0; --accent: #5e81ac; }
+html[data-theme=dark] { --bg: #1b1f24; --fg: #d4d8de; --dim: #8b949e; --line: #30363d; --sep: #444c56; --accent: #88c0d0; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 HelveticaNeue, "Helvetica Neue", Helvetica, Arial, sans-serif; }
+header { border-bottom: 1px solid var(--line); }
+header .container, main { max-width: 1200px; margin: 0 auto; padding: 7px 27px; }
+h1 { display: inline-flex; align-items: center; margin: 0; font-size: 30px; font-weight: normal; line-height: 36px; }
+h1 .sep { display: inline-block; width: 1px; height: .55em; margin: 0 .45em; background: var(--sep); }
+h1 small { font-size: .625em; line-height: 1; color: var(--dim); }
+main { display: flex; align-items: center; gap: 14px; padding-top: 48px; }
+.spin { width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .9s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
+p { margin: 0; }
+.dim { color: var(--dim); }
+</style>
+</head>
+<body>
+<header><div class="container"><h1>tkt<span class="sep"></span><small>starting</small></h1></div></header>
+<main>
+  <div class="spin" aria-hidden="true"></div>
+  <div>
+    <p>The tracker is starting or restarting; this page reloads once it answers.</p>
+    <p class="dim" id="waited" aria-live="polite"></p>
+  </div>
+</main>
+<script>
+// the page polls its own address and reloads once something other than this page comes back
+(function () {
+  var t0 = Date.now(), el = document.getElementById('waited');
+  function tick() {
+    var s = Math.round((Date.now() - t0) / 1000);
+    if (s >= 5) el.textContent = 'Waiting ' + s + 's' + (s >= 30 ? '; if this goes on, check tkt status' : '');
+    fetch(location.href, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+      if (r.status !== 503 || r.headers.get('X-Tkt-Wait') !== '1') location.reload(); else setTimeout(tick, 1000);
+    }, function () { setTimeout(tick, 1000); });
+  }
+  setTimeout(tick, 1000);
+})();
+</script>
+</body>
+</html>

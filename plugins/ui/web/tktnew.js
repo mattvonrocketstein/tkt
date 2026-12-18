@@ -38,4 +38,10 @@
     if (!on) return;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', chip); else chip();
   }).catch(function () {});
+  // the title takes the focus, so typing starts the ticket, unless something else already has it
+  function focusTitle() {
+    var t = document.querySelector('.tkt-form input[name="title"]');
+    if (t && (!document.activeElement || document.activeElement === document.body)) t.focus({ preventScroll: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', focusTitle); else focusTitle();
 })();

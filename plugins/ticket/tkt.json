@@ -1,0 +1,15 @@
+{
+  "description": "Tickets and their comments as kinds, with a page and json for each.",
+  "core": true,
+  "cli_name": "panic",
+  "route": "/t",
+  "main": "/ext/tkt/plugin/ticket",
+  "kinds": {
+    "ticket": {
+      "icon": "grid-scan"
+    },
+    "comment": {
+      "icon": "message-circle"
+    }
+  }
+}

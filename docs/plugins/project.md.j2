@@ -1,0 +1,22 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+The project as a whole: its actions, its Makefile's targets and its tools, on one page.
+
+Its main view is a [dboard](dboard.md) dashboard, and its actions run as [jobs](jobs.md). The Makefile's targets need the amk platform, which only the omnibus tkt runs on.
+{%- endblock %}
+{% block web -%}
+**Project** in the menu, or the `p` shortcut, opens `/project`: a dashboard of the favorite targets, the project's own actions and its tools. `/project/tabs` has the same in full, a tab each; **Automation** opens it on the Makefile's targets.
+
+`/project/makefiles` lists the targets, as json with `format=json`, and only the favorites with `filter=favorite`. The `make` action runs a target as a job.
+{%- endblock %}
+{% block config -%}
+The plugin's defaults, from [tkt.json](tkt.json): its menu, its shortcut and the dashboard's board.
+
+{{ self.defaults() }}
+
+The favorite targets are the project's own config, kept in the tracker's `fx_project_config` table and not in any `tkt.json`. `tkt init` makes the table.
+
+```sql
+select json_extract(config, '$.makefiles.favorites') from fx_project_config where id = 1;
+```
+{%- endblock %}

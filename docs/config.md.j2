@@ -4,14 +4,14 @@
 
 ## Tracker Location
 
-The tracker is one fossil repository file, `.tkt.fossil`. `tkt` uses the first of:
+The tracker is one fossil repository file, `.tkt.fossil` by default, falling back to the first of:
 
 1. `TKT_DB`, when set.
 2. The nearest `.tkt.fossil` in the current directory or any parent.
 3. A new `.tkt.fossil` at the git root, when inside a git repository.
 4. A new `.tkt.fossil` in the current directory.
 
-So `tkt` works the same without git, and from any subdirectory once the tracker exists. In a git repository, ignore the tracker and the files beside it:
+So `tkt` works the same without git, and from any subdirectory once the tracker exists. In a git repository, feel free to ignore the tracker and the files beside it if you plan to keep your track private or ephemeral.
 
 ```bash
 echo '.tkt.fossil*' >> .gitignore
@@ -30,20 +30,21 @@ When the project already has a `.claude/` (Claude Code), `.pi/` (pi), or `.agent
 | --- | --- | --- |
 | `TKT_DB` | The nearest `.tkt.fossil` | Tracker file |
 | `TKT_USER` | `$USER` | Admin user created by `init` |
-| `TKT_PORT` | `9080` | Port for `serve`; the environment wins, else a `TKT_PORT=` line in `.env` beside the tracker |
+| `TKT_PORT` | `3333` | Port for `serve`, held by the hub when it fronts fossil; the environment wins, else a `TKT_PORT=` line in `.env` beside the tracker |
 | `TKT_PLUGINS` | Unset | More folders of plugins, colon-separated; see [Plugin folders](#plugin-folders) |
 | `TKT_PATH` | Unset | Directories put first on `PATH` when fossil runs tkt for the web ui, for a distribution that carries its own tools |
+| `TKT_HIGHLIGHT`, `TKT_MERMAID` | `1` | `0` leaves Prism or mermaid out of pages; see [Init]({{ site }}/plugin-overview/#contract-init-core) |
 | `NO_COLOR`, `NOCOLOR` | Unset | Any value turns off color on a terminal |
 
 <a id="port"></a>
 
 ### Port
 
-`serve` and `start` take the port from the first of these that is set: `port=` on the command line, `TKT_PORT` in the environment, `TKT_PORT` in a `.env` beside the tracker, `services.tkt.port` in the config, then 9080. When the port is taken, `serve` checks before it starts and refuses:
+`serve` and `start` take the port from the first of these that is set: `port=` on the command line, `TKT_PORT` in the environment, `TKT_PORT` in a `.env` beside the tracker, `services.tkt.port` in the config, then 3333. When the port is taken, `serve` checks before it starts and refuses:
 
 ```text
 $ tkt serve
-tkt: port 9080 is taken, likely by another project's tkt serve; pass port=<n>, or set TKT_PORT in the environment or in /Users/you/proj/.env
+tkt: port 3333 is taken, likely by another project's tkt serve; pass port=<n>, or set TKT_PORT in the environment or in /Users/you/proj/.env
 ```
 
 Give each project its own port once by adding a line to its `.env`, which `tkt` reads as plain `KEY=value` text and never sources:
@@ -104,23 +105,65 @@ A plugin's entry files say what it offers and what runs them:
 
 - `main.<ext>` is its command, `tkt <name> ...`
 - `web.<ext>` is its page
+- `rpc.<ext>` is its methods on the [jsonrpc]({{ site }}/plugins/jsonrpc/) endpoint
 - `<ext>` is `sh` for bash, `micropy` for `micropython` or `py` for `python3`
 - a plugin with only `main` serves its page from there, and one with only `web` offers no command
 
-Beside them sit the plugin's `web/` folder (the only files served), `sql/`, `data/`, `skill.md` and its own `tkt.json`.
+Beside them sit:
+
+| File | What it is |
+| --- | --- |
+| `tkt.json`, `tkt.schema.json` | its config defaults, and their schema |
+| `__init__.py` | its library, imported as `from libtkt import <name>` |
+| `web/` | the only files served; `web/icons/` is written by `tkt init` |
+| `websocket.js` | its socket on the [hub]({{ site }}/plugins/hub/) |
+| `sql/`, `data/` | what its `init` applies and seeds |
+| `skill.md`, or `skill/*.md` and `skill/*.prompt` | its skill for agents |
+| `roles/*.md`, `prompts/*.prompt`, `tools.py` | its roles, prompts and tools for the [harness]({{ site }}/plugins/harness/#domain-model) |
+| `<concern>/` with its own `tkt.json` | a part of the plugin laid out the same way, such as `planner/symbolist/` |
 
 <a id="layers"></a>
-### Config layers
+### Config Layers
 
 `.tkt/tkt.json` beside the tracker is plain json, with no comments. `tkt init` writes an empty one when there is none. An older `.tkt.json` is still read while it's missing. Its format is on the `plugins/schema` wiki page, which plugman keeps current.
 
-It's the nearest of several layers. From farthest to nearest: a `tkt.json` at the top of each plugin folder, then each plugin's own `tkt.json` (which speaks for `plugins.<name>`), then the tracker's file. When a key is in more than one layer, the nearer one wins:
+It's the nearest of several layers. From farthest to nearest: the omnibus's bundled `/zip/tkt.json` (omnibus only), a `tkt.json` at the top of each plugin folder, then each plugin's own `tkt.json` (which speaks for `plugins.<name>`), then the tracker's file. When a key is in more than one layer, the nearer one wins:
 
 - **Objects** merge key by key, by this same rule.
 - **Lists of records**, such as `actions` or `menu`, keep the farther order. A nearer record with the same `name` (or `label`, when it has no name) replaces the farther one in its place. Other nearer records go last.
 - **Anything else**, including lists of plain values, is replaced whole.
 
 A record with `"enabled": false` is dropped after the merge. An empty list adds nothing and removes nothing, and a layer that isn't valid json is skipped.
+
+<a id="cascade"></a>
+### Config Cascade
+
+Every `tkt config` reads each layer fresh and merges them farthest first, by the [rules above](#layers): the omnibus's bundled `tkt.json`, each plugin folder's, each plugin's own and its concerns', then the tracker's.  Contributions are then gathered to their owners: every plugin's `services` into the top-level `services`, its `agents`, `classifiers` and `tools` into the [harness]({{ site }}/plugins/harness/), and its `servers` into the [mcp]({{ site }}/plugins/mcp/) gateway, with the owner's own winning.  Finally disabled records are dropped and each service's port is settled from its env variable, then `.env`, then the config.
+
+```mermaid
+---
+title: From files to the config in effect
+---
+flowchart TB
+  subgraph legend["KEY"]
+    direction LR
+    k1["$ command"]:::cmd ~~~ k2(["what it does"]):::effect ~~~ k4[("files")]:::data
+  end
+  legend ~~~ bundled
+  subgraph layers["LAYERS, farthest first"]
+    direction LR
+    bundled[("omnibus /zip/tkt.json")]:::data --> folders[("&lt;plugins folder&gt;/tkt.json")]:::data --> own[("&lt;plugin&gt;/tkt.json, &lt;plugin&gt;/&lt;concern&gt;/tkt.json")]:::data --> tracker[(".tkt/tkt.json")]:::data
+  end
+  tracker --> merge(["merge: objects by key, records by name, the rest replaced"]):::effect
+  merge --> gather(["gather: services, harness agents, classifiers, tools, mcp servers"]):::effect
+  gather --> live(["drop enabled: false"]):::effect
+  env[("TKT_ env, .env, the running server's pid file")]:::data --> ports
+  live --> ports(["settle each service's port"]):::effect
+  ports --> config["$ tkt config"]:::cmd
+  classDef cmd font-family:monospace,stroke:#88c0d0,stroke-width:2px
+  classDef effect font-style:italic,stroke-dasharray:3 3
+  classDef data stroke:#a3be8c,stroke-width:2px
+```
 
 <a id="existing-repos"></a>
 ## Existing repos

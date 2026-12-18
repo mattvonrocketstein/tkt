@@ -10,7 +10,7 @@ function hub() {
   if (mux) return mux;
   mux = fetch(BASE.replace(/\/static$/, '/hub') + '/?format=json').then((r) => r.json()).then((o) => {
     if (!o.websocketd.up) throw new Error('the hub is down; tkt services start hub');
-    return tktMux('ws://' + self.location.hostname + ':' + o.websocketd.port + '/');
+    return tktMux('ws://' + self.location.hostname + ':' + o.websocketd.port + '/_/mux');
   });
   mux.catch(() => { mux = null; });
   return mux;

@@ -1,0 +1,132 @@
+{
+  "$id": "openwiki-graph-0.9.0",
+  "$ref": "#/definitions/WikiGraph",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "WikiEdge": {
+      "additionalProperties": false,
+      "description": "A directed link from one page to another.",
+      "properties": {
+        "source": {
+          "description": "Id of the page the link starts from.",
+          "type": "string"
+        },
+        "target": {
+          "description": "Id of the page the link points to.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "type": "object"
+    },
+    "WikiGraph": {
+      "additionalProperties": false,
+      "description": "The complete in-memory graph, serialized to the browser at /api/graph.",
+      "properties": {
+        "edges": {
+          "description": "Every resolved directed link between pages.",
+          "items": {
+            "$ref": "#/definitions/WikiEdge"
+          },
+          "type": "array"
+        },
+        "generatedAt": {
+          "description": "ISO-8601 timestamp of when this graph was built.",
+          "type": "string"
+        },
+        "nodes": {
+          "description": "Every page in the wiki.",
+          "items": {
+            "$ref": "#/definitions/WikiNode"
+          },
+          "type": "array"
+        },
+        "root": {
+          "description": "Basename of the wiki root directory, shown in the page header.",
+          "type": "string"
+        },
+        "types": {
+          "description": "All distinct node types present, sorted, for the legend.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "root",
+        "generatedAt",
+        "types",
+        "nodes",
+        "edges"
+      ],
+      "type": "object"
+    },
+    "WikiNode": {
+      "additionalProperties": false,
+      "description": "A single wiki page, as one node in the graph.",
+      "properties": {
+        "backlinks": {
+          "description": "Ids of pages that link to this page (incoming edges).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "body": {
+          "description": "Raw markdown body with frontmatter stripped.",
+          "type": "string"
+        },
+        "description": {
+          "description": "One-line summary, or \"\" when the page declares none.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Stable id: the page path relative to the wiki root, without the .md suffix.",
+          "type": "string"
+        },
+        "links": {
+          "description": "Ids of pages this page links to (outgoing edges).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "size": {
+          "description": "Body length in characters, used to scale the node's rendered radius.",
+          "type": "number"
+        },
+        "tags": {
+          "description": "Topic tags, or an empty array when the page declares none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "description": "Display title, resolved from frontmatter, first heading, or filename.",
+          "type": "string"
+        },
+        "type": {
+          "description": "Page kind, used for node coloring and the legend.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type",
+        "description",
+        "tags",
+        "body",
+        "size",
+        "links",
+        "backlinks"
+      ],
+      "type": "object"
+    }
+  }
+}

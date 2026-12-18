@@ -1,0 +1,41 @@
+/* easymde in the skin's modal card, sized as the diagram view is */
+.tkt-modal.tkt-easymde { width: 92vw; height: 88vh; max-height: none; }
+.tkt-modal.tkt-easymde > .tkt-card { height: 100%; }
+.tkt-easymde .tkt-easymde-well { position: relative; flex: 1; min-height: 0; display: flex; border-top: 1px solid rgba(127, 127, 127, 0.3); }
+/* easymde filling its well: the toolbar over the editor, the preview beside it when it is on, each scrolling on its own */
+.tkt-easymde-well > .EasyMDEContainer { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); text-align: left; }
+.tkt-easymde-well > .EasyMDEContainer.sided--no-fullscreen { display: grid; grid-template-columns: minmax(0, var(--tkt-mde-left, 1fr)) 6px minmax(0, 1fr); }
+/* the bar between editor and preview, dragged to share the width between them */
+.tkt-easymde-split { display: none; cursor: col-resize; background: rgba(127, 127, 127, 0.15); }
+.tkt-easymde-split:hover, .tkt-easymde-split.tkt-dragging { background: rgba(127, 127, 127, 0.4); }
+.EasyMDEContainer.sided--no-fullscreen > .tkt-easymde-split { display: block; }
+/* stacked, the editor over its preview, the bar between them dragged up and down */
+.tkt-easymde-well > .EasyMDEContainer.sided--no-fullscreen.tkt-mde-stacked { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, var(--tkt-mde-top, 1fr)) 6px minmax(0, 1fr); }
+.tkt-mde-stacked > .tkt-easymde-split { cursor: row-resize; }
+.tkt-easymde-well .EasyMDEContainer.tkt-mde-stacked .editor-preview-side { border-left: 0; border-top: 1px solid rgba(127, 127, 127, 0.3); }
+.tkt-easymde-well .EasyMDEContainer .editor-toolbar { grid-column: 1 / -1; width: auto; padding: 2px 6px; border: 0; border-bottom: 1px solid rgba(127, 127, 127, 0.3); border-radius: 0; }
+.tkt-easymde-well .EasyMDEContainer .editor-toolbar button { height: 26px; min-width: 26px; color: inherit; font-size: 0.85rem; }
+.tkt-easymde-well .EasyMDEContainer .CodeMirror { width: auto !important; height: 100%; min-height: 0; border: 0; border-radius: 0; padding: 4px 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; }
+.tkt-easymde-well .EasyMDEContainer .CodeMirror-scroll { min-height: 0 !important; }
+.tkt-easymde-well .EasyMDEContainer .editor-preview-side { position: relative; width: auto; height: auto; min-height: 0; border: 0; border-left: 1px solid rgba(127, 127, 127, 0.3); padding: 4px 12px 4px 1.8rem; }
+/* the preview scrolls in a set height, where columns would run on sideways without end, so tufte sets it in one */
+.tkt-easymde-well .EasyMDEContainer .editor-preview-side.tkt-tufte-two { columns: auto !important; }
+/* a rail overhangs its body's padding edge, which a scrolling preview would clip, so it starts just inside it */
+.tkt-easymde-well .EasyMDEContainer .editor-preview-side > .tkt-rail-ends > * { translate: .6rem 0; }
+/* in place of a node: a bordered box with its own head, its height set to fill the window below it */
+.tkt-easymde-inplace { display: flex; flex-direction: column; width: 100%; box-sizing: border-box; margin: 0.5rem 0; border: 1px solid var(--tkt-menu-border, #d0d7de); border-radius: var(--tkt-menu-radius, 8px); overflow: hidden; background: var(--tkt-menu-bg, #fff); }
+.tkt-easymde-head { display: flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.5rem; }
+.tkt-easymde-title { flex: 1; font-weight: 600; font-size: 0.9rem; }
+.tkt-easymde-inplace.tkt-easymde-carded { margin: 0; border: 0; border-radius: 0; }
+/* a card holding the editor gives it its whole body, edge to edge */
+.tkt-card.tkt-card:not(.tkt-card-report) > .tkt-card-body:has(> .tkt-easymde-carded) { padding: 0; }
+.tkt-card-body:has(> .tkt-easymde-carded) > :not(.tkt-easymde-carded) { display: none; }
+.tkt-easymde-head.tkt-easymde-tools { display: inline-flex; padding: 0; }
+.tkt-card:has(> .tkt-card-body .tkt-easymde-dirty) > .tkt-card-label { font-style: italic; }
+.tkt-easymde.tkt-easymde-dirty .tkt-card-label, .tkt-easymde.tkt-easymde-dirty .tkt-easymde-title { font-style: italic; }
+.tkt-easymde.tkt-easymde-dirty .tkt-ui-iconbtn[aria-label=Save] { color: #ebcb8b; }
+/* the contents under the head; a move rewrites the file, so it waits on unsaved edits */
+.tkt-easymde-inplace > .tkt-toc-holder { flex: none; max-height: 40%; overflow: auto; padding: 0 0.5rem 0.25rem; }
+.tkt-easymde.tkt-easymde-dirty .tkt-toc-grip { display: none; }
+/* a file that is not markdown in codemirror: the whole text, grown to fit it */
+.tkt-easymde-code > .CodeMirror { height: auto; border-top: 1px solid rgba(127, 127, 127, 0.3); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; text-align: left; }

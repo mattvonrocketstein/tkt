@@ -49,6 +49,12 @@
     [].forEach.call(table.querySelectorAll('span.tkt-plugin[data-origin]'), function (chip) {
       chip.hidden = !!want && chip.dataset.name !== 'globals' && chip.dataset.origin !== want;
     });
+    // a group heading hides when every chip under it is hidden
+    [].forEach.call(table.querySelectorAll('.tkt-plugin-group'), function (head) {
+      var shown = false;
+      for (var n = head.nextElementSibling; n && !n.classList.contains('tkt-plugin-group'); n = n.nextElementSibling) shown = shown || !n.hidden;
+      head.hidden = !shown;
+    });
   }
   table.closest('.tkt-card').addEventListener('tkt-tab', function (e) { filter(e.detail.tab); });
   var active = table.closest('.tkt-card').querySelector('.tkt-tab-active');

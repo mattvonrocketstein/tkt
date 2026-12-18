@@ -64,4 +64,14 @@
   card.addEventListener('tkt-tab', function (e) { load(e.detail.tab); });
   var shown = card.querySelector('.tkt-tab-panel:not([hidden])');
   if (shown) load(shown.dataset.tab);
+
+  // the submenu's handle as a dropdown, as the hub's is: the resource icon and the page's name, holding its permalink; what the handle held goes far right
+  function handle() {
+    var ui = window.tktUi, bar = ui && ui.submenu && ui.submenu.group && ui.submenu.bar();
+    if (!bar || bar.handle.querySelector(':scope > .tkt-inference-handle')) return;
+    document.querySelectorAll('h2.content-title').forEach(function (h) { h.textContent = ''; });
+    ui.submenu.handle({ className: 'tkt-inference-handle', label: 'Inference', permalink: { href: location.pathname, title: 'Copy the inference page’s address' } });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', handle); else handle();
+  window.addEventListener('load', handle);
 })();

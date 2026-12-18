@@ -1,0 +1,16 @@
+/* the harness page's agents and classifiers: a name, then its fields as label and value, long values wrapping */
+.tkt-card-harness .tkt-tab-panel { padding: 10px 14px 10px 34px; }
+.tkt-harness-item { padding: .45em 0; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.tkt-harness-item:first-child { border-top: 0; padding-top: 0; }
+.tkt-harness-at { background: color-mix(in srgb, #88c0d0 14%, transparent); }
+.tkt-harness-name { font-weight: 600; margin-bottom: .15em; }
+.tkt-harness-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.tkt-harness-form legend, .tkt-harness-form .jedi-description, .tkt-harness-form .jedi-messages-slot,
+.tkt-harness-form .jedi-actions-slot, .tkt-harness-form .jedi-switcher-slot, .tkt-harness-form .jedi-editor-card-header { display: none; }
+.tkt-harness-form [data-type="string"], .tkt-harness-form [data-type="number"], .tkt-harness-form [data-type="boolean"] {
+  display: flex; gap: .8em; align-items: baseline; margin: .1em 0 .1em 1em; min-width: 0; }
+.tkt-harness-form .jedi-label { flex: none; min-width: 6em; opacity: .7; }
+.tkt-harness-value { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; border: 0 !important; background: none !important; padding: 0 !important; }
+.tkt-harness-json { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tkt-card-ctl > a.tkt-harness-toggle[aria-pressed="true"] { color: #88c0d0; opacity: 1; border-radius: 3px;
+  background: color-mix(in srgb, #88c0d0 22%, transparent); }

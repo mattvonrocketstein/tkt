@@ -1,0 +1,75 @@
+{% extends "includes/plugin.md.j2" %}
+{% block intro -%}
+Tickets and their comments as the `ticket` and `comment` kinds, with comments addressed as `urn:tkt:comment:<hash>`.
+
+See also [planner](planner.md) for planning statuses, [kanban](kanban.md) for boards, and [report](report.md) for the tracker's reports.
+{%- endblock %}
+{% block cli_notes %}
+
+The verbs that file, read, edit and close tickets are tkt's own: see [CLI]({{ site }}/#cli).
+{%- endblock %}
+{% block web -%}
+`/t` is the ticket list, and each ticket has its own page, as json on request.
+{%- endblock %}
+{% block body -%}
+<a id="contributions"></a>
+## Contributions
+
+A project shapes its tickets from config: more choices for a field, and more fields.  A plugin does the same from its own `tkt.json`, as part of the [plugin contract]({{ site }}/plugin-overview/#contract-tickets).  Both take effect on the next run of init.
+
+```bash
+tkt init
+```
+
+<a id="choices"></a>
+### Choices
+
+Each key is a list of names for one ticket field.  A project puts them at the top of its `.tkt/tkt.json`.
+
+```json
+{
+  "statuses": ["Triage", "Blocked"],
+  "subsystems": ["api", "billing", "docs"],
+  "types": ["Tech_Debt"]
+}
+```
+
+| # | Key | Field | tkt's own choices |
+| --- | --- | --- | --- |
+| K1 | `statuses` | `status` | Open, Verified, WIP, Review, Deferred, Fixed, Tested, Closed |
+| K2 | `subsystems` | `subsystem` | none |
+| K3 | `types` | `type` | Code_Defect, Build_Problem, Documentation, Feature_Request, Incident, Needs_Research |
+| K4 | `priorities` | `priority` | Immediate, High, Medium, Low, Zero |
+| K5 | `severities` | `severity` | Critical, Severe, Important, Minor, Cosmetic |
+| K6 | `resolutions` | `resolution` | Open, Fixed, Rejected and fossil's others |
+
+| # | Rule |
+| --- | --- |
+| R1 | A name starts with a letter and holds letters, digits and underscores, so a space is written as an underscore. Any other name is skipped. |
+| R2 | New names go to the top of the form's choices: the project's first, then each enabled plugin's. |
+| R3 | Init only adds. A name taken out of the config stays on the form until it's removed under Admin > Tickets > Common. |
+| R4 | A key's list in a nearer [config layer]({{ site }}/config/#layers) replaces a farther one's, from the omnibus's `/zip/tkt.json` to `.tkt/tkt.json`. |
+
+A plugin lists the same keys in its own config, as [planner](planner.md) does for its statuses.  A status only shows as a column once a [kanban](kanban.md) board names it.
+
+<a id="fields"></a>
+### Fields
+
+A field is a column on the ticket table, and comes from a plugin's `fields`.  A project adds one through a plugin of its own in [`.tkt/plugins`]({{ site }}/config/#plugin-folders), which can be a `tkt.json` alone.
+
+```json
+{
+  "description": "This project's ticket fields.",
+  "fields": {
+    "customer": {"type": "TEXT", "description": "the customer who reported it"},
+    "estimate": {"type": "INTEGER", "description": "the estimate, in hours"}
+  }
+}
+```
+
+| # | Rule |
+| --- | --- |
+| F1 | A name is lowercase: a letter, then letters, digits and underscores. |
+| F2 | `type` is `TEXT`, `INTEGER` or `REAL`, and `TEXT` when left out. |
+| F3 | A name the ticket table already has is left as it is. |
+{% endblock %}

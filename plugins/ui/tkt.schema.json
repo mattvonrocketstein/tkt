@@ -6,9 +6,45 @@
   "x-defaultProperties": [
     "menu",
     "site",
-    "docs"
+    "docs",
+    "authors"
   ],
   "properties": {
+    "authors": {
+      "title": "Authors",
+      "description": "How a comment's author is drawn, by the author itself, as bot:diagrammer, else by its kind, as bot.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "icon": {
+            "title": "Icon",
+            "description": "A tabler icon the ui plugin ships, by name, for the comment's card.",
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "chip": {
+            "title": "Chip",
+            "description": "The chip the author's name is drawn as.",
+            "type": "string",
+            "enum": [
+              "bot"
+            ]
+          },
+          "rails": {
+            "title": "Rails",
+            "description": "The rail mode the comment's body is drawn in, whatever the page's.",
+            "type": "string",
+            "enum": [
+              "brackets",
+              "minimal",
+              "accent"
+            ]
+          }
+        }
+      }
+    },
     "site": {
       "title": "Site",
       "description": "The skin header's logo and home label; tkt init writes them.",
@@ -27,6 +63,17 @@
               "title": "Label",
               "description": "Beside the logo; {project_name} is filled in.",
               "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "description": "The project's name, in place of the one the tracker was made with; tkt init writes it.",
+              "type": "string"
+            },
+            "link": {
+              "title": "Link",
+              "description": "Where the label goes: a path under the tracker, or an http url; Recent Activity when unset.",
+              "type": "string",
+              "pattern": "^(/|https?://)"
             }
           }
         }
@@ -39,7 +86,7 @@
       "properties": {
         "base_url": {
           "title": "Base url",
-          "description": "Where the tkt docs site is served; plugman links each plugin's docs page under it.",
+          "description": "Where the project's docs site is served; plugman and the hub link their docs pages under it, and leave the links out when it is unset.",
           "type": "string",
           "format": "uri"
         }

@@ -1,9 +1,7 @@
-# symbolist's tools, one-shot over a read-only mount: docker compose -f docker-compose.tools.yml run --rm ctags|sg ...
+# symbolist's tools, one-shot over a read-only mount: docker compose -f docker-compose.tools.yml run --rm ast-grep ...
 name: tkt-planner-tools
 
 x-tool: &tool
-  image: tkt-planner-symbolist:latest
-  build: .
   profiles: [tools]
   network_mode: none
   read_only: true
@@ -14,9 +12,13 @@ x-tool: &tool
     tkt.role: tool
 
 services:
-  ctags:
+  ast-grep:
     <<: *tool
-    entrypoint: [ctags]
-  sg:
-    <<: *tool
+    image: tkt-planner-ast-grep:0.51.3
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM python:3.12-slim
+        RUN pip install --no-cache-dir ast-grep-cli==0.51.3
+        WORKDIR /src
     entrypoint: [ast-grep]

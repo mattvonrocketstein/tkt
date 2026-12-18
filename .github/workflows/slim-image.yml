@@ -1,0 +1,57 @@
+# The slim image from slim.Dockerfile: build and smoke it on amd64, then build both arches and push them to ghcr when the caller asks; release.yml calls this, and a pull request that touches the image only builds and smokes it.
+name: Slim image
+on:
+  workflow_call:
+    inputs:
+      # The version to tag and stamp the script as; empty keeps the one in the script.
+      version:
+        type: string
+        default: ''
+      push:
+        type: boolean
+        default: false
+  pull_request:
+    paths: [ 'slim.Dockerfile', 'src/libtkt/tkt', '.github/workflows/slim-image.yml' ]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    name: Slim image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Write the version into the script
+        if: inputs.version != ''
+        run: make stamp VERSION="${{ inputs.version }}"
+      - name: Set up qemu
+        uses: docker/setup-qemu-action@v4
+      - name: Set up buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Build for this runner
+        run: make slim.docker
+      - name: Smoke
+        run: make slim.smoke
+      - name: Log in to ghcr
+        if: inputs.push
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build both arches, and push when asked
+        env:
+          PUSH: ${{ inputs.push && '--push' || '' }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tkt-slim"
+          tags=(-t "${image}:latest")
+          [ -z "$VERSION" ] || tags+=(-t "${image}:${VERSION}")
+          docker buildx build ${PUSH} \
+            --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.version=${VERSION}" \
+            "${tags[@]}" \
+            -f slim.Dockerfile src/libtkt
